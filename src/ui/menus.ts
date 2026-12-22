@@ -49,6 +49,7 @@ import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
+import { patch } from './patch';
 import { chipHelp, settings } from './settings';
 
 type Panel =
@@ -165,6 +166,10 @@ export class Menus {
   private map: MapId = 'sol';
   private res: { r: Run; g: string } | null = null;
   private shown = 0;
+  /** The panel took over from another one, so it does not rise into view. */
+  private still = false;
+  /** Another page of the same panel: start at the top. */
+  private top = false;
   private copied = false;
   private navT = 0;
   private padWas = 0;
@@ -540,6 +545,7 @@ export class Menus {
         break;
       case 'tab':
         this.tab = a;
+        this.top = true;
         this.sel = null;
         ok('tick');
         break;
@@ -661,6 +667,7 @@ export class Menus {
       case 'stab':
         this.grabKey('');
         this.stab = a;
+        this.top = true;
         ok('tick');
         break;
       case 'full':
@@ -725,6 +732,7 @@ export class Menus {
       }
       case 'kind':
         this.kind = a;
+        this.top = true;
         ok('tick');
         break;
       case 'sell': {
@@ -845,6 +853,7 @@ export class Menus {
       case 'spell':
       case 'sptab': {
         const snd = runesAct(g, c, a, b);
+        this.top = c === 'sptab';
         this.hud.keys();
         ok(snd);
         break;
@@ -879,6 +888,7 @@ export class Menus {
       case 'branch':
         this.branch = +a;
         this.sel = null;
+        this.top = true;
         ok('ui');
         break;
       case 'reset':
@@ -976,36 +986,48 @@ export class Menus {
   // ---- drawing
   draw() {
     const e = this.el,
-      p = this.cur;
+      p = this.cur,
+      from = e.dataset.p ?? '';
     e.classList.toggle('hide', !p);
     if (!p) {
       e.innerHTML = '';
+      e.dataset.p = '';
       return;
     }
-    const old = e.querySelector('.bd')?.scrollTop ?? 0,
-      side = e.querySelector('.side')?.scrollTop ?? 0,
-      pick = e.dataset.sel === `${this.sel}`,
-      was = e.dataset.p === p,
+    const pick = e.dataset.sel === `${this.sel}`,
       act = (document.activeElement as HTMLElement | null)?.dataset?.do,
-      head = this.closable;
+      head = this.closable,
+      top = this.top;
+    this.top = false;
     e.dataset.p = p;
     e.dataset.sel = `${this.sel}`;
-    const v = this.g.save;
     if (p === 'title') {
       e.innerHTML = this.title();
       e.querySelector('.title')!.prepend(this.logo.el);
-    } else
-      e.innerHTML = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'Dere kom dere hjem' : 'Du kom deg hjem') : (TITLES[p] ?? 'Velg helten din')}</h2>${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
-    const bd = e.querySelector('.bd');
-    if (bd && was) {
-      bd.scrollTop = old;
-      const now = bd.querySelector('.side');
-      if (now && pick) now.scrollTop = side;
-      if (act)
-        (bd.querySelector<HTMLElement>(`[data-do="${act}"]`) ?? e.querySelector<HTMLElement>(`[data-do="${act}"]`))?.focus({
-          preventScroll: true,
-        });
+      return;
     }
+    const v = this.g.save;
+    if (from !== p) this.still = !!from && from !== 'title';
+    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'Dere kom dere hjem' : 'Du kom deg hjem') : (TITLES[p] ?? 'Velg helten din')}</h2>${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
+    if (from !== p) {
+      e.innerHTML = html;
+      return;
+    }
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const pan = e.querySelector<HTMLElement>('.pan')!,
+      tall = pan.offsetHeight;
+    patch(e.firstElementChild!, t.content.firstElementChild!);
+    // It may grow but not shrink while it is open, or everything in it would move under the pointer
+    pan.style.minHeight = `min(${tall}px, 100%)`;
+    if (top) for (const o of e.querySelectorAll('.bd, .list')) o.scrollTop = 0;
+    if (top || !pick) for (const o of e.querySelectorAll('.side')) o.scrollTop = 0;
+    // The pressed button may be gone or turned off. Then the chosen thing takes the focus, so keys and gamepad go on from there.
+    const now = document.activeElement as HTMLButtonElement | null;
+    if (act && (now?.dataset.do !== act || now.disabled))
+      (e.querySelector<HTMLElement>(`[data-do="${act}"]:not(:disabled)`) ?? e.querySelector<HTMLElement>('.bd .on[data-do]'))?.focus({
+        preventScroll: true,
+      });
   }
   private body(p: Panel): string {
     switch (p) {

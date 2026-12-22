@@ -1013,6 +1013,10 @@ img {
   animation: pan 0.16s steps(4);
   overflow: hidden;
 }
+/* From one panel to the next */
+.pan.still {
+  animation: none;
+}
 @keyframes pan {
   from {
     transform: translateY(14px);
