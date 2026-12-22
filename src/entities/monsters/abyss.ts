@@ -431,11 +431,10 @@ export const irisOf = (r: number, iris: string, ring: string): THREE.BufferGeome
     part(sph(r * 0.075, 8, 6).translate(-r * 0.24, r * 0.26, r * 0.96), '#ffffff', GL(1.6)),
   ];
 };
-/** Eyelid: a shell of flesh over part of the ball, thick along the edge. */
+/** Eyelid: flesh over part of the ball, thick along the edge. It is solid, since the ball hides the inside. */
 export const lid = (r: number, top: boolean, col: string, edge: string) => [
-  clay(r * 0.085)
+  clay(r * 0.095)
     .ball([0, 0, 0], r * 1.24, col, SK)
-    .dig([0, 0, 0], r * 1.09, '#8a2a4a', { k: r * 0.02 })
     .dig([0, top ? -r * 2.62 : r * 2.62, r * 0.1], r * 2.9, '#d06a86', { k: r * 0.05 })
     .bake({ bump: [r * 0.03, 5 / r, 2], ao: 0.35 }),
   part(
