@@ -385,10 +385,10 @@ const thunderarrow: Move = function* (h, g, a) {
 /** Arrows for a while over one place. */
 const rain = (g: Game, h: Hero, p: THREE.Vector3, R: number, T: number) => {
   const ring = g.fx.disc(DISC.RUNE, p, R, T + 0.4, col(GOLD, 0.35)),
-    drop = beat(0.045, () => {
+    drop = beat(0.03, () => {
       const a = rnd(6.28),
         d = Math.sqrt(Math.random()) * R;
-      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1, GOLD, () => undefined);
+      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1.5, GOLD, () => undefined);
     }),
     bite = beat(
       0.35,
