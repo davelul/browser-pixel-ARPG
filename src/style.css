@@ -1,3 +1,10 @@
+/* Grenze SemiBold (SIL Open Font License, see assets/fonts), with digits of even height as the standard ones */
+@font-face {
+  font-family: 'Grenze';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./assets/fonts/grenze-600.woff2') format('woff2');
+}
 :root {
   --ink: #f4ecd8;
   --dim: #a9a4b4;
@@ -29,8 +36,8 @@ body {
   background: #07080c;
   color: var(--ink);
   font:
-    400 18px/1.2 'Jersey 15',
-    monospace;
+    600 18px/1.2 'Grenze',
+    serif;
   touch-action: none;
   overscroll-behavior: none;
   position: fixed;
@@ -69,7 +76,7 @@ h2,
 h3,
 em,
 i {
-  font-weight: 400;
+  font-weight: 600;
   font-style: normal;
 }
 u,
@@ -77,7 +84,6 @@ s {
   text-decoration: none;
 }
 img {
-  image-rendering: pixelated;
   display: block;
   pointer-events: none;
 }

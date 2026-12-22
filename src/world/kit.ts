@@ -37,11 +37,12 @@ const up = V(0, 1, 0);
 let leafTex: THREE.Texture | null = null;
 function leafTexture() {
   if (leafTex) return leafTex;
-  const n = 40,
+  const n = 256,
     c = document.createElement('canvas');
   c.width = c.height = n;
   const x = c.getContext('2d')!,
     R = seeded(7);
+  x.scale(n / 40, n / 40);
   for (let i = 0; i < 17; i++) {
     const a = R() * 6.28,
       r = R() * 13,
@@ -61,16 +62,21 @@ function leafTexture() {
     x.moveTo(-5.4, 0);
     x.quadraticCurveTo(0, 4, 5.4, 0);
     x.fill();
-    x.fillStyle = rgb(0.5);
-    x.fillRect(-4.5, -0.5, 9, 1);
+    x.strokeStyle = rgb(0.5);
+    x.lineWidth = 0.55;
+    x.beginPath();
+    x.moveTo(-5, 0);
+    x.lineTo(4.6, 0);
+    for (const k of [-3, -1, 1, 3]) {
+      x.moveTo(k + 0.9, -1.5 + Math.abs(k) * 0.25);
+      x.lineTo(k - 0.4, 0);
+      x.lineTo(k + 0.9, 1.5 - Math.abs(k) * 0.25);
+    }
+    x.stroke();
     x.restore();
   }
-  const im = x.getImageData(0, 0, n, n);
-  for (let i = 3; i < im.data.length; i += 4) im.data[i] = im.data[i] > 110 ? 255 : 0;
-  x.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(c);
-  t.minFilter = t.magFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
   return (leafTex = t);
 }
 

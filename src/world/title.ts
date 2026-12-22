@@ -263,23 +263,23 @@ in vec3 vP; uniform sampler2D uCity; uniform vec4 uStar; uniform vec2 uPan; unif
 float ridge(float x,float s,float a){ return (abs(noise(vec2(x*.23+s,s))-.5)*-2.+1.)*a+noise(vec2(x*.9+s,3.))*a*.3+noise(vec2(x*3.1,s))*a*.07; }
 void main(){
   if(vP.y<uClipY) discard;
-  float t=uTime,dz=dith(); vec2 p=vP.xy; float h=p.y;
-  // Night gradient, stepped like a painted backdrop
-  float g=clamp((h+1.)/11.,0.,1.); g=floor(g*16.+.5+dz*1.2)/16.;
+  float t=uTime; vec2 p=vP.xy; float h=p.y;
+  // Night gradient
+  float g=clamp((h+1.)/11.,0.,1.);
   vec3 c=mix(vec3(.030,.105,.150),vec3(.012,.028,.082),smoothstep(0.,.45,g)); c=mix(c,vec3(.006,.010,.040),smoothstep(.4,1.,g));
   // Milky Way and stars on a fixed grid
   vec2 q=p-uPan*.1; float band=exp(-pow((q.y-6.-q.x*.42)*.32,2.)); float mw=fbm(q*.55+3.)*fbm(q*1.7+9.);
-  c+=vec3(.030,.034,.075)*floor(band*mw*14.+dz)/4.;
+  c+=vec3(.030,.034,.075)*band*mw*3.5;
   for(int i=0;i<2;i++){ float sc=i==0?4.2:8.5; vec2 id=floor(q*sc),f=(fract(q*sc)-.5)/sc; float r=hash(id+float(i)*31.);
     if(r>(i==0?.955:.93-band*.05)){ vec2 o=(hash2(id+7.)-.5)/sc*.6; vec2 d=abs(f-o)*uPPM; float tw=.45+.55*sin(t*(1.+r*3.)+r*90.); float big=i==0?1.:0.;
-      float s=step(max(d.x,d.y),.8); s+=big*step(.985,r)*step(min(d.x,d.y),.6)*step(max(d.x,d.y),2.6)*tw*.7;
+      float s=smoothstep(1.7,.5,length(d)); s+=big*step(.985,r)*smoothstep(1.1,.2,min(d.x,d.y))*smoothstep(7.,0.,max(d.x,d.y))*tw*.8;
       c+=mix(vec3(.62,.78,1.15),vec3(1.2,.92,.66),step(.6,fract(r*37.)))*s*tw*(big>.5?1.05:.42)*smoothstep(-.5,2.5,h); } }
   // Shooting star
-  if(uStar.w>0.){ vec2 d=p-uStar.xy; vec2 a=normalize(vec2(-1.,.42)); float l=dot(d,a),w=abs(d.x*a.y-d.y*a.x)*uPPM; c+=vec3(1.3,1.5,1.7)*step(w,.9)*step(0.,l)*max(0.,1.-l/uStar.z)*uStar.w; }
+  if(uStar.w>0.){ vec2 d=p-uStar.xy; vec2 a=normalize(vec2(-1.,.42)); float l=dot(d,a),w=abs(d.x*a.y-d.y*a.x)*uPPM; c+=vec3(1.3,1.5,1.7)*smoothstep(1.6,.4,w)*step(0.,l)*max(0.,1.-l/uStar.z)*uStar.w; }
   // Moon with a halo
   vec2 mo=p-vec2(9.6,5.6)-uPan*.14; float ml=length(mo);
-  c+=vec3(.07,.11,.16)*floor(exp(-ml*.62)*9.+dz)/5.;
-  if(ml<.86){ float cr=smoothstep(.45,.62,noise(mo*3.1+4.))*.26+step(length(mo-vec2(.24,.2)),.16)*.13+step(length(mo+vec2(.3,.06)),.11)*.12; float lm=.8+.2*floor(dot(mo,vec2(-.5,.7))*3.+dz)/3.; c=vec3(1.30,1.36,1.28)*(lm-cr); }
+  c+=vec3(.07,.11,.16)*exp(-ml*.62)*1.8;
+  if(ml<.86){ float cr=smoothstep(.45,.62,noise(mo*3.1+4.))*.26+step(length(mo-vec2(.24,.2)),.16)*.13+step(length(mo+vec2(.3,.06)),.11)*.12; float lm=.8+.2*dot(mo,vec2(-.5,.7)); c=vec3(1.30,1.36,1.28)*(lm-cr); }
   // Northern lights: three curtains, each a bright hem with rays streaming up from it
   vec3 au=vec3(0);
   for(int i=0;i<3;i++){ float k=float(i),x=p.x-uPan.x*(.16+k*.04);
@@ -290,28 +290,29 @@ void main(){
     float a=smoothstep(-.16,.10,u)*exp(-max(u,0.)*(.50+k*.10)/(.45+ray*.6))*ray*env;
     vec3 ac=mix(vec3(.10,1.15,.56),vec3(.12,.62,.95),smoothstep(.4,2.0,u)); ac=mix(ac,vec3(.62,.20,.92),smoothstep(1.5,3.8,u));
     ac=mix(ac,vec3(.95,.35,.62),smoothstep(.12,-.12,u)*.55); au+=ac*a*(1.-k*.17); }
-  float al=dot(au,vec3(.33)); al=(floor(al*15.+.5+dz)/15.+.001)/(al+.001); c+=au*al*(.82+.16*uBeat);
+  float al=dot(au,vec3(.33)); al=(al+.001)/(al+.001); c+=au*al*(.82+.16*uBeat);
   // Mountains, each ridge a little closer and a little darker
   for(int i=0;i<3;i++){ float k=float(i),x=p.x-uPan.x*(.34-.1*k)+k*13.; float r=ridge(x,3.+k*7.,2.7-k*.62)-1.15-k*.42;
     // The nearest ridge carries a forest
     if(i==2){ float tx=x*3.6,ti=floor(tx); float th=.16+.34*hash(vec2(ti,4.)); r+=th*(1.-abs(fract(tx)-.5)*2.)-.25+.18*step(.5,fract((h-r)*9.))*.12; float ux=x*2.1+.4; r=max(r,ridge(x,17.,1.46)-2.05+(.2+.5*hash(vec2(floor(ux),8.)))*(1.-abs(fract(ux)-.5)*3.4)); }
-    if(h<r){ float dp=r-h; float fx=x+dp*.42+(noise(vec2(x*1.1,h*2.6+k*5.))-.5)*.75; float lit=step(ridge(fx+.3,3.+k*7.,2.7-k*.62)+dz*.04,ridge(fx,3.+k*7.,2.7-k*.62)); if(i==2) lit=0.;
+    if(h<r){ float dp=r-h; float fx=x+dp*.42+(noise(vec2(x*1.1,h*2.6+k*5.))-.5)*.75; float lit=step(ridge(fx+.3,3.+k*7.,2.7-k*.62),ridge(fx,3.+k*7.,2.7-k*.62)); if(i==2) lit=0.;
       vec3 m=mix(vec3(.040,.088,.140),vec3(.008,.030,.044),k*.5);
       float snow=step(dp+.5*abs(noise(vec2(x*3.1+h*1.3,h*2.2))-.5),(.18+.42*smoothstep(-.2,1.7,r)+.22*noise(vec2(x*5.,h*1.5)))*(1.-k*.45))*step(-.2+k*.5,h)*step(k,1.5); m=mix(m,vec3(.17,.28,.40)*(lit*.62+.38),snow);
-      m+=vec3(.022,.040,.050)*lit*step(.45,noise(vec2(x*5.,h*4.))); m=mix(m,vec3(.018,.066,.090),floor(smoothstep(1.2,-1.1,h)*6.+dz)/6.*(i==2?.3:.7)); c=m+au*.03; }
+      m+=vec3(.022,.040,.050)*lit*step(.45,noise(vec2(x*5.,h*4.))); m=mix(m,vec3(.018,.066,.090),smoothstep(1.2,-1.1,h)*(i==2?.3:.7)); c=m+au*.03; }
     // Lyktheim sits on the shoulder of the middle ridge
     if(i==1){ vec2 cu=(p-vec2(.35,-1.02)-vec2(uPan.x*.22,0.))/vec2(5.0,2.5); if(cu.x>0.&&cu.x<1.&&cu.y>0.&&cu.y<1.){ vec4 b=texture(uCity,cu); if(b.a>.5){ float w=step(.5,b.r); float fl=.8+.2*sin(t*2.+hash(floor(cu*vec2(120.,60.)))*40.); c=w>.5?vec3(1.9,1.02,.34)*fl*(b.g+.35):vec3(.020,.040,.062)+b.b*.05; } }
-      vec2 gl=(p-vec2(2.85,-.45)-vec2(uPan.x*.22,0.))*vec2(.5,1.); c+=vec3(.20,.105,.035)*floor(exp(-dot(gl,gl)*1.6)*7.+dz)/7.; } }
+      vec2 gl=(p-vec2(2.85,-.45)-vec2(uPan.x*.22,0.))*vec2(.5,1.); c+=vec3(.20,.105,.035)*exp(-dot(gl,gl)*1.6); } }
   // Mist where the mountains meet the forest
-  float mi=smoothstep(.9,-1.3,h)*(.55+.45*fbm(vec2(p.x*.3-t*.05,h*1.4))); c=mix(c,vec3(.024,.080,.105),floor(mi*6.+dz)/6.*.62);
+  float mi=smoothstep(.9,-1.3,h)*(.55+.45*fbm(vec2(p.x*.3-t*.05,h*1.4))); c=mix(c,vec3(.024,.080,.105),mi*.62);
   put(c,vec3(0,1,0),0.);
 }`;
 
 /** The skyline of Lyktheim, drawn once. Red marks a lit window, blue the moonlit edges. */
 function cityTex() {
   const c = document.createElement('canvas');
-  c.width = 120;
-  c.height = 60;
+  // Drawn on a grid of 120 by 60, eight pixels to each step
+  c.width = 960;
+  c.height = 480;
   const x = c.getContext('2d')!,
     R = seeded(91),
     H = 60,
@@ -322,20 +323,31 @@ function cityTex() {
       x.fillRect(l, t, w, h + base);
       x.fillStyle = dark(130);
       x.fillRect(l + w - 1, t, 1, h);
-      for (let i = 0; i < roof; i++) {
-        const k = Math.round(((i + 1) / roof) * (w / 2 + 1));
-        x.fillStyle = dark();
-        x.fillRect(Math.floor(l + w / 2 - k), t - roof + i, k * 2, 1);
-        x.fillStyle = dark(170);
-        x.fillRect(Math.floor(l + w / 2 + k) - 1, t - roof + i, 1, 1);
+      // A pointed roof with a slight flare, moonlit on the right
+      const m = l + w / 2,
+        k = w / 2 + 1;
+      for (const [col, a] of [
+        [dark(170), m],
+        [dark(), m - 0.7],
+      ] as const) {
+        x.fillStyle = col;
+        x.beginPath();
+        x.moveTo(m, t - roof - 0.6);
+        x.quadraticCurveTo(m - k * 0.42, t - roof * 0.35, m - k, t + 0.05);
+        x.lineTo(a + k, t + 0.05);
+        x.quadraticCurveTo(a + k * 0.42, t - roof * 0.35, m, t - roof - 0.6);
+        x.fill();
       }
       for (let i = t + 3; i < H - base - 1; i += 3)
         for (let j = l + 1; j < l + w - 1; j += 2)
           if (R() < 0.42) {
             x.fillStyle = `rgb(255,${Math.floor(90 + R() * 165)},0)`;
-            x.fillRect(j, i, 1, R() < 0.4 ? 2 : 1);
+            x.beginPath();
+            x.roundRect(j + 0.1, i, 0.8, R() < 0.4 ? 1.7 : 1, [0.4, 0.4, 0, 0]);
+            x.fill();
           }
     };
+  x.scale(8, 8);
   x.fillStyle = dark();
   x.beginPath();
   x.moveTo(0, H);
@@ -354,8 +366,6 @@ function cityTex() {
   x.fillStyle = 'rgb(255,255,0)';
   x.fillRect(59, 11, 3, 4);
   const t = new THREE.CanvasTexture(c);
-  t.minFilter = t.magFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
   t.colorSpace = THREE.NoColorSpace;
   return t;
 }

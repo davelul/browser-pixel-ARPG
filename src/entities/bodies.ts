@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { slimeMat, slimeUniforms, solidMat, solidUniforms } from '../engine/materials';
+import { slimeMat, slimeUniforms, solidMat, solidUniforms, veil } from '../engine/materials';
 import { Rig } from '../engine/rig';
 import { angDiff, clamp, part, rnd } from '../engine/util';
 import { SHAPE, type Fx } from '../fx/fx';
@@ -244,6 +244,7 @@ export class Jointed implements Body {
       F.value = Math.max(Math.min(F.value, 0.6), 0.3 + 0.14 * Math.sin(m.t * 6));
     } else r.u.uFlashCol.value.setRGB(3, 2.8, 2.6);
     r.u.uEdge.value = this.edge0;
+    veil(r.mat, this.fx.w > 0.01);
   }
   /** Tails, rags and ears follow the body through a chain of springs. */
   private trail(d: number, size: number) {

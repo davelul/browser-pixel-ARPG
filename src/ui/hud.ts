@@ -16,7 +16,7 @@ import { img, itemIconSoon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
-const FONT = '"Jersey 15", monospace';
+const FONT = 'Grenze, serif';
 
 /** Everything drawn on top of the fight. */
 export class Hud {
@@ -364,7 +364,7 @@ export class Hud {
       r = Math.min(devicePixelRatio || 1, 2);
     let s = this.stamps.get(key);
     if (!s) {
-      const font = `400 ${px}px ${FONT}`,
+      const font = `600 ${px}px ${FONT}`,
         line = Math.max(3, px * 0.2),
         c = (s = document.createElement('canvas')).getContext('2d')!;
       this.x.font = font;
@@ -374,7 +374,7 @@ export class Hud {
       c.font = font;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.lineJoin = 'miter';
+      c.lineJoin = 'round';
       c.lineWidth = line;
       c.strokeStyle = edge;
       c.strokeText(t, s.width / r / 2, s.height / r / 2);
@@ -431,7 +431,7 @@ export class Hud {
         put(p.x, p.y + 0.75, p.z);
         const up = g.better(d.it),
           t = d.it.name;
-        x.font = `400 ${Math.round(S * 0.74)}px ${FONT}`;
+        x.font = `600 ${Math.round(S * 0.74)}px ${FONT}`;
         const w = x.measureText(t).width + 12;
         x.fillStyle = '#0a0d12c8';
         x.fillRect(q.x - w / 2, q.y - S * 0.5, w, S);
@@ -474,7 +474,7 @@ export class Hud {
           continue;
         }
         put(h.pos.x, h.pos.y + 2.6, h.pos.z);
-        x.font = `400 ${Math.round(S * 0.85)}px ${FONT}`;
+        x.font = `600 ${Math.round(S * 0.85)}px ${FONT}`;
         const w = x.measureText(b.txt).width + 18;
         x.fillStyle = '#f4ecd8';
         x.fillRect(q.x - w / 2, q.y - S * 0.7, w, S * 1.35);
@@ -565,7 +565,7 @@ export class Hud {
       this.g.pipe.toScreen({ x: b.at.x, y: b.at.y + (named ? 2.7 : 2.2), z: b.at.z } as never, q);
       if (named) q.y -= S * 1.5;
       x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
-      x.font = `400 ${Math.round(S * 0.8)}px ${FONT}`;
+      x.font = `600 ${Math.round(S * 0.8)}px ${FONT}`;
       const w = x.measureText(b.txt).width + 20,
         X = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, q.x)),
         Y = q.y;

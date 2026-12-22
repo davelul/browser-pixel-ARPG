@@ -40,7 +40,6 @@
   position: relative;
   display: block;
   inset: auto;
-  image-rendering: pixelated;
   pointer-events: none;
 }
 .intro .logo {

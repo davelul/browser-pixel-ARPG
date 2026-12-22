@@ -29,10 +29,10 @@ export const TABS: { id: string; name: string; rows: Row[] }[] = [
     rows: [
       {
         kind: 'pick',
-        k: 'lines',
-        name: 'Pikselstørrelse',
-        hint: 'Hakker spillet, velg grovere piksler først',
-        of: ['Grov', 'Middels', 'Fin', 'Finest'],
+        k: 'res',
+        name: 'Skarphet',
+        hint: 'Full er skjermens egen oppløsning. Hakker spillet, velg lavere her først',
+        of: ['Lav', 'Middels', 'Høy', 'Full'],
       },
       { kind: 'pick', k: 'quality', name: 'Lys og skygger', of: ['Enkel', 'God', 'Full'] },
       { kind: 'slide', k: 'bright', name: 'Lysstyrke', lo: 0.7, hi: 1.5 },

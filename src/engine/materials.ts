@@ -45,7 +45,14 @@ export const solidUniforms = () => ({
   uDot: { value: 1 },
 });
 export type SolidU = ReturnType<typeof solidUniforms>;
-export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u);
+/** NoBlending is what an opaque material gets anyway. Naming it lets veil() switch without a new shader. */
+const SOLID = { blending: THREE.NoBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
+export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u, SOLID);
+/** Let a creature be seen through, for as long as uFx.w is above zero. */
+export const veil = (m: THREE.ShaderMaterial, on: boolean) => {
+  m.transparent = on;
+  m.blending = on ? THREE.CustomBlending : THREE.NoBlending;
+};
 export const depthMat = mk(S.solidVert, S.depthFrag);
 /** Solid material whose parts follow a palette of bone matrices. */
 export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
@@ -54,7 +61,7 @@ export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
   bones = [...bones, ...Array.from({ length: n - bones.length }, () => new THREE.Matrix4())];
   const b = { uBones: { value: bones } },
     d = { defines: { BONES: n } };
-  return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, d), dep: mk(S.solidVert, S.depthFrag, b, d) };
+  return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, { ...d, ...SOLID }), dep: mk(S.solidVert, S.depthFrag, b, d) };
 };
 export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
   mk(
@@ -64,7 +71,8 @@ export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
     { defines: { BONES: bones.length }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
   );
 
-export const leafMat = (tex: THREE.Texture) => mk(S.leafVert, S.leafFrag, { uLeaf: { value: tex } });
+export const leafMat = (tex: THREE.Texture) =>
+  mk(S.leafVert, S.leafFrag, { uLeaf: { value: tex } }, { defines: { WINDOW: 1, LEAF_MIN: '.5' } });
 export const leafDepthMat = (tex: THREE.Texture) => mk(S.leafVert, S.leafDepthFrag, { uLeaf: { value: tex } });
 export const grassMat = (flowers: [string, string, string], glow: number) =>
   mk(S.grassVert, S.grassFrag, {

@@ -5,7 +5,7 @@ import { edgeAt, mapSize, trailAt, waterDepth } from '../world/terrain';
 
 /** Metres shown from the middle of the map to its rim, and pixels per metre in the drawing underneath. */
 const VIEW = 34,
-  PX = 2;
+  PX = 5;
 const K = Math.SQRT1_2;
 
 /** The next spot to walk towards: a little further along the road, or the place itself once it is close. */
@@ -79,10 +79,15 @@ export class Chart {
           a *= (r - 5) / l;
           b *= (r - 5) / l;
         }
-        x.fillStyle = '#0a0a0e';
-        x.fillRect(Math.round(a - size / 2) - 1, Math.round(b - size / 2) - 1, size + 2, size + 2);
-        x.fillStyle = col;
-        x.fillRect(Math.round(a - size / 2), Math.round(b - size / 2), size, size);
+        for (const [c, m] of [
+          ['#0a0a0e', size * 0.58 + 1.2],
+          [col, size * 0.58],
+        ] as const) {
+          x.fillStyle = c;
+          x.beginPath();
+          x.arc(a, b, m, 0, 7);
+          x.fill();
+        }
       };
     x.save();
     x.translate(cx, cy);
@@ -92,7 +97,6 @@ export class Chart {
     x.fill();
     x.save();
     x.clip();
-    x.imageSmoothingEnabled = false;
     const w = this.half * 2 * s;
     x.globalAlpha = 0.85;
     x.drawImage(this.base, (-this.half - mu) * s, (-this.half - mv) * s, w, w);
@@ -113,7 +117,7 @@ export class Chart {
     const to = guide(g);
     if (to) {
       const c = J.zones[g.quest.i] ?? { x: 0, z: 0 },
-        beat = 6 + Math.round(Math.abs(Math.sin(performance.now() / 320)) * 2);
+        beat = 6 + Math.abs(Math.sin(performance.now() / 320)) * 2;
       dot(c.x, c.z, beat, '#fff0b0', true);
     }
     for (const h of g.heroes.values()) if (h !== g.me) dot(h.pos.x, h.pos.z, 5, h.alive ? '#8af06a' : '#ff8a7a', true);

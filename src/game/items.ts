@@ -299,7 +299,8 @@ export interface Opts {
   music: number;
   sfx: number;
   quality: number;
-  lines: number;
+  /** Sharpness, an index into RES. */
+  res: number;
   shake: number;
   numbers: boolean;
   buzz: boolean;
@@ -355,7 +356,8 @@ const fresh = (): Save => ({
     sfx: 0.85,
     amb: 0.7,
     quality: 2,
-    lines: 2,
+    // A phone's pixels are too small to see, and all of them cost battery and memory
+    res: matchMedia('(pointer: coarse)').matches ? 2 : 3,
     bright: 1,
     flash: 1,
     shake: 1,

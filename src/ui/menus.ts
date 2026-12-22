@@ -638,7 +638,7 @@ export class Menus {
       case 'opt': {
         const o = v.opts as unknown as Record<string, number | boolean>;
         o[a] = b === 'x' ? !o[a] : +b;
-        if (a === 'quality') v.seen.quality = true;
+        if (a === 'quality' || a === 'res') v.seen.quality = true;
         g.settings();
         g.snd.play('tick');
         break;
