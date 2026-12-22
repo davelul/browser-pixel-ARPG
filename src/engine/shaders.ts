@@ -77,17 +77,19 @@ vec3 envCol(vec3 R){
 /** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
 void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
   vec4 lv,gi=bounceAt(P,lv); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
+  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(a<=0.) continue; if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
   base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
   sun=uSunCol*(k+smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*.55);
 }
+/** What shade() found out about its place, for surfaces that add a shine of their own. */
+vec4 seenLamps; float seenOpen;
 /** Soft cel lighting: sun + shadow map + sky ambient + point lights. */
 vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   float sh=shadowAt(P+N*.05);
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=max(k,trans)*sh*cloudAt(P.xz);
-  vec4 lv,gi=bounceAt(P,lv); ao*=gi.a;
+  vec4 lv,gi=bounceAt(P,lv); ao*=gi.a; seenLamps=lv; seenOpen=gi.a;
   vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k*(.6+.4*gi.a);
   vec3 pl=vec3(0),all=vec3(0),glint=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
@@ -96,7 +98,7 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
     d=normalize(d); a*=a;
     vec3 q=uLC[i]*max(0.,a*(dot(N,d)*.6+.4)); all+=q; if(i<${MAX_CASTERS}){ q*=lv[i]; a*=lv[i]; } pl+=q;
     if(i>=${MAX_CASTERS}) continue; // only real lamps leave a glint, not the light that follows a hero
-    if(gloss>.04) glint+=uLS[i]*uLC[i]*a*pow(max(dot(N,normalize(d+uView)),0.),mix(20.,120.,gloss));
+    if(gloss>.04&&a*uLS[i]>.002){ float m=dot(N,normalize(d+uView)); if(m>.7) glint+=uLS[i]*uLC[i]*a*pow(m,mix(20.,120.,gloss)); }
   }
   // Where many lamps meet the sum is held back. What the shadows take away must not count, or they would fill up again.
   pl*=(.15+.85*gi.a)*1.35/max(1.35,max(all.r,max(all.g,all.b)));
@@ -532,8 +534,7 @@ void main(){
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
   if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
     float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
-    vec4 l5,g6=bounceAt(vP,l5);
-    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; a*=g6.a; if(i<${MAX_CASTERS}) a*=l5[i]; g5+=uLC[i]*a*pow(max(0.,dot(M,normalize(normalize(l)+uView))),42.); }
+    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; float m=dot(M,normalize(normalize(l)+uView)); if(m<.82) continue; a*=seenOpen; if(i<${MAX_CASTERS}) a*=seenLamps[i]; g5+=uLC[i]*a*pow(m,42.); }
     c+=min(g5,vec3(1.6))*damp*.42*step(seam,v.x); }
   if(th>.32) c+=goo*goo*.045;
   if(wet>.05){
