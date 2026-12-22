@@ -525,6 +525,7 @@ void main(){
       if(th<.42) alb*=.55;
     }
   }
+  if(kind==5&&th<.32&&vP.y>uWaterY+.12) gloss=.03; // its own shine follows below
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
   if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
     float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
