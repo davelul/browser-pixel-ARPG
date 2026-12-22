@@ -16,6 +16,7 @@ import {
   type AbilityDef,
 } from '../game/data';
 import type { Game, Run } from '../game/game';
+import { RISES } from '../game/host';
 import {
   BAG,
   BREW,
@@ -1068,7 +1069,7 @@ export class Menus {
                 [K1('dash'), 'Byks. Du kan ikke skades midt i bykset'],
                 [['a0', 'a1', 'a2'].map(K1).join(', '), 'Evner'],
                 [K1('ult'), 'Den store evnen'],
-                [K1('potion'), 'Drikk. Bruker tre månegress'],
+                [K1('potion'), 'Drikk. Bruker tre månegress. Flasken rommer fire slurker per tur, og hver tente lykt gir én tilbake'],
                 [K1('use'), 'Bruk'],
                 [K1('wear'), 'Ta på det du nettopp fant'],
                 [K1('bag'), 'Utstyr'],
@@ -1181,7 +1182,7 @@ export class Menus {
   }
   private herbs() {
     const s = this.g.save;
-    return `<p class="say">«Tre månegress i en flaske. Resten er bare varmt vann og god tro.»</p><p class="dim">Hver drikk bruker tre månegress. Du har nok til ${Math.floor(s.mats.herb / 3)}.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} månegress ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brygg</h3><p class="dim">Du kan ha ett brygg i magen om gangen. Det varer til du er hjemme fra neste oppdrag.</p><div class="shop">${(
+    return `<p class="say">«Tre månegress i en flaske. Resten er bare varmt vann og god tro.»</p><p class="dim">Hver drikk bruker tre månegress. Du har nok til ${Math.floor(s.mats.herb / 3)}, og flasken rommer fire per tur.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} månegress ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brygg</h3><p class="dim">Du kan ha ett brygg i magen om gangen. Det varer til du er hjemme fra neste oppdrag.</p><div class="shop">${(
       Object.keys(BREW) as BrewId[]
     )
       .map((k) => {
@@ -1291,7 +1292,8 @@ export class Menus {
     return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${r.found.length ? `<div class="bar2"><b>Dette fant du</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, S.cls) }) + btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`)) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
   }
   private lostBody() {
-    const g = this.g;
-    return `<p>${g.map.def.journey?.zones[g.quest.i]?.name ?? g.map.def.bossName} holdt stand. Prøv igjen herfra, eller ta med alt du fant hjem.</p>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? btn('retry', 'Prøv igjen', { c: 'main' }) + btn('home', 'Til Lyktheim') : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
+    const g = this.g,
+      left = RISES - (g.run?.falls ?? 0);
+    return `<p>${g.map.def.journey?.zones[g.quest.i]?.name ?? g.map.def.bossName} holdt stand.</p><ul class="toll">${g.lesson ? `<li class="up">Du lærte av kampen: +${g.lesson} erfaring</li>` : ''}<li>Erfaring og utstyr beholder du</li>${g.tollNow ? `<li class="dn">Du mister ${g.tollNow} gull, halvparten av det du fant på turen</li>` : ''}<li>${left ? `Lykten kan reise deg ${left === 1 ? 'én gang til' : `${left} ganger til`} på denne turen` : 'Lykten har ikke mer lys. Dra hjem, bli sterkere og kom tilbake'}</li></ul>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? (left > 0 ? btn('retry', 'Reis deg igjen', { c: 'main' }) : '') + btn('home', 'Til Lyktheim', { c: left > 0 ? '' : 'main' }) : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
   }
 }

@@ -94,7 +94,7 @@ export type Ev =
   /** A detour was found (0) or emptied (1). */
   | { t: 'side'; i: number; s: number }
   /** Everyone fell: stand up again where place i begins. */
-  | { t: 'again'; i: number }
+  | { t: 'again'; i: number; n: number }
   | { t: 'clear'; n: number }
   | { t: 'win' }
   | { t: 'lose' }

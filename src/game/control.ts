@@ -164,8 +164,9 @@ export class Control {
   potion() {
     const g = this.g,
       h = g.me;
-    if (this.potionCd > 0 || g.save.mats.herb < 3 || h.hp >= h.max || !h.alive) return;
+    if (this.potionCd > 0 || !g.drinks || h.hp >= h.max || !h.alive) return;
     g.save.mats.herb -= 3;
+    if (g.run) g.run.sips--;
     this.potionCd = 6;
     g.healMe(h.max * 0.5);
     g.fx.parts.burst(16, h.pos, 0.9, 3, { life: 0.9, s0: 0.12, s1: 0.03, r: 0.6, g: 2.8, b: 1.1 });

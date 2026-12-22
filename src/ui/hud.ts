@@ -292,7 +292,7 @@ export class Hud {
       const l = h.cd[id] ?? 0;
       slot('a' + i, l, cooldown(id, h.sheet.rank(id), h.sheet.s.cdr), l > 0.95 ? `${Math.ceil(l)}` : '');
     });
-    const herbs = Math.floor(s.mats.herb / 3);
+    const herbs = g.drinks;
     slot('potion', Math.max(0, g.control.potionCd), 6, `${herbs}`);
     this.set('po', herbs > 0, () => $('#potion').classList.toggle('none', herbs <= 0));
     this.set('ul', Math.floor(h.ult), () => {

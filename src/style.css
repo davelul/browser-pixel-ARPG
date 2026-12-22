@@ -2166,3 +2166,10 @@ img {
     animation: none;
   }
 }
+.toll {
+  margin: 10px 0 14px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}

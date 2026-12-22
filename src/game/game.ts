@@ -88,6 +88,11 @@ export interface Run {
   lvl0: number;
   won: boolean;
   cursed: number;
+  /** Times the whole team fell, and what it has cost this hero in gold. */
+  falls: number;
+  lost: number;
+  /** Swigs left in the flask. */
+  sips: number;
 }
 export type Mode = 'title' | 'town' | 'run';
 export interface Link {
@@ -109,6 +114,10 @@ const FIRST_FINDS: Record<number, Slot> = {
   75: 'shoulder',
   100: 'cape',
 };
+
+/** Swigs in a full flask, and the share of the trip's gold a fall costs. */
+const SIPS = 4,
+  TOLL = 0.5;
 
 export class Game {
   scene = new THREE.Scene();
@@ -144,6 +153,8 @@ export class Game {
   /** Where the journey stands: place i is being fought for (do) or walked to (go). Past the last is the boss. */
   quest: { i: number; s: 'go' | 'do'; sides: number[] } = { i: 0, s: 'go', sides: [] };
   won = false;
+  /** The team lies fallen, and the price is not paid yet. */
+  private beaten = false;
   locked = false;
   /** Something better just went into the bag. One press puts it on. */
   offer: Item | null = null;
@@ -219,6 +230,10 @@ export class Game {
   }
   get isHost() {
     return !this.link || this.link.host;
+  }
+  /** How dangerous this place is. Guests know it as well as the host. */
+  get level() {
+    return this.map.def.lvl + this.tier * 8;
   }
   get coop() {
     return this.heroes.size > 1;
@@ -492,8 +507,9 @@ export class Game {
         this.onEvent('clear', e.n);
         this.slowmo(0.55);
         const m = this.me;
+        if (this.run) this.run.sips = Math.min(SIPS, this.run.sips + 1);
         if (!m.alive) this.rise(m, 0.5);
-        else if (m.hp < m.max * 0.6) this.healMe(m.max * 0.15, true);
+        else this.healMe(m.max * 0.25);
         break;
       }
       case 'zone': {
@@ -514,6 +530,11 @@ export class Game {
         this.onEvent('side', e);
         break;
       case 'again':
+        this.toll();
+        if (this.run) {
+          this.run.falls = e.n;
+          this.run.sips = Math.max(this.run.sips, SIPS - 1);
+        }
         this.restart(e.i);
         break;
       case 'boss':
@@ -533,6 +554,8 @@ export class Game {
       case 'lose': {
         this.snd.play('die');
         this.slowmo(1.6);
+        this.beaten = true;
+        this.learn();
         this.onEvent('lost');
         break;
       }
@@ -838,6 +861,9 @@ export class Game {
         lvl0: this.char.lvl,
         won: false,
         cursed: 0,
+        falls: 0,
+        lost: 0,
+        sips: SIPS,
       };
       if (this.isHost) this.host.start(tier);
       this.arrive();
@@ -1384,6 +1410,10 @@ export class Game {
     }
     return true;
   }
+  /** How many swigs are left: the flask holds a few for each trip, and every one takes three herbs. */
+  get drinks() {
+    return Math.min(this.run?.sips ?? 0, Math.floor(this.save.mats.herb / 3));
+  }
   healMe(n: number, quiet = false) {
     const h = this.me;
     if (!h.alive || h.hp >= h.max) return;
@@ -1417,7 +1447,30 @@ export class Game {
       if (b >= 4) this.snd.play('tick', 0.8, 0.8 + b * 0.12);
     }
   }
+  /** Falling costs half of the gold from this trip. What was brought from home is safe. */
+  get tollNow() {
+    return Math.floor((this.run?.gold ?? 0) * TOLL);
+  }
+  private toll() {
+    const r = this.run;
+    if (!r || !this.beaten) return;
+    this.beaten = false;
+    const n = Math.min(this.tollNow, this.save.gold);
+    r.gold -= n;
+    r.lost += n;
+    this.save.gold -= n;
+  }
+  /** A boss teaches the ones it beats: the further it was brought down, the more. */
+  lesson = 0;
+  private learn() {
+    const b = this.bossE;
+    this.lesson = 0;
+    if (!b || this.char.lvl > this.level + 4) return;
+    this.lesson = Math.round(xpNeed(this.char.lvl) * 0.4 * (1 - b.hp / b.max));
+    if (this.lesson) this.gainXp(this.lesson);
+  }
   private finish() {
+    this.toll();
     const r = this.run!;
     this.run = null;
     this.loot.sweep();
@@ -1475,7 +1528,9 @@ export class Game {
       }
       return false;
     }
-    let d = Math.max(1, dmg * (60 / (60 + h.sheet.s.armor)) * h.guard * rnd(0.9, 1.1));
+    // Armour has to keep up with the place, or it would swallow everything in the end.
+    const soak = 55 + this.level * 5;
+    let d = Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * rnd(0.9, 1.1));
     if (h.guard === 0) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);
