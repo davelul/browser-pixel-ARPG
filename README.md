@@ -132,10 +132,24 @@ En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn',
 
 - Solskyggen er skarp der noe står og mykere lenger unna. `soften()` i `pipeline.ts` lager en liten, uskarp kopi av skyggekartet, og `shadowAt()` i `shaders.ts` leser ut av den hvor langt unna det som skygger, er. Bakken er ikke med i skyggekartet.
 - `bounce()` er spillets «global illumination». Den ser på det forrige bildet, samler opp lys fra flatene rundt hvert punkt og finner ut hvor mye av himmelen som er skjult. Alt som lyser, også trolldom og vinduer, farger derfor det som er rundt. Mal ikke mørke skygger inn i teksturer der ting møtes, for da telles de to ganger.
-- De fire første lysene i listen kaster skygge. `Fx.light(..., false)` er et lys uten skygge. Et lys beholder plassen sin så lenge det brenner, og skyggen tones inn.
+- Kartets faste lamper lyser alltid, uansett hvor mange de er. `lampTable()` i `lamps.ts` lager en tabell over hvilke lamper som når hver rute, og `lamp()` i `shaders.ts` slår opp i den. Det er plass til 12 lamper i en rute (byen har 11 på det tetteste). Velg aldri lamper etter avstand til helten, for da blinker de når han løper.
+- Lys som flytter seg eller kommer og går, meldes inn med `Fx.light()` hvert bilde. Det er plass til 12 av dem. `Fx.light(..., false)` er et lys uten skygge.
+- De fire nærmeste lysene kaster skygge, to på mobil. `Fx.seat()` toner en skygge helt ut før plassen går til et annet lys.
 - Alle som står på bakken, får en rund skygge under føttene. Nye slags figurer legges inn i `foot()` i `Game.light()`.
 - «Enkel» lys slår av alt dette unntatt den skarpe solskyggen. «God» og mobiler bruker færre prøver, og på mobil regnes lyset ut annethvert bilde.
 - `Look.grade.con` er ekstra kontrast for et kart, og `mood[0]` er hvor mørke skyskyggene er.
+
+## Laveste innstilling
+
+Lys og skygger på «Enkel» skal gå på en PC med innebygd grafikk. Da er `Pipeline.lite` sann og `uLite` 1 i shaderne:
+
+- Bakken er det dyreste i bildet, og mønsteret endrer seg aldri. `engine/floor.ts` maler det i ruter i en tekstur som følger helten, og `groundLiteFrag` legger bare på lys og flekker. Nytt mønster i `groundFrag` kommer med av seg selv, men ikke det som beveger seg med `uTime`.
+- Skyggene fra kulissene tegnes bare på nytt når bildet har flyttet seg tre meter, eller når `Pipeline.stir()` sier at noe har rørt seg. Figurene får en rund skygge under føttene i stedet.
+- Bildet går rett til et lite lerret som nettleseren forstørrer. Speiling, lysstriper, kantlinjer og kantutjevning er borte, og glansen er én runde i stedet for tre.
+- Hver andre gresstust og fire av ti blader faller bort.
+- «Lav» skarphet tegner aldri mer enn 500 linjer, uansett hvor fin skjermen er.
+
+`engine/chip.ts` leser hvilket grafikkort nettleseren bruker. Går spillet tregt på et innebygd kort, eller helt uten, får spilleren hjelp til å bytte én gang. Hjelpen ligger også under Innstillinger, Bilde.
 
 ## Jevn bildeflyt
 
@@ -145,5 +159,6 @@ En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn',
 - Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.
 - Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
 - Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
+- Menyene venter heller ikke: `itemSrc()` og `heroSrc()` gir et bilde som fylles inn når det er klart, `prepare()` lager det meste på forhånd når kartet er lastet, og `pump()` bruker høyst noen få millisekunder per bilde.
 - Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz, og musikken fra forrige sted slippes før den neste pakkes ut.
 - I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

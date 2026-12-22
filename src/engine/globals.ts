@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 
 /** Uniforms shared by reference between every material in the game. */
+/** Lights that move or come and go: heroes, spells, loot. The fixed lamps of a map have their own table, see lamps.ts. */
 export const MAX_LIGHTS = 12;
-/** How many of the lights throw shadows. They always sit first in the list. */
+/** Room for four lamps in each texel of a cell in that table. */
+export const CELL_TEXELS = 3;
+/** Lamp number 0 of a map in uSeat, where lower numbers are places in uLP. */
+export const LAMP_ID = 100;
+/** How far past its radius a lamp still shines in wet stone. */
+export const LAMP_REACH = 1.35;
+/** How many of the lights throw shadows. */
 export const MAX_CASTERS = 4;
 export const MAX_PUSH = 12;
 /** Everyone who gets a soft shade under their feet. */
@@ -90,7 +97,16 @@ export const G = {
   uLV: { value: NO_SHADE as THREE.Texture },
   uGIMat: { value: new THREE.Matrix4() },
   uGIOn: { value: 0 },
-  /** How dark the shadow of each of those lamps is, so that one can fade in when a lamp takes its place. */
+  /** The lights that throw shadows: place and radius, and which light it is. */
+  uSP: { value: v4s(MAX_CASTERS) },
+  uSeat: { value: new THREE.Vector4(-1, -1, -1, -1) },
+  /** How many of them this device has the strength for. */
+  uLamps: { value: MAX_CASTERS },
+  /** Which lamps reach each square of the map, what those lamps are, and the side of the map in metres and squares. */
+  uLampCells: { value: null as THREE.Texture | null },
+  uLampData: { value: null as THREE.Texture | null },
+  uLampSide: { value: new THREE.Vector2(1, 0) },
+  /** How dark the shadow of each of those lights is. It is 0 whenever one takes over from another. */
   uLS: { value: new THREE.Vector4() },
   uLP: { value: v4s(MAX_LIGHTS) },
   uLC: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
@@ -117,6 +133,8 @@ export const G = {
   /** Hero position in drawn pixels, plus depth. Foliage and roofs in front of it are cut away. */
   uHeroPx: { value: new THREE.Vector3() },
   uPPM: { value: 48 },
+  /** 1 at the lowest quality, where the shaders take shorter ways. See "Laveste innstilling" in the README. */
+  uLite: { value: 0 },
 };
 
 export const WATER_Y = -0.12;

@@ -1,4 +1,4 @@
-import { MAX_CASTERS, MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
+import { CELL_TEXELS, LAMP_ID, LAMP_REACH, MAX_FEET, MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
 
 export const NOISE = /* glsl */ `
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -32,14 +32,15 @@ precision highp float;
 precision highp int;
 uniform float uTime,uPPM; uniform vec3 uSunDir,uSunCol,uAmbHi,uAmbLo,uFog,uView,uEnvLo,uEnvHi,uMoss;
 uniform vec2 uPix; uniform mat4 uShadowMat; uniform highp sampler2DShadow uShadowMap; uniform float uShadowPx;
-uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec3 uLC[${MAX_LIGHTS}]; uniform float uClipY;
+uniform vec4 uLP[${MAX_LIGHTS}],uSeat; uniform vec3 uLC[${MAX_LIGHTS}]; uniform float uClipY;
+uniform sampler2D uLampCells; uniform highp sampler2D uLampData; uniform vec2 uLampSide;
 uniform vec4 uRip[${MAX_RIPPLES}],uFogR,uKind; uniform vec2 uRes; uniform vec3 uHero,uHeroPx;
 uniform sampler2D uArea; uniform float uAreaSize; uniform vec4 uMood;
-uniform sampler2D uSoft,uGI,uLV; uniform mat4 uGIMat; uniform float uGIOn; uniform vec4 uLS;
+uniform sampler2D uSoft,uGI,uLV; uniform mat4 uGIMat; uniform float uGIOn,uLite; uniform vec4 uLS;
 ${NOISE}
 /** x = ground height, y = metres to the edge of the walkable ground, negative inside. */
 vec2 areaAt(vec2 p){ return texture(uArea,p/uAreaSize+.5).rg; }
-float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.055+uTime*vec2(.035,.02))*.7+noise(p*.16-uTime*vec2(.03,.05))*.3):1.; }
+float cloudAt(vec2 p){ if(uLite>.5) return 1.-uMood.x*.4; return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.055+uTime*vec2(.035,.02))*.7+noise(p*.16-uTime*vec2(.03,.05))*.3):1.; }
 /**
  * Sun shadow, 1 in the light. Close to what casts it the edge is crisp, further away it widens the way a real one does.
  * uSoft is a blurred copy of the shadow map: how much is covered, then depth and depth squared. Together they tell how far
@@ -48,6 +49,7 @@ float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.
 float shadowAt(vec3 p){
   vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0008;
   if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) return 1.;
+  if(uLite>.5) return texture(uShadowMap,c);
   // Most of a picture is either in the open or in the wide shade of something far away. Both are settled by one lookup.
   vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r>=0.&&m.r<.0004) return 1.;
   float far=1.,w=0.;
@@ -68,6 +70,20 @@ vec4 bounceAt(vec3 P,out vec4 lv){
   if(uLS.x+uLS.y+uLS.z+uLS.w>0.) lv=mix(lv,textureLod(uLV,u,0.),uLS);
   return textureLod(uGI,u,0.);
 }
+#define LAMPS ${MAX_LIGHTS + 4 * CELL_TEXELS}
+/**
+ * Light number i at a place: first the few that move or flare up, then every lamp of the map that reaches here. The lamps
+ * are looked up by place and not picked by distance to the hero, so none of them ever goes out while you run past.
+ */
+bool lamp(inout int i,vec2 p,out vec4 at,out vec3 c,out float id){
+  if(i<${MAX_LIGHTS}){ at=uLP[i]; if(at.w>=.01){ c=uLC[i]; id=float(i); return true; } i=${MAX_LIGHTS}; }
+  int k=i-${MAX_LIGHTS}; vec2 g=floor((p/uLampSide.x+.5)*uLampSide.y); if(g.x<0.||g.y<0.||g.x>=uLampSide.y||g.y>=uLampSide.y) return false;
+  int n=int(texelFetch(uLampCells,ivec2(int(g.x)*${CELL_TEXELS}+k/4,int(g.y)),0)[k&3]*255.+.5); if(n==0) return false;
+  at=texelFetch(uLampData,ivec2(n-1,0),0); vec4 d=texelFetch(uLampData,ivec2(n-1,1),0);
+  c=d.rgb*(1.+sin(uTime*3.+at.w*9.)*d.a); id=float(${LAMP_ID}+n-1); return true;
+}
+/** What is left of a light after the shadows, for the four that throw them. */
+float past(float id,vec4 lv){ return 1.-dot(vec4(equal(vec4(id),uSeat)),1.-lv); }
 vec3 envCol(vec3 R){
   float tree=noise(vec2(atan(R.z,R.x)*5.,R.y*3.))*.45;
   vec3 c=mix(uEnvLo,uEnvHi,smoothstep(.15,.75,R.y+tree-.12));
@@ -77,7 +93,7 @@ vec3 envCol(vec3 R){
 /** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
 void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
   vec4 lv,gi=bounceAt(P,lv); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(a<=0.) continue; if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
+  for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,P.xz,lp,lc,id)) break; vec3 d=lp.xyz-P; float a=max(0.,1.-dot(d,d)/(lp.w*lp.w)); if(a<=0.) continue; a*=past(id,lv); pl+=lc*a*a*(dot(N,normalize(d))*.6+.4); }
   base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
   sun=uSunCol*(k+smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*.55);
@@ -86,19 +102,28 @@ void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
 vec4 seenLamps; float seenOpen;
 /** Soft cel lighting: sun + shadow map + sky ambient + point lights. */
 vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
+  if(uLite>.5){ // the same light without bounce, glints and mirrored surroundings
+    float sh=shadowAt(P+N*.05),nl=dot(N,uSunDir); vec3 pl=vec3(0); seenLamps=vec4(1); seenOpen=1.;
+    for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,P.xz,lp,lc,id)) break; vec3 d=lp.xyz-P; float q=dot(d,d),a=1.-q/(lp.w*lp.w); if(a>0.) pl+=lc*max(0.,a*a*(dot(N,d)*inversesqrt(q+1e-4)*.6+.4)); }
+    pl*=1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
+    vec3 c=alb*(mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+uSunCol*max(smoothstep(-.08,.85,nl),trans)*sh*(1.-uMood.x*.4)+pl);
+    if(metal+gloss>.1){ float s=pow(max(dot(N,normalize(uSunDir+uView)),0.),mix(14.,80.,gloss)); c=mix(c,c*.35+(alb*1.15+.04)*(mix(uEnvLo,uEnvHi,smoothstep(.0,.9,N.y))+pl*.7)*1.5,metal); c+=uSunCol*smoothstep(.28,.62,s)*gloss*sh*.9; }
+    float rim=1.-max(dot(N,uView),0.); return c+alb*uSunCol*smoothstep(.22,.62,rim*rim*rim)*max(0.,nl+.35)*sh*.55;
+  }
   float sh=shadowAt(P+N*.05);
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=max(k,trans)*sh*cloudAt(P.xz);
   vec4 lv,gi=bounceAt(P,lv); ao*=gi.a; seenLamps=lv; seenOpen=gi.a;
   vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k*(.6+.4*gi.a);
   vec3 pl=vec3(0),all=vec3(0),glint=vec3(0);
-  for(int i=0;i<${MAX_LIGHTS};i++){
-    vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r));
+  for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,P.xz,lp,lc,id)) break; 
+    vec3 d=lp.xyz-P; float a=max(0.,1.-dot(d,d)/(lp.w*lp.w));
     if(a<=0.) continue;
     d=normalize(d); a*=a;
-    vec3 q=uLC[i]*max(0.,a*(dot(N,d)*.6+.4)); all+=q; if(i<${MAX_CASTERS}){ q*=lv[i]; a*=lv[i]; } pl+=q;
-    if(i>=${MAX_CASTERS}) continue; // only real lamps leave a glint, not the light that follows a hero
-    if(gloss>.04&&a*uLS[i]>.002){ float m=dot(N,normalize(d+uView)); if(m>.7) glint+=uLS[i]*uLC[i]*a*pow(m,mix(20.,120.,gloss)); }
+    vec3 q=lc*max(0.,a*(dot(N,d)*.6+.4)); float o=past(id,lv); all+=q; pl+=q*o;
+    // Only real lamps and lights with a shadow leave a glint, not the light that follows a hero
+    float g=i<${MAX_LIGHTS}?dot(vec4(equal(vec4(id),uSeat)),uLS):1.;
+    if(gloss>.04&&g*a*o>.002){ float m=dot(N,normalize(d+uView)); if(m>.7) glint+=lc*g*a*o*pow(m,mix(20.,120.,gloss)); }
   }
   // Where many lamps meet the sum is held back. What the shadows take away must not count, or they would fill up again.
   pl*=(.15+.85*gi.a)*1.35/max(1.35,max(all.r,max(all.g,all.b)));
@@ -360,8 +385,14 @@ uniform float uTime;
 uniform vec3 uBR,uBU;
 varying vec3 vP,vN,vCol; varying vec2 vUv; varying float vH;
 void main(){
+  #ifdef WINDOW
+  if(uLite>.5&&fract(iNrm.w*13.7)<.4){ gl_Position=vec4(2.,2.,2.,1.); return; } // fewer leaves, a little larger
+  #endif
   float r=iNrm.w*6.283; float c=cos(r),s=sin(r);
   vec2 q=mat2(c,s,-s,c)*position.xy*iPos.w;
+  #ifdef WINDOW
+  q*=1.+.22*uLite;
+  #endif
   vec3 ctr=iPos.xyz;
   float g=sin(uTime*.9+ctr.x*.35+ctr.z*.2)*.5+.5;
   ctr.x+=sin(uTime*2.3+ctr.y*2.+ctr.z)*.05*(1.+g)+g*.12; ctr.y+=cos(uTime*2.+ctr.x*1.5)*.04;
@@ -398,6 +429,7 @@ ${LIGHT}${GRASSCOL}
 uniform vec4 uPush[${MAX_PUSH}];
 varying vec3 vP,vA,vLit; varying vec4 vFog; varying float vT,vS,vK;
 void main(){
+  if(uLite>.5&&iDat.z<.5&&iDat.w<.5){ gl_Position=vec4(2.,2.,2.,1.); return; } // every other tuft
   float c=cos(iDat.x),s=sin(iDat.x); vec3 p=position; float t=p.y;
   float h=iPos.w*iDat.y; p.xz=mat2(c,s,-s,c)*p.xz*(.6+iPos.w); p.y*=h;
   vec3 b=iPos.xyz; float gust=smoothstep(.2,1.,sin(b.x*.35+b.z*.22-uTime*1.5)*.5+.5);
@@ -434,7 +466,13 @@ vec3 slabs(vec2 p,out vec2 dir){ vec2 n=floor(p),f=fract(p); float a=8.,b=8.; ve
 
 export const groundFrag = /* glsl */ `
 ${COMMON}${GRASSCOL}${FRAG_OUT}${VORONOI}
-in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec2 uSplatOff; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow,uFallA,uFallB; uniform vec4 uTown[10];
+#ifdef BAKE
+in vec2 vQ; vec3 vP; const vec3 vN=vec3(0.,1.,0.);
+#define uTime 0.
+#else
+in vec3 vP,vN;
+#endif
+uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec2 uSplatOff; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow,uFallA,uFallB; uniform vec4 uTown[10];
 /** Distance to the middle of the nearest street in the town. */
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 /** Distance to the kerb of the nearest street, negative on it, and the way it runs. */
@@ -449,6 +487,9 @@ vec3 streets(vec2 p,float d){
   return s;
 }
 void main(){
+#ifdef BAKE
+  vP=vec3(vQ.x,areaAt(vQ).x,vQ.y);
+#endif
   vec2 p=vP.xz; vec3 N=normalize(vN); vec4 A=texture(uArea,p/uAreaSize+.5); float R=uFogR.w,d=max(0.,A.y+R); int kind=int(uKind.x+.5);
   float wob=(fbm(p*.45)-.5)*R*.55;
   float path=1.-smoothstep(R*.66,R*.88,d+wob); if(kind==5) path=1.-smoothstep(R*1.0,R*1.07,d+wob*.12); if(kind==3||kind==4||kind==10) path=1.;
@@ -517,6 +558,9 @@ void main(){
     alb=mix(alb,cl,on); gloss*=1.-on; N=normalize(mix(N,vec3(0.,1.,0.)+vec3(noise(p*2.)-.5,0.,noise(p*2.+7.)-.5)*.5,on)); add*=1.-on; }
   if(kind==3||kind==4) alb*=.62+.6*smoothstep(.25,.75,noise(p*.11+50.)*.7+noise(p*.37)*.3);
   alb*=mix(1.,.5,wet); gloss=max(gloss,wet*.75);
+#ifdef BAKE
+  oCol=vec4(sqrt(clamp(alb,0.,1.)),gloss); oNrm=vec4(N.xz*.5+.5,wet,dot(add,uGlow)/max(dot(uGlow,uGlow),1e-4)*.67); return;
+#endif
   float ao=.72+.28*smoothstep(uWaterY-.3,.1,vP.y);
   vec3 goo=vec3(0); float th=0.;
   vec2 su=(p-uSplatOff)/uSplatSize+.5; float e=uSplatPx*1.5;
@@ -534,7 +578,7 @@ void main(){
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
   if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
     float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
-    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; float m=dot(M,normalize(normalize(l)+uView)); if(m<.82) continue; a*=seenOpen; if(i<${MAX_CASTERS}) a*=seenLamps[i]; g5+=uLC[i]*a*pow(m,42.); }
+    for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,p,lp,lc,id)) break; vec3 l=lp.xyz-vP; float a=max(0.,1.-dot(l,l)/(lp.w*lp.w*${LAMP_REACH * LAMP_REACH})); if(a<=0.) continue; float m=dot(M,normalize(normalize(l)+uView)); if(m<.82) continue; a*=seenOpen*past(id,seenLamps); g5+=lc*a*pow(m,42.); }
     c+=min(g5,vec3(1.6))*damp*.42*step(seam,v.x); }
   if(th>.32) c+=goo*goo*.045;
   if(wet>.05){
@@ -544,6 +588,29 @@ void main(){
   }
   put(fogged(c,vP),N,th>.32?.0:.35);
 }`;
+
+/** Paints a square of the ground, seen from above, into the store that groundLiteFrag reads. See floor.ts. */
+export const bakeVert = /* glsl */ `uniform vec4 uTile; out vec2 vQ; void main(){ vQ=uTile.xy+(position.xy*.5+.5)*uTile.z; gl_Position=vec4(position.xy,0.,1.); }`;
+
+/** The ground at the lowest quality: colour, relief and glow come ready from the store, only light and stains are found here. */
+export const groundLiteFrag = /* glsl */ `
+${COMMON}${GRASSCOL}${FRAG_OUT}
+in vec3 vP,vN; uniform sampler2D uSplat,uTileA,uTileB; uniform float uSplatSize,uWaterY; uniform vec2 uSplatOff; uniform vec3 uGlow; uniform vec3 uTiles; // middle, side
+void main(){
+  vec2 p=vP.xz,m=abs(p-uTiles.xy); vec4 a=textureLod(uTileA,p/uTiles.z,0.),b=textureLod(uTileB,p/uTiles.z,0.);
+  if(max(m.x,m.y)>uTiles.z*.5-.1){ a=vec4(sqrt(grassCol(p)*.9),0.); b=vec4(.5,.5,0.,0.); }
+  vec2 n=b.xy*2.-1.; vec3 N=normalize(vec3(vN.x+n.x,vN.y*sqrt(max(.05,1.-dot(n,n))),vN.z+n.y)),alb=a.rgb*a.rgb,goo=vec3(0); float gloss=a.a,wet=b.z,th=0.;
+  vec2 su=(p-uSplatOff)/uSplatSize+.5; if(su.x>0.&&su.y>0.&&su.x<1.&&su.y<1.){ vec4 s=textureLod(uSplat,su,0.); th=s.a; if(th>.32){ goo=s.rgb/max(s.a,.01); alb=goo*(th<.42?.12:.29); N=vec3(0,1,0); gloss=.8; wet=1.; } }
+  vec3 c=shade(alb,N,vP,0.,abs(uKind.x-5.)<.5&&th<.32?.03:gloss,0.,.72+.28*smoothstep(uWaterY-.3,.1,vP.y))+uGlow*b.w*1.5;
+  c+=goo*goo*.045+mix(uEnvLo,uEnvHi,.55)*.12*wet;
+  put(fogged(c,vP),N,.35);
+}`;
+
+/** Round shade under whoever stands on the ground. Stands in for real shadows at the lowest quality. */
+export const feetVert = /* glsl */ `uniform vec4 uFeet[${MAX_FEET}]; out vec2 vUv;
+void main(){ vec4 f=uFeet[gl_InstanceID]; vUv=position.xy; gl_Position=f.w<=0.?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(f.x+position.x*f.w,f.y+.04,f.z+position.y*f.w,1.); }`;
+export const feetFrag = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNrm;
+void main(){ float e=1.-dot(vUv,vUv); if(e<=0.) discard; oCol=vec4(vec3(1.-.62*smoothstep(0.,.85,e)),1.); oNrm=vec4(1.); }`;
 
 export const waterFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}${VORONOI}
@@ -592,7 +659,7 @@ void main(){
   c+=uSunCol*smoothstep(.45,.7,sp)*sh*(kind==3?0.:1.4);
   float foam=cut(dep,.022+.012*sin(t*1.6+noise(p*4.)*9.)); c=mix(c,vec3(.62,.78,.74)*(uAmbHi+uSunCol*sh*.35),foam*(kind==3?.1:.55));
   c+=vec3(.55,.75,.75)*crest*(.35+sh*.8)*(uAmbHi*2.);
-  for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vec3(p.x,uWaterY,p.y); float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); c+=uLC[i]*q*q*.10; }
+  for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,p,lp,lc,id)) break; vec3 d=lp.xyz-vec3(p.x,uWaterY,p.y); float q=max(0.,1.-dot(d,d)/(lp.w*lp.w)); c+=lc*q*q*.10; }
   float a=smoothstep(0.,.05,dep)*.93; oCol=vec4(fogged(c,vP),max(a,.55)); oNrm=vec4(.5,1.,.5,1.);
 }`;
 
@@ -623,7 +690,7 @@ void main(){
   vec3 c=mix(uCol*1.15,uDeep,body*.72);
   float k=smoothstep(-.3,.9,dot(N,uSunDir));
   vec4 lv,gi=bounceAt(vP,lv); vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5*gi.a+gi.rgb+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
-  for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
+  for(int i=0;i<LAMPS;i++){ vec4 lp; vec3 lc; float id; if(!lamp(i,vP.xz,lp,lc,id)) break; vec3 d=lp.xyz-vP; float q=max(0.,1.-dot(d,d)/(lp.w*lp.w)); lit+=lc*q*q*(.55+.45*dot(N,normalize(d))); }
   c*=min(lit,vec3(3.4));
   if(vCut>.5){
     float r=length(vL-vec3(0.,.42,0.)); float rings=cut(.5,fract(r*5.-uTime*.4));

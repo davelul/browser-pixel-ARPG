@@ -1,5 +1,6 @@
 import type { Game } from '../game/game';
 import type { Opts } from '../game/items';
+import { esc } from './hud';
 import { BINDS, keyName } from './input';
 
 /**
@@ -11,7 +12,7 @@ type Row =
   | { kind: 'slide'; k: Keys<number>; name: string; hint?: string; lo?: number; hi?: number }
   | { kind: 'pick'; k: Keys<number>; name: string; hint?: string; of: string[] }
   | { kind: 'flip'; k: Keys<boolean>; name: string; hint?: string; only?: 'touch' | 'keys' }
-  | { kind: 'button'; run: string; name: string; hint?: string; label: (g: Game) => string; show?: () => boolean };
+  | { kind: 'button'; run: string; name: string; hint?: string | ((g: Game) => string); label: (g: Game) => string; show?: () => boolean };
 
 export const TABS: { id: string; name: string; rows: Row[] }[] = [
   {
@@ -43,6 +44,14 @@ export const TABS: { id: string; name: string; rows: Row[] }[] = [
         name: 'Fullskjerm',
         label: () => (document.fullscreenElement ? 'Slå av' : 'Slå på'),
         show: () => document.fullscreenEnabled,
+      },
+      {
+        kind: 'button',
+        run: 'open:chip',
+        name: 'Grafikkort',
+        hint: (g) => (g.pipe.chip.kind === 'none' ? 'Ikke i bruk. Nettleseren tegner uten' : `Spillet bruker ${esc(g.pipe.chip.name)}`),
+        label: () => 'Går spillet tregt?',
+        show: () => !matchMedia('(pointer: coarse)').matches,
       },
     ],
   },
@@ -87,7 +96,8 @@ const FIXED: Record<'touch' | 'pad', [string, string][]> = {
 
 function row(r: Row, g: Game) {
   const o = g.save.opts,
-    name = `<span class="nm">${r.name}${r.hint ? `<small>${r.hint}</small>` : ''}</span>`;
+    hint = typeof r.hint === 'function' ? r.hint(g) : r.hint,
+    name = `<span class="nm">${r.name}${hint ? `<small>${hint}</small>` : ''}</span>`;
   switch (r.kind) {
     case 'slide': {
       const lo = r.lo ?? 0,
@@ -118,6 +128,18 @@ function controls(g: Game, wait: string) {
   ).join(
     '',
   )}</dl><div class="row"><p class="dim">Piltastene virker alltid. Esc åpner menyen.</p>${own ? '<button data-do="unbind">Tilbakestill tastene</button>' : ''}</div>`;
+}
+
+const WINDOWS = `<ol><li>Skriv «grafikkinnstillinger» i Start-menyen i Windows og åpne dem.</li><li>Finn nettleseren du spiller i, for eksempel Chrome. Står den ikke der, legg den til med knappen for å legge til app.</li><li>Åpne valgene for den og velg <b>Høy ytelse</b>.</li><li>Lukk alle vinduene i nettleseren og åpne spillet igjen.</li></ol><p class="dim">Er det en bærbar PC, bør laderen stå i.</p>`;
+/** Help for a player whose browser draws with the wrong graphics chip, or with none. */
+export function chipHelp(g: Game) {
+  const { name, kind } = g.pipe.chip,
+    win = /windows/i.test(navigator.userAgent);
+  if (kind === 'none')
+    return `<p>Nettleseren tegner spillet uten grafikkortet, og da går alt tregt.</p><ol><li>Åpne innstillingene i nettleseren og søk etter «grafikk» eller «maskinvare».</li><li>Slå på <b>grafikkakselerasjon</b>. Den kan også hete maskinvareakselerasjon.</li><li>Start nettleseren på nytt.</li></ol><p class="dim">Hjelper det ikke, må driveren til grafikkortet oppdateres.</p>`;
+  if (kind === 'inner')
+    return `<p>Nettleseren bruker det innebygde grafikkortet, ${esc(name)}. Har PC-en et eget kort i tillegg, fra NVIDIA eller AMD, går spillet mye bedre på det.</p>${win ? WINDOWS : '<p>Velg det kraftigste grafikkortet for nettleseren i innstillingene på maskinen, og start nettleseren på nytt.</p>'}<p class="dim">Har den bare det innebygde, velg Lav skarphet og Enkel under Lys og skygger.</p>`;
+  return `<p>Spillet bruker ${esc(name)}.</p><p>Velg lavere skarphet først, og så enklere lys og skygger. Lukk andre faner og programmer som bruker mye.</p>`;
 }
 
 export function settings(g: Game, tab: string, wait: string) {

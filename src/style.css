@@ -363,7 +363,7 @@ img {
   padding: 3px 9px 3px 5px;
   background: #0c0b11d0;
   font-size: 16px;
-  animation: fin 0.18s steps(4);
+  animation: fin 0.18s ease-out;
 }
 #feed div.out {
   opacity: 0;
@@ -400,7 +400,7 @@ img {
   color: #e4dcc8;
 }
 #banner.go {
-  animation: ban 2.2s steps(26) both;
+  animation: ban 2.2s ease-out both;
 }
 .cine #banner,
 .menu #banner {
@@ -438,7 +438,7 @@ img {
 #say.on {
   opacity: 1;
   transition: none;
-  animation: rise 0.2s steps(5);
+  animation: rise 0.2s ease-out;
 }
 @keyframes rise {
   from {
@@ -575,7 +575,7 @@ img {
   transform-origin: right;
 }
 #style.bump b {
-  animation: bump 0.22s steps(5);
+  animation: bump 0.22s ease-out;
 }
 @keyframes bump {
   from {
@@ -691,7 +691,7 @@ img {
   opacity: 0.35;
 }
 #acts .rdy {
-  animation: rdy 0.32s steps(4);
+  animation: rdy 0.32s ease-out;
 }
 @keyframes rdy {
   from {
@@ -699,7 +699,7 @@ img {
   }
 }
 #acts .nope {
-  animation: nope 0.22s steps(4);
+  animation: nope 0.22s ease-out;
 }
 @keyframes nope {
   25% {
@@ -726,7 +726,7 @@ img {
     inset 0 0 0 3px #fff3c0,
     0 0 0 2px #08070b,
     0 0 18px 4px #ffb84a;
-  animation: ult 1s steps(6) infinite alternate;
+  animation: ult 1s ease-in-out infinite alternate;
 }
 #acts .ult.full img {
   opacity: 1;
@@ -907,7 +907,7 @@ img {
   animation: card 3.4s linear both;
 }
 #card.go b i {
-  animation: letter 0.34s steps(6) both;
+  animation: letter 0.34s ease-out both;
 }
 #card.boss.go b i {
   animation-name: slam;
@@ -1010,12 +1010,21 @@ img {
     inset 0 0 0 5px var(--pan),
     inset 0 0 0 6px #5e4a2e,
     0 0 0 3px #08070b;
-  animation: pan 0.16s steps(4);
+  animation: pan 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
 }
 /* From one panel to the next */
 .pan.still {
   animation: none;
+}
+/* The dark behind a menu comes with it, not all at once */
+.back:not(:has(.still)) {
+  animation: dusk 0.2s ease-out;
+}
+@keyframes dusk {
+  from {
+    background: #06050a00;
+  }
 }
 @keyframes pan {
   from {
@@ -1255,7 +1264,7 @@ img {
   padding: 34px 0;
   text-align: center;
   font-size: 22px;
-  animation: ult 0.7s steps(3) infinite alternate;
+  animation: ult 0.7s ease-in-out infinite alternate;
 }
 .keys {
   display: grid;
@@ -1798,7 +1807,7 @@ img {
   font-size: 118px;
   line-height: 0.86;
   color: #cfc8d8;
-  animation: stamp 0.3s steps(6) 0.25s both;
+  animation: stamp 0.3s ease-out 0.25s both;
   text-shadow: 4px 4px #08070b;
 }
 .grade span {
@@ -1843,7 +1852,7 @@ img {
   display: none;
 }
 .card.open {
-  animation: flip 0.3s steps(6);
+  animation: flip 0.3s ease-out;
 }
 @keyframes flip {
   from {
@@ -2843,4 +2852,12 @@ img {
   .p-pause .col .main {
     grid-column: 1 / -1;
   }
+}
+
+.p-chip ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.p-chip li {
+  margin: 6px 0;
 }

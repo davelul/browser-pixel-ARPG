@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { G, LAYER, MAX_CASTERS, MAX_LIGHTS, MAX_RIPPLES, SPLAT_SIZE, WATER_Y } from '../engine/globals';
+import { G, LAMP_ID, LAYER, MAX_CASTERS, MAX_LIGHTS, MAX_RIPPLES, SPLAT_SIZE, WATER_Y } from '../engine/globals';
 import { beamMat, depthMat, discMat, fxMat, laserMat, ribbonMat, slimeMat, slimeUniforms } from '../engine/materials';
 import { NOISE } from '../engine/shaders';
-import { rnd } from '../engine/util';
+import { clamp, rnd } from '../engine/util';
 import { heightAt, waterDepth } from '../world/terrain';
 import { Orbs } from './orbs';
 import { Chunks, Slashes, Zaps } from './strike';
@@ -536,7 +536,14 @@ interface Req {
   /** Whether it may throw shadows. */
   cast: boolean;
 }
-const DARK: Req = { p: new THREE.Vector3(0, -99, 0), c: new THREE.Vector3(), r: 0.02, w: 0, cast: false };
+/** A light with a shadow: number in uLP, or LAMP_ID and up for a lamp of the map, distance, and strength of the shadow. */
+interface Seat {
+  p: THREE.Vector3;
+  r: number;
+  id: number;
+  d: number;
+  s: number;
+}
 
 export class Fx {
   group = new THREE.Group();
@@ -553,7 +560,10 @@ export class Fx {
   private flashes: Flash[] = [];
   private rip: THREE.Vector4[] = [];
   private req: Req[] = [];
-  private seats: ({ p: THREE.Vector3; at: THREE.Vector3 } | null)[] = Array.from({ length: MAX_CASTERS }, () => null);
+  private seats: (Seat | null)[] = Array.from({ length: MAX_CASTERS }, () => null);
+  /** The fixed lamps of the map, and the middle of the picture. Only used to choose which ones throw shadows. */
+  lamps: { pos: THREE.Vector3; r: number }[] = [];
+  eye = new THREE.Vector3();
   constructor(mobile: boolean) {
     this.splat = new SplatMap(mobile ? 1024 : 2048);
     this.parts = new Particles(mobile ? 900 : 1900);
@@ -655,7 +665,8 @@ export class Fx {
   }
   /** Ask for a light this frame. The strongest requests win the uniform slots. */
   light(p: THREE.Vector3, r: number, c: THREE.Vector3, w: number, cast = true) {
-    this.req.push({ p, c, r, w, cast });
+    // Loot far outside the picture must not take the place of what can be seen
+    if (Math.hypot(p.x - this.eye.x, p.z - this.eye.z) < 19 + r) this.req.push({ p, c, r, w, cast });
   }
   beam(c: THREE.Color) {
     const m = this.take('beam', beamMat);
@@ -704,7 +715,6 @@ export class Fx {
     });
     this.req.sort((a, b) => b.w - a.w);
     this.req.length = Math.min(this.req.length, MAX_LIGHTS);
-    this.seat(dt);
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const q = this.req[i];
       if (q) {
@@ -715,29 +725,45 @@ export class Fx {
         G.uLC.value[i].set(0, 0, 0);
       }
     }
+    this.seat(dt);
     this.req.length = 0;
   }
   /**
-   * Put the lights that throw shadows first. The shade is found on one picture and used on the next, so a light keeps its
-   * seat for as long as it burns, and a new one fades in.
+   * Choose the few lights that throw shadows, the nearest ones. A shadow gets fainter as the next light in line comes as
+   * near as its own, and has faded away before the two trade places, so nothing blinks while you run.
    */
   private seat(dt: number) {
-    const rest = [...this.req],
-      far = (q: Req) => !q.cast || q.p.y > 40,
-      s = G.uLS.value,
-      seats = this.seats.map((o, i) => {
-        const k = o ? rest.findIndex((q) => !far(q) && (q.p === o.p || q.p.distanceToSquared(o.at) < 0.8)) : -1;
-        s.setComponent(i, k < 0 ? 0 : Math.min(1, s.getComponent(i) + dt * 5));
-        return k < 0 ? null : rest.splice(k, 1)[0];
-      });
-    for (let i = 0; i < seats.length; i++)
-      if (!seats[i]) {
-        const k = rest.findIndex((q) => !far(q));
-        if (k >= 0) seats[i] = rest.splice(k, 1)[0];
-      }
-    this.seats = seats.map((q) => q && { p: q.p, at: q.p.clone() });
-    // An empty seat goes to a light without a shadow, or to one too small to see, since the loop in the shader stops at a gap
-    this.req = [...seats.map((q) => q ?? rest.shift() ?? DARK), ...rest];
+    const t = this.eye,
+      list: Seat[] = [];
+    this.req.forEach((q, i) => {
+      // Something that flares up in a fight counts as nearer than it is
+      if (q.cast && q.p.y < 40) list.push({ p: q.p, r: q.r, id: i, d: q.p.distanceTo(t) - (q.w > 12 ? 5 : 0), s: 0 });
+    });
+    this.lamps.forEach((l, i) => {
+      const d = l.pos.distanceTo(t);
+      if (d < 16) list.push({ p: l.pos, r: l.r, id: LAMP_ID + i, d, s: 0 });
+    });
+    list.sort((a, b) => a.d - b.d);
+    const n = G.uLamps.value,
+      lim = Math.min(16, list[n]?.d ?? 16),
+      first = list.slice(0, n);
+    const same = (a: Seat, b: Seat) => (a.id >= LAMP_ID || b.id >= LAMP_ID ? a.id === b.id : a.p.distanceToSquared(b.p) < 0.8);
+    this.seats = this.seats.map((o, i) => {
+      const q = i < n && o && list.find((c) => same(c, o));
+      if (!q) return null;
+      list.splice(list.indexOf(q), 1);
+      const k = first.indexOf(q),
+        want = k < 0 ? 0 : clamp((lim - q.d) / 2, 0, 1);
+      if (k >= 0) first.splice(k, 1);
+      q.s = o.s + clamp(want - o.s, -dt * 3, dt * 3);
+      return k < 0 && q.s < 0.01 ? null : { ...q, p: q.id < LAMP_ID ? q.p.clone() : q.p };
+    });
+    for (let i = 0; i < n; i++) if (!this.seats[i]) this.seats[i] = first.shift() ?? null;
+    this.seats.forEach((q, i) => {
+      if (q) G.uSP.value[i].set(q.p.x, q.p.y, q.p.z, q.r);
+      G.uSeat.value.setComponent(i, q ? q.id : -1);
+      G.uLS.value.setComponent(i, q && i < n ? q.s : 0);
+    });
   }
   /** One of each effect, for Pipeline.warm(). */
   samples(at: THREE.Vector3) {

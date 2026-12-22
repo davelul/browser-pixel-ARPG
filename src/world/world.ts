@@ -6,6 +6,7 @@ import { seeded, vnoise } from '../engine/util';
 import { Grass, Kit, Leaves, type Lamp, type Obstacle } from './kit';
 import type { Fx } from '../fx/fx';
 import { Gate } from './gate';
+import { lampTable } from './lamps';
 import type { MapDef } from './maps';
 import { edgeAt, heightAt, keepInside, makeAreaTex, makeGround, mapSize, setTerrain } from './terrain';
 import { mouth } from './zones';
@@ -24,6 +25,7 @@ export class GameMap {
   group = new THREE.Group();
   obstacles: Obstacle[];
   lamps: Lamp[];
+  table: ReturnType<typeof lampTable>;
   smokes: THREE.Vector3[];
   R: number;
   grass: Grass | null = null;
@@ -37,7 +39,7 @@ export class GameMap {
 
   constructor(
     public def: MapDef,
-    pipe: Pipeline,
+    private pipe: Pipeline,
     mobile: boolean,
   ) {
     const L = def.look,
@@ -46,7 +48,8 @@ export class GameMap {
     this.glow = new THREE.Color(...L.glow);
     this.atmosphere(pipe);
     this.area = makeAreaTex();
-    const ground = makeGround(groundMat(this.glow));
+    const soil = groundMat(this.glow),
+      ground = makeGround(soil);
     // Last of the solid things: whatever stands in front of it is already drawn, so those pixels cost nothing
     ground.renderOrder = 1;
     this.group.add(ground);
@@ -67,6 +70,7 @@ export class GameMap {
     this.obstacles = kit.obstacles;
     for (const o of this.obstacles) this.file(o);
     this.lamps = kit.lamps;
+    this.table = lampTable(this.lamps, mapSize());
     this.smokes = kit.smokes;
     if (def.grass)
       this.grass = new Grass(
@@ -90,6 +94,8 @@ export class GameMap {
       }
     }
     if (L.canopy) this.canopy(L.canopy, seeded(def.terrain.seed + 9));
+    // The title is seen from so low that nothing in it can be prepared ahead
+    pipe.setMap(def.id === 'title' ? null : { ground, full: soil, glow: this.glow, still: this.group });
   }
 
   private atmosphere(pipe: Pipeline) {
@@ -139,6 +145,7 @@ export class GameMap {
     const g = this.gates[i];
     if (!g || g.shut === shut) return false;
     g.shut = shut;
+    this.pipe.stir();
     this.wall(g.box, shut);
     return true;
   }
@@ -246,6 +253,7 @@ export class GameMap {
     for (const g of this.gates) g.update(dt, fx, Math.hypot(g.m.x - at.x, g.m.z - at.z) < 18);
   }
   dispose() {
+    this.pipe.setMap(null);
     this.gates.forEach((g) => g.dispose());
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -255,6 +263,7 @@ export class GameMap {
       if (m.material !== depthMat) (m.material as THREE.Material).dispose();
     });
     this.area.dispose();
+    this.table.dispose();
     this.group.removeFromParent();
   }
 }
