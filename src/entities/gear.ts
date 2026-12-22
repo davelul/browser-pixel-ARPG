@@ -53,6 +53,7 @@ export interface Look {
   up?: number;
   k?: WeaponKind;
 }
+export { SKIN };
 // ------------------------------------------------------------------ weapons
 function sword(L: Look): G {
   const S: PartOpts = { metal: 0.85 },
@@ -745,14 +746,22 @@ const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, sc
 const isLight = (c: Cls): c is Light => c === 'rogue' || c === 'archer';
 /** Legendary hats keep their own shape on every head. */
 const cover = (L: Look, cls: Cls, solo = false) =>
-  cls === 'mage' ? hat(L, solo) : isLight(cls) && !L.uniq ? lightHead(L, cls, (h) => (solo ? [] : head(cls, h))) : helm(L, solo);
+  cls === 'mage' ? hat(L, solo) : isLight(cls) && !L.uniq ? lightHead(L, cls, (h) => (solo ? [] : head(cls, h))) : helm(L, solo, cls);
 const weapon = (L: Look, cls: Cls): G => MAKE[(L.uniq || L.v < 0 ? undefined : L.k) ?? KINDS[cls][0]](L);
 
 // ------------------------------------------------------------------ the body under the clothes
-function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
+/** Hair and eyes. */
+const FACE: Record<Cls, [hair: string, eyes: string]> = {
+  knight: ['#6a3a1e', '#4a2c18'],
+  mage: ['#e4e0d8', '#3a6ac0'],
+  rogue: ['#2a2430', '#5a7a4a'],
+  archer: ['#a84a1e', '#3a7a5a'],
+};
+export function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
   const skin = SKIN[cls],
     old = cls === 'mage',
-    HA = { knight: '#6a3a1e', mage: '#e4e0d8', rogue: '#1e1a22', archer: '#b8742e' }[cls],
+    [HA, EY] = FACE[cls],
+    fine = cls === 'archer',
     g: G[] = [formHead(cls, skin, HA).clone()];
   for (const s of [-1, 1])
     g.push(
@@ -761,12 +770,12 @@ function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
         sph(0.0125, 10, 6)
           .scale(1, 1.1, 0.6)
           .translate(s * 0.049, 0.129, 0.1345),
-        old ? '#3a6ac0' : '#4a2c18',
+        EY,
       ),
       part(sph(0.0036, 6, 4).translate(s * 0.045, 0.1345, 0.1425), '#ffffff', { emis: 0.8 }),
       part(
-        box(0.056, old ? 0.021 : 0.016, 0.022)
-          .rotateZ(-s * (old ? 0.26 : 0.12))
+        box(fine ? 0.05 : 0.056, old ? 0.021 : fine ? 0.01 : 0.016, 0.022)
+          .rotateZ(-s * (old ? 0.26 : fine ? -0.12 : 0.12))
           .rotateY(s * 0.42)
           .translate(s * 0.055, 0.172, 0.135),
         old ? '#f0ece4' : dark(HA, 0.75),
@@ -778,9 +787,28 @@ function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
   return g;
 }
 /** A knight who has carried things, and a mage who has read about it. */
-const skinTorso = (cls: Cls): G[] => [body(formTorso(cls), SKIN[cls])];
+export function skinTorso(cls: Cls): G[] {
+  const g = body(formTorso(cls), SKIN[cls]);
+  if (cls === 'archer') {
+    // a linen top that follows the body, so nothing can poke through it
+    const { position: p, normal: n, aCol: c, aMat: m } = g.attributes,
+      k = new THREE.Color('#7a9468');
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      if (y < 0.19 || y > 0.415) continue;
+      p.setXYZ(i, p.getX(i) + n.getX(i) * 0.006, y, p.getZ(i) + n.getZ(i) * 0.006);
+      c.setXYZ(i, k.r, k.g, k.b);
+      m.setXYZW(i, 0, 0, PAT.CLOTH, 0);
+    }
+  }
+  return [g];
+}
 /** White shorts with red hearts for the knight, striped ones for the mage. */
-function shorts(cls: Cls, c = '#f0ece4', dot = '#d8283c') {
+function shorts(
+  cls: Cls,
+  c = cls === 'rogue' ? '#4a4658' : cls === 'archer' ? '#5a7a4c' : '#f0ece4',
+  dot = cls === 'rogue' ? '#a83248' : cls === 'archer' ? '#3c5434' : '#d8283c',
+) {
   const h: G[] = [
       part(
         lathe(
@@ -798,7 +826,8 @@ function shorts(cls: Cls, c = '#f0ece4', dot = '#d8283c') {
       ),
       part(cyl(0.163, 0.166, 0.035, 14).scale(1, 1, 0.8).translate(0, 0.082, 0), cls === 'mage' ? '#4a6ab0' : dot, C),
     ],
-    t: G[] = [part(cyl(0.108, 0.115, 0.2, 10).translate(0, -0.07, 0), c, C)];
+    t: G[] = [part(cyl(0.108, 0.115, 0.2, 10).translate(0, -0.07, 0), c, C), part(sph(0.107, 14, 8).translate(0, 0.02, 0), c, C)];
+  if (cls === 'rogue' || cls === 'archer') return { hips: h, thigh: t };
   if (cls === 'mage')
     for (let i = 0; i < 8; i++) {
       const a = i * 0.785;
@@ -829,9 +858,9 @@ function eyes(g: G[], col: string, y = 0.145, z = 0.185, w = 0.05) {
   g.push(part(box(0.2, 0.036, 0.08).translate(0, y, z - 0.04), '#06080c'));
   for (const s of [-1, 1]) g.push(part(box(0.055, 0.024, 0.03).translate(s * w, y, z), col, { emis: 1.7 }));
 }
-function helm(L: Look, solo = false): G[] {
+function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
   const g: G[] = [],
-    under = (h: 'full' | 'cap' | 'none') => (solo ? [] : head('knight', h)),
+    under = (h: 'full' | 'cap' | 'none') => (solo ? [] : head(cls, h)),
     base = (c = L.metal, o = M) => {
       g.push(
         part(sph(0.175, 16, 10).scale(0.95, 1.12, 1.04).translate(0, 0.15, 0), c, o),
