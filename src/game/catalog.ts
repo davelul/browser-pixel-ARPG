@@ -31,7 +31,7 @@ export interface Family {
   trim: string;
   cloth: string[];
 }
-export const FAMILY: Record<Cls, Family[]> = {
+const TWO: Record<'knight' | 'mage', Family[]> = {
   knight: [
     {
       name: 'Skrot',
@@ -149,9 +149,12 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
   ],
 };
+export const FAMILY: Record<Cls, Family[]> = { ...TWO, rogue: TWO.knight, archer: TWO.knight };
 
 /** Names per family, worst to best. */
 type Names = readonly [string, string, string, string, string, string, string];
+const N0: Names = ['Rusten kniv', 'Dolk', 'Jernkniver', 'Stålkniver', 'Ulvetenner', 'Drageklør', 'Solnåler'],
+  B0: Names = ['Bøyd grein', 'Kortbue', 'Jaktbue', 'Langbue', 'Ulvebue', 'Dragebue', 'Solbue'];
 export const WEAPON: Record<WeaponKind, { cls: Cls; kind: string; names: Names }> = {
   sword: {
     cls: 'knight',
@@ -170,31 +173,47 @@ export const WEAPON: Record<WeaponKind, { cls: Cls; kind: string; names: Names }
     names: ['Kosteskaft', 'Vandrestav', 'Krystallstav', 'Ringstav', 'Istappstav', 'Glostav', 'Stjernestav'],
   },
   scythe: { cls: 'mage', kind: 'ljå', names: ['Rusten ljå', 'Slåttekarens ljå', 'Beinljå', 'Runeljå', 'Rimljå', 'Askeljå', 'Månesigd'] },
+  dagger: { cls: 'rogue', kind: 'kniver', names: N0 },
+  claw: { cls: 'rogue', kind: 'klør', names: N0 },
+  bow: { cls: 'archer', kind: 'bue', names: B0 },
+  crossbow: { cls: 'archer', kind: 'armbrøst', names: B0 },
 };
 export const ARMOR: Record<Exclude<Slot, 'sword' | 'cape' | 'amulet' | 'ring'>, Record<Cls, Names>> = {
   helm: {
     knight: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
     mage: ['Nattlue med dusk', 'Hette', 'Bredbremmet hatt', 'Spisshatt', 'Iskrone', 'Glohorn', 'Stjernehatt'],
+    rogue: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
+    archer: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
   },
   shoulder: {
     knight: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
     mage: ['Strikket skjerf', 'Sjal', 'Reiseveske', 'Runeskuldre', 'Istapper', 'Askehorn', 'Svevende stjerner'],
+    rogue: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
+    archer: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
   },
   chest: {
     knight: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
     mage: ['Nattskjorte', 'Læreguttens kittel', 'Reisekappe', 'Runekappe', 'Rimkappe', 'Glokappe', 'Stjernekappe'],
+    rogue: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
+    archer: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
   },
   gloves: {
     knight: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
     mage: ['Ullvotter', 'Fingerløse hansker', 'Reisehansker', 'Runehansker', 'Frosthansker', 'Glohansker', 'Stjernehansker'],
+    rogue: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
+    archer: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
   },
   legs: {
     knight: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
     mage: ['Pysjamasbukser', 'Linbukser', 'Ullbukser', 'Runebukser', 'Vinterbukser', 'Askebukser', 'Nattbukser'],
+    rogue: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
+    archer: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
   },
   boots: {
     knight: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
     mage: ['Kanintøfler', 'Sandaler', 'Vandrestøvler', 'Snabelsko', 'Snøstøvler', 'Glosko', 'Stjernesko'],
+    rogue: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
+    archer: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
   },
 };
 export const COMMON: Record<'cape' | 'amulet' | 'ring', Names> = {
@@ -226,6 +245,10 @@ export const LAST: Record<Exclude<Slot, 'sword'> | WeaponKind, string[]> = {
   hammer: ['knuser', 'slag', 'dunder', 'neve'],
   staff: ['hvisker', 'røst', 'gren', 'finger'],
   scythe: ['høst', 'sigd', 'bue', 'krok'],
+  dagger: ['stikk', 'nål', 'kyss', 'brodd'],
+  claw: ['klo', 'riss', 'grep', 'flenge'],
+  bow: ['streng', 'pil', 'sang', 'øye'],
+  crossbow: ['bolt', 'spenn', 'smell', 'brodd'],
   helm: ['grin', 'panne', 'blikk', 'krone'],
   shoulder: ['vakt', 'bør', 'kam', 'vern'],
   chest: ['hjerte', 'favn', 'bryst', 'hud'],
