@@ -14,7 +14,53 @@ export interface Input {
   onMode: (m: Input['mode']) => void;
   onMenu: (k: string) => void;
   menu: boolean;
+  /** When set, the next key goes here instead of to the game. */
+  grab: ((code: string) => void) | null;
+  /** Use the player's own keys. Anything left out keeps its default. */
+  bind(own: Record<string, string>): void;
+  code(action: string): string;
 }
+/** Actions the player can move to another key: id, name and default. */
+export const BINDS: [string, string, string][] = [
+  ['up', 'Gå opp', 'KeyW'],
+  ['left', 'Gå til venstre', 'KeyA'],
+  ['down', 'Gå ned', 'KeyS'],
+  ['right', 'Gå til høyre', 'KeyD'],
+  ['dash', 'Byks', 'Space'],
+  ['a0', 'Evne 1', 'KeyQ'],
+  ['a1', 'Evne 2', 'KeyE'],
+  ['a2', 'Evne 3', 'KeyR'],
+  ['ult', 'Den store evnen', 'KeyF'],
+  ['potion', 'Drikk', 'KeyC'],
+  ['use', 'Bruk, snakk, åpne', 'KeyG'],
+  ['wear', 'Ta på det du nettopp fant', 'KeyH'],
+  ['bag', 'Utstyr', 'KeyI'],
+  ['emote', 'Si noe til laget', 'KeyT'],
+];
+const NAMES: Record<string, string> = {
+  Space: 'Rom',
+  ShiftLeft: 'Shift',
+  ShiftRight: 'Høyre Shift',
+  ControlLeft: 'Ctrl',
+  ControlRight: 'Høyre Ctrl',
+  AltLeft: 'Alt',
+  AltRight: 'Alt Gr',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Slett',
+  CapsLock: 'Caps',
+  Semicolon: 'Ø',
+  Quote: 'Æ',
+  BracketLeft: 'Å',
+  Comma: ',',
+  Period: '.',
+  Slash: '-',
+  Minus: '+',
+  Backquote: '|',
+  IntlBackslash: '<',
+};
+/** What is printed on a key, assuming a Norwegian keyboard for the odd ones. */
+export const keyName = (c: string) => NAMES[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 const KEYS: Record<string, string> = {
   Space: 'dash',
   ShiftLeft: 'dash',
@@ -71,6 +117,9 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     mode: coarse ? 'touch' : 'mouse',
     any: 0,
     menu: false,
+    grab: null,
+    bind: () => {},
+    code: () => '',
     onMode: () => {},
     onMenu: () => {},
     buzz: () => {},
@@ -89,11 +138,25 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     if (k === 'bag' || k === 'esc' || k === 'emote' || s.menu) s.onMenu(k);
     else s.press.set(k, a);
   };
+  const base = Object.fromEntries(BINDS.map(([a, , c]) => [a, c]));
+  let at: Record<string, string> = { ...base },
+    keys = { ...KEYS };
+  s.code = (a) => at[a] ?? '';
+  s.bind = (own) => {
+    at = { ...base, ...own };
+    keys = { ...KEYS };
+    for (const a in base) if (at[a] !== base[a] && keys[base[a]] === a) delete keys[base[a]];
+    for (const a in at) {
+      if (/^(up|left|down|right)$/.test(a)) delete keys[at[a]];
+      else keys[at[a]] = a;
+    }
+    down.clear();
+  };
   addEventListener('pointerup', first); // iOS only starts sound when a finger lifts
   const mv = () => {
       const h = (a: string, b: string) => (down.has(a) || down.has(b) ? 1 : 0);
-      let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'),
-        y = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown');
+      let x = h(at.right, 'ArrowRight') - h(at.left, 'ArrowLeft'),
+        y = h(at.up, 'ArrowUp') - h(at.down, 'ArrowDown');
       const l = Math.hypot(x, y);
       if (l > 1) {
         x /= l;
@@ -108,13 +171,18 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
   addEventListener('keydown', (e) => {
     first();
     if (typing(e)) return;
+    if (s.grab) {
+      e.preventDefault();
+      if (!e.repeat) s.grab(e.code);
+      return;
+    }
     if (e.code === 'Tab' && s.menu) return;
     if (['Tab', 'Space'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.repeat) return;
     if (s.mode === 'touch') mode('mouse');
     down.add(e.code);
     mv();
-    if (KEYS[e.code]) hit(KEYS[e.code]);
+    if (keys[e.code]) hit(keys[e.code]);
     if (e.code === 'KeyJ') s.attack = true;
   });
   addEventListener('keyup', (e) => {

@@ -18,6 +18,7 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | Ta på det du nettopp fant | Trykk på forslaget | H | Venstre på krysset |
 | Utstyr, meny | Øverst til høyre | I, Esc | Select, Start |
 
+Tastene på PC kan byttes under Innstillinger, Styring.
 ## Lyktheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
@@ -73,10 +74,11 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
-- `src/world`: de fem kartene og tingene bossgåtene bruker. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør).
+- `src/world`: de fem kartene og tingene bossgåtene bruker. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
+- `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
 - `src/ui`, `src/audio.ts`: HUD, menyer, styring, lyd og musikk.

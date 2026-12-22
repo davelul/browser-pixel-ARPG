@@ -17,6 +17,7 @@ import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { Prop } from '../world/props';
 import { heightAt, waterDepth } from '../world/terrain';
 import { TownLife } from '../world/life';
+import { TitleScene } from '../world/title';
 import { POND, SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
 import { Cine } from './cine';
@@ -142,6 +143,9 @@ export class Game {
   onEvent: (e: string, d?: unknown) => void = () => {};
   /** The people and animals of Lyktheim, while we are there. */
   life: TownLife | null = null;
+  /** Alive only while the title screen is showing. */
+  front: TitleScene | null = null;
+  leaving = 0;
   private stop = 0;
   private slow = 0;
   private q = 0;
@@ -154,7 +158,6 @@ export class Game {
   private styleT = 0;
   private eyeT = 0;
   private pity = 0;
-  private spin = 0;
   private bossY = 0;
 
   constructor(
@@ -189,7 +192,7 @@ export class Game {
       }
     };
     this.makeMe(0);
-    this.loadMap('town', 0);
+    this.loadMap('title', 0);
     this.settings();
   }
   get char() {
@@ -213,6 +216,9 @@ export class Game {
     this.pipe.setLines(o.lines);
     this.snd.volume(o.music, o.sfx);
     this.control.auto = o.auto;
+    this.pipe.bright = o.bright;
+    this.pipe.flashMax = o.flash;
+    this.input.bind(o.keys);
     store(this.save);
   }
 
@@ -602,24 +608,31 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ travel
+  /** Leave the title screen. Alone, the camera first dives towards the fire. */
   enterTown() {
-    this.mode = 'town';
-    const m = this.me,
-      k = Math.min(1, m.id) * 1.5;
-    m.name = this.save.name;
-    m.place(1.6 + Math.cos(m.id * 1.57) * k, 4.8 + Math.sin(m.id * 1.57) * k, 0.785);
-    this.recalc(true);
-    this.camAt.copy(this.me.pos).setY(0.75);
+    this.me.name = this.save.name;
     store(this.save);
+    if (this.link || this.quick || !this.front) this.toTown();
+    else {
+      this.front.view = 'leave';
+      this.leaving = 0.75;
+    }
+  }
+  private toTown() {
+    this.leaving = 0;
+    this.mode = 'town';
     this.link?.send(this.lookEv());
+    // A host may already have sent the party somewhere else
+    if (this.pending) return;
+    this.pending = { id: 'town', tier: 0, n: 0 };
+    this.onEvent('loading', MAPS.town);
   }
   toTitle() {
-    if (this.map.def.id !== 'town') {
-      this.run = null;
-      this.mode = 'title';
-      this.loadMap('town', 0);
-    }
+    this.run = null;
     this.mode = 'title';
+    this.loadMap('title', 0);
+    if (this.front) this.front.view = 'menu';
+    this.pipe.fade = 1;
   }
   travel(id: MapId, tier = 0) {
     if (this.isHost && !this.pending) this.emit({ t: 'map', id, tier, seed: 1 });
@@ -642,11 +655,13 @@ export class Game {
     this.life?.dispose();
     this.life = null;
     this.cine.stop();
+    this.front?.dispose();
+    this.front = null;
     this.fx.reset();
     this.map?.dispose();
     this.map = new GameMap(MAPS[id], this.pipe, this.mobile);
     this.scene.add(this.map.group);
-    if (id !== 'town') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
+    if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
     this.wave = 0;
     this.won = false;
@@ -655,6 +670,23 @@ export class Game {
     this.pipe.hurt = 0;
     const town = id === 'town',
       me = this.me;
+    me.model.group.visible = id !== 'title';
+    if (id === 'title')
+      this.front = new TitleScene(
+        this.scene,
+        this.fx,
+        (c) => {
+          const eq = this.save.chars[c].eq;
+          return {
+            gear: gearOf(eq, c),
+            key: Object.values(eq)
+              .map((i) => i?.id)
+              .join(),
+          };
+        },
+        this.mobile,
+      );
+    else TitleScene.reset(this.pipe);
     this.snd.music(MAPS[id].music);
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
     [...this.heroes.values()].forEach((h, i) => {
@@ -681,7 +713,7 @@ export class Game {
     if (town) {
       this.host.phase = 'off';
       this.life = new TownLife(this.scene, this.map, this.fx, this.snd, this.mobile, this.save.unlocked);
-    } else {
+    } else if (id !== 'title') {
       this.run = {
         map: id,
         tier,
@@ -1438,6 +1470,7 @@ export class Game {
     }
     const dt = frame * ts,
       me = this.me;
+    if (this.leaving > 0 && (this.leaving -= frame) <= 0) this.toTown();
     this.time += dt;
     G.uTime.value = this.time;
     if (this.cine.on && this.input.any > 0 && this.cine.age > 0.7) this.cine.stop();
@@ -1475,6 +1508,11 @@ export class Game {
       { x: this.pipe.cam.right, y: this.pipe.cam.top },
       this.mode === 'town' && !locked,
     );
+    if (this.front) {
+      // Swapping hero in the menu makes a new model, which must stay out of the picture too
+      me.model.group.visible = false;
+      this.front.update(dt, this.save.cls);
+    }
     this.map.update(dt);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
     this.passives(dt);
@@ -1632,12 +1670,8 @@ export class Game {
   private camera(f: number, real: number) {
     const P = this.pipe,
       me = this.me;
-    if (this.mode === 'title') {
-      this.spin += f;
-      P.target.set(-3.0 + Math.sin(this.spin * 0.11) * 3.4, 1.6, -3.2 + Math.cos(this.spin * 0.09) * 2.4);
-      P.zoom = 0.94 + Math.sin(this.spin * 0.13) * 0.04;
-      P.yaw = Math.PI / 4 + Math.sin(this.spin * 0.07) * 0.1;
-    } else if (!this.cine.update(f)) {
+    if (this.front) this.front.camera(P, f, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    else if (!this.cine.update(f)) {
       this.pushZoom.t -= f;
       const b = this.bossE,
         z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.94 : b ? 0.88 : 0.96;
@@ -1659,7 +1693,7 @@ export class Game {
       P.shock.w -= f * 2.2;
     }
     P.low += ((me.alive || this.mode !== 'run' ? 0 : this.coop ? 0.6 : 1) - P.low) * damp(1.5, f);
-    G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
+    if (!this.front) G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
     this.snd.intensity +=
       (clamp(this.enemies.length / 9 + (this.bossE ? 0.6 : 0), 0, 1) * (this.mode === 'run' ? 1 : 0) - this.snd.intensity) * damp(0.8, f);
   }

@@ -104,6 +104,10 @@ export class Pipeline {
   low = 0;
   fade = 0;
   flash = 0;
+  /** Player settings: overall exposure, and how strong full-screen flashes may be. */
+  bright = 1;
+  flashMax = 1;
+  private exp = 1;
   zoom = 1;
   pitch = PITCH;
   yaw = YAW;
@@ -206,7 +210,7 @@ export class Pipeline {
     u.uShaft.value.set(...g.shaft);
     u.uLoTint.value.set(...g.lo);
     u.uHiTint.value.set(...g.hi);
-    u.uExp.value = g.exp;
+    this.exp = g.exp;
     u.uSat.value = g.sat;
     u.uVig.value = g.vig;
   }
@@ -427,7 +431,8 @@ export class Pipeline {
     C.uHurt.value = this.hurt;
     C.uLow.value = this.low;
     C.uFade.value = this.fade;
-    C.uFlashW.value = this.flash;
+    C.uFlashW.value = this.flash * this.flashMax;
+    C.uExp.value = this.exp * this.bright;
     this.pass(this.mComp, this.out);
     const u = this.mUp.uniforms;
     u.uT.value = this.out.texture;

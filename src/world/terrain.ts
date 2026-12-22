@@ -11,6 +11,10 @@ export interface TerrainDef {
   rough: number;
   rise: number;
   flat?: number;
+  /** Beyond this z the land falls away, so a low camera sees sky and not a wall of ground. */
+  drop?: number;
+  /** Width of the water surface, when the default would show behind the scenery. */
+  sheet?: number;
 }
 
 const N = 512,
@@ -34,6 +38,7 @@ function raw(x: number, z: number) {
       h = h * (1 - f) + (WATER_Y - dep) * f;
     }
   }
+  if (cur.drop !== undefined) h -= Math.max(0, cur.drop - z) * 0.9;
   return h;
 }
 /** Bake the terrain once per map; heightAt then costs four array reads. */

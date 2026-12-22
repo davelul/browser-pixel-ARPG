@@ -1,3 +1,4 @@
+import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { spent, ULT } from '../game/data';
 import type { Game } from '../game/game';
@@ -58,7 +59,7 @@ export class Hud {
       mage = g.save.cls === 'mage',
       K: Record<string, string> = pad
         ? { dash: 'A', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
-        : { dash: 'Rom', a0: 'Q', a1: 'E', a2: 'R', ult: 'F', potion: 'C' },
+        : Object.fromEntries(['dash', 'a0', 'a1', 'a2', 'ult', 'potion'].map((a) => [a, keyName(g.input.code(a))])),
       ic: Record<string, string> = {
         dash: mage ? 'blink' : 'dash',
         a0: g.char.slots[0],
@@ -155,14 +156,14 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : 'H'}</kbd>`;
+        b.innerHTML = `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
       }
     } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
       b.classList.toggle('hide', !n);
-      if (n) b.innerHTML = `<kbd>${g.input.mode === 'pad' ? '▲' : 'G'}</kbd>${n.txt}`;
+      if (n) b.innerHTML = `<kbd>${g.input.mode === 'pad' ? '▲' : keyName(g.input.code('use'))}</kbd>${n.txt}`;
     } else if (e === 'emote') {
       const v = d as { h: Hero; n: number };
       this.bubbles.set(v.h, { t: 3.4, txt: EMOTES[v.n] ?? '' });

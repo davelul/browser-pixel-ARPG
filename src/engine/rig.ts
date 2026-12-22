@@ -74,12 +74,13 @@ export interface Mould {
   shards: { i: number; g: THREE.BufferGeometry; c: THREE.Vector3; r: number }[];
 }
 const moulds = new Map<() => Bone[], Mould>();
+const partsOf = (bones: Bone[]) => bones.map(([n, , , , , g]): [string, THREE.BufferGeometry] => [n, g?.length ? merge(g) : EMPTY]);
 /** Sculpting takes a moment, so each kind of monster is made once and kept. */
 export function mould(make: () => Bone[]): Mould {
   let m = moulds.get(make);
   if (!m) {
     const bones = make(),
-      geos = bones.map(([n, , , , , g]): [string, THREE.BufferGeometry] => [n, g?.length ? merge(g) : EMPTY]),
+      geos = partsOf(bones),
       mesh = mergeVertices(bake(geos.map((g) => g[1])), 1e-4);
     const shards = geos
       .map(([, g], i) => {
@@ -94,14 +95,16 @@ export function mould(make: () => Bone[]): Mould {
   return m;
 }
 
-/** A small skeleton for monsters: bones are plain Object3Ds that code can turn. */
+/** A small skeleton for monsters and townsfolk: bones are plain Object3Ds that code can turn. */
 export class Rig extends BoneMesh {
   b: Record<string, THREE.Object3D> = {};
   private top = new THREE.Object3D();
   private rest: Record<string, THREE.Vector3> = {};
   shards: Mould['shards'];
-  constructor(make: () => Bone[], u?: SolidU) {
-    const { bones, geos, mesh, shards } = mould(make);
+  /** A function is modelled once and shared by everything made from it. A plain list belongs to this rig alone. */
+  constructor(make: (() => Bone[]) | Bone[], u?: SolidU) {
+    const { bones, geos, mesh, shards }: Omit<Mould, 'mesh'> & { mesh?: Mould['mesh'] } =
+      typeof make === 'function' ? mould(make) : { bones: make, geos: partsOf(make), shards: [] };
     super(geos, u, mesh);
     this.shards = shards;
     for (const [n, p, x, y, z] of bones) {

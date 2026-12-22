@@ -4,9 +4,10 @@ import { merge, part, PAT, roughen } from '../engine/util';
 import type { Kit } from './kit';
 import { V } from './kit';
 import type { TerrainDef } from './terrain';
+import { TITLE_MAP } from './title';
 import { buildTown, POND } from './town';
 
-export type MapId = 'town' | 'sol' | 'sopp' | 'grav' | 'gloed' | 'avgrunn';
+export type MapId = 'title' | 'town' | 'sol' | 'sopp' | 'grav' | 'gloed' | 'avgrunn';
 type C3 = [number, number, number];
 export interface Look {
   sun: C3;
@@ -49,7 +50,7 @@ export interface MapDef {
   terrain: TerrainDef;
   look: Look;
   grass: number;
-  ambient: 'pollen' | 'spore' | 'mist' | 'ember' | 'void' | 'town';
+  ambient: 'pollen' | 'spore' | 'mist' | 'ember' | 'void' | 'town' | 'title';
   music: number;
   colour: string;
   build(k: Kit, R: number): void;
@@ -64,6 +65,7 @@ const GRASS = {
 } as Record<string, [string, string, string]>;
 
 export const MAPS: Record<MapId, MapDef> = {
+  title: TITLE_MAP,
   town: {
     id: 'town',
     name: 'Lyktheim',
