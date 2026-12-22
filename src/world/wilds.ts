@@ -98,8 +98,8 @@ export const ROAD = {
   ),
   krone: journey(
     [
-      ['Forhallen', 300, 44, 16, 'waves', 5, 1],
-      ['Festbordene', 228, 43, 17, 'nests', 6, 1],
+      ['Forhallen', 300, 44, 16, 'waves', 4, 1],
+      ['Festbordene', 228, 43, 17, 'nests', 5, 1],
       ['Speilgangen', 156, 43, 16, 'hunt', 2, 1],
       ['Tronsalen', 86, 44, 18, 'hold', 54, 1],
     ],
