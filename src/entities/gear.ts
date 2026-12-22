@@ -24,6 +24,7 @@ import {
   sph,
   tor,
 } from './heroform';
+import { ringY, oct, M, dark, mix, LE, SKIN, flesh, body, gem, lit, spikes, fur, type G } from './gearkit';
 
 export type Cls = 'knight' | 'mage';
 export type WeaponKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe';
@@ -42,40 +43,6 @@ export interface Look {
   up?: number;
   k?: WeaponKind;
 }
-type G = THREE.BufferGeometry;
-const ringY = (r: number, t: number, y: number, n = 16) => tor(r, t, n).rotateX(1.571).translate(0, y, 0);
-const oct = (r: number, sy = 1.2) => new THREE.OctahedronGeometry(r, 0).scale(0.8, sy, 0.8);
-const M: PartOpts = { metal: 1 },
-  C: PartOpts = { pat: PAT.CLOTH },
-  H: PartOpts = { pat: PAT.HIDE },
-  P: PartOpts = { pat: PAT.PLANK },
-  B: PartOpts = { pat: PAT.BONE },
-  GC: PartOpts = { pat: PAT.CLOTH, metal: 0.4 };
-const dark = (c: string, k = 0.6) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
-const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
-const LE = '#5a3823',
-  BONE = '#d8ccae',
-  FUR = '#b4a894';
-const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6' };
-const flesh = new WeakSet<G>();
-/** A piece of bare body. */
-const body = (g: G, col: string) => {
-  const q = g.attributes.aCol ? paint(g, col) : part(g, col);
-  flesh.add(q);
-  return q;
-};
-/** Glowing gem that every rarity above common gets. */
-const gem = (g: G, L: Look, e = 1.5) => part(g, L.rar ? L.glow : dark(L.trim), L.rar ? { emis: e } : M);
-/** Glow from the family itself: rune thread, embers, starlight. */
-const lit = (g: G, L: Look, e = 1.3) => part(g, L.ember ?? L.glow, { emis: e });
-const spikes = (n: number, r: number, h: number, w: number, y: number, col: string, o = M, tilt = 0.25) =>
-  Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * 6.283;
-    return part(cone(w, h, 4).rotateZ(-tilt).translate(r, y, 0).rotateY(a), col, o);
-  });
-const fur = (r: number, t: number, y: number, col = FUR, seed = 2) =>
-  part(roughen(tor(r, t, 16).rotateX(1.571), 0.5, 11, seed).translate(0, y, 0), col, H);
-
 // ------------------------------------------------------------------ weapons
 function sword(L: Look): G {
   const S: PartOpts = { metal: 0.85 },
