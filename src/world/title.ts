@@ -5,10 +5,9 @@ import { solidMat } from '../engine/materials';
 import { PITCH, type Pipeline } from '../engine/pipeline';
 import { clamp, damp, lerp, merge, part, PAT, rnd, roughen, seeded, smooth } from '../engine/util';
 import { Enemy, ENEMIES, type Arena, type Brain } from '../entities/enemy';
-import type { Cls, Gear } from '../entities/gear';
+import { CLASSES, type Cls, type Gear } from '../entities/gear';
 import { HeroModel } from '../entities/heromodel';
 import { SHAPE, type Fx } from '../fx/fx';
-import { HEROES } from '../ui/classes';
 import { castAndReflect, V, type Kit } from './kit';
 import type { MapDef } from './maps';
 import { heightAt } from './terrain';
@@ -219,8 +218,8 @@ function camp(k: Kit) {
       part(new THREE.BoxGeometry(0.5, 0.2, 0.34).translate(0, 0.5, 0), '#7d5a36', { pat: PAT.CLOTH }),
       part(new THREE.CylinderGeometry(0.12, 0.12, 0.62, 10).rotateZ(Math.PI / 2).translate(0, 0.68, 0), '#7a2c34', { pat: PAT.CLOTH }),
     ]),
-    x + 2.5,
-    z - 0.5,
+    x + 3.35,
+    z - 0.6,
     { ry: -0.4 },
   );
   const iron = { metal: 0.6 };
@@ -480,7 +479,7 @@ export class TitleScene {
       props: [],
       seed: 1,
     } as unknown as Arena;
-    this.slime('green', 6.3, 2.9, 0.62, watcher);
+    this.slime('green', 6.75, 2.9, 0.62, watcher);
     this.slime('pink', 0.6, 2.75, 0.6, watcher);
     this.slime('green', 13, 3.9, 0.95, wander([13, 9.2, 7.4, 9.8, 14], 3.9));
     this.slime('blue', -14, 3.4, 0.9, wander([-14, -9.4, -7.6, -10, -15], 3.3));
@@ -505,7 +504,7 @@ export class TitleScene {
   }
   /** Dress the company by the fire in what the player owns. The chosen hero gets the best seat, and the rest keep their order. */
   private cast(cls: Cls) {
-    [cls, ...HEROES.filter((c) => c !== cls)].forEach((c, i) => {
+    [cls, ...CLASSES.filter((c) => c !== cls)].forEach((c, i) => {
       const g = this.gear(c),
         key = g.key,
         s = SEATS[i],

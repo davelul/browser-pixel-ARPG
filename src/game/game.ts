@@ -16,7 +16,7 @@ import '../entities/wilder';
 import '../entities/nests';
 import { Enemy, ENEMIES } from '../entities/enemy';
 import { HELP, prepare } from '../entities/models';
-import type { Cls, Gear } from '../entities/gear';
+import { CLASSES, type Cls, type Gear } from '../entities/gear';
 import { DISC, Fx, Ribbon, SHAPE, type Disc } from '../fx/fx';
 import type { Input } from '../ui/input';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
@@ -231,7 +231,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
-    for (const c of ['knight', 'mage'] as const) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
@@ -1439,7 +1439,7 @@ export class Game {
   /** Legendaries this player already has, worn or packed away. */
   private owned() {
     const s = this.save;
-    return new Set([...s.bag, ...Object.values(s.chars.knight.eq), ...Object.values(s.chars.mage.eq)].flatMap((i) => i?.uniq ?? []));
+    return new Set([...s.bag, ...CLASSES.flatMap((c) => Object.values(s.chars[c].eq))].flatMap((i) => i?.uniq ?? []));
   }
   /** Finds are few, so each should be worth stopping for: something new to try, or better than what is worn. */
   private roll(o: Partial<RollOpts> = {}, luck = 0) {

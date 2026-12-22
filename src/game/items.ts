@@ -1,5 +1,5 @@
 import { hashStr, pick, rnd, seeded } from '../engine/util';
-import type { Cls, Gear, Look, WeaponKind } from '../entities/gear';
+import { CLASSES, KINDS, type Cls, type Gear, type Look, type WeaponKind } from '../entities/gear';
 import type { MapId } from '../world/maps';
 import { GOODS, type Land } from './goods';
 import { POWERS, SETS, type Power, type PowerId, type SetId } from './powers';
@@ -80,6 +80,10 @@ const EDGE: Record<WeaponKind, [Stat, number]> = {
   hammer: ['dmg', 1.2],
   staff: ['power', 6],
   scythe: ['speed', 5],
+  dagger: ['crit', 4],
+  claw: ['speed', 5],
+  bow: ['critDmg', 12],
+  crossbow: ['dmg', 1.2],
 };
 const AFF: [Stat, number, string][] = [
   ['dmg', 1.5, 'Styrkens'],
@@ -113,16 +117,16 @@ const definite = (n: string) => n.toLowerCase().replace(/^\S+/, (w) => DEF[w] ??
 
 /** What the pieces of a set are called. */
 const PIECE: Record<Slot, Record<Cls, string>> = {
-  sword: { knight: 'sverd', mage: 'stav' },
-  helm: { knight: 'hjelm', mage: 'hatt' },
-  shoulder: { knight: 'skulderplater', mage: 'skulderstykker' },
-  chest: { knight: 'brynje', mage: 'kåpe' },
-  gloves: { knight: 'stridshansker', mage: 'hansker' },
-  legs: { knight: 'beinskinner', mage: 'bukser' },
-  boots: { knight: 'jernstøvler', mage: 'sko' },
-  cape: { knight: 'kappe', mage: 'kappe' },
-  amulet: { knight: 'amulett', mage: 'amulett' },
-  ring: { knight: 'ring', mage: 'ring' },
+  sword: { knight: 'sverd', mage: 'stav', rogue: 'kniver', archer: 'bue' },
+  helm: { knight: 'hjelm', mage: 'hatt', rogue: 'hjelm', archer: 'hjelm' },
+  shoulder: { knight: 'skulderplater', mage: 'skulderstykker', rogue: 'skulderplater', archer: 'skulderplater' },
+  chest: { knight: 'brynje', mage: 'kåpe', rogue: 'brynje', archer: 'brynje' },
+  gloves: { knight: 'stridshansker', mage: 'hansker', rogue: 'stridshansker', archer: 'stridshansker' },
+  legs: { knight: 'beinskinner', mage: 'bukser', rogue: 'beinskinner', archer: 'beinskinner' },
+  boots: { knight: 'jernstøvler', mage: 'sko', rogue: 'jernstøvler', archer: 'jernstøvler' },
+  cape: { knight: 'kappe', mage: 'kappe', rogue: 'kappe', archer: 'kappe' },
+  amulet: { knight: 'amulett', mage: 'amulett', rogue: 'amulett', archer: 'amulett' },
+  ring: { knight: 'ring', mage: 'ring', rogue: 'ring', archer: 'ring' },
 };
 
 export interface RollOpts {
@@ -162,14 +166,7 @@ export function rollItem(lvl: number, luck: number, o: RollOpts): Item {
     q = Math.random() + rar * 0.12,
     v = Math.max(0, Math.min(6, o.set ? top : rar >= 3 && q > 1 ? top + 1 : q > 0.5 ? top : q > 0.16 ? top - 1 : top - 2)),
     g = grow(lvl) * (1 + (v - top) * 0.05),
-    k: WeaponKind | undefined =
-      slot !== 'sword'
-        ? undefined
-        : uniq
-          ? o.cls === 'mage'
-            ? 'staff'
-            : 'sword'
-          : (o.k ?? pick(o.cls === 'mage' ? (['staff', 'staff', 'scythe'] as const) : (['sword', 'sword', 'axe', 'hammer'] as const))),
+    k: WeaponKind | undefined = slot !== 'sword' ? undefined : uniq ? KINDS[o.cls][0] : (o.k ?? pick([KINDS[o.cls][0], ...KINDS[o.cls]])),
     [main, mv] = MAIN[slot],
     stats: Item['stats'] = {},
     add = (s: Stat, n: number) => (stats[s] = Math.round(((stats[s] ?? 0) + n) * 10) / 10);
@@ -266,10 +263,12 @@ export const setCount = (eq: Partial<Record<Slot, Item>>, id: SetId) => Object.v
 const EMBER: Record<Cls, string[]> = {
   knight: ['#c9d0d4', '#c9d0d4', '#c9d0d4', '#bfe0ff', '#8fc4ff', '#ff6a1a', '#ffd86a'],
   mage: ['#c9d0d4', '#ffe0a0', '#8fe0a0', '#8aa8ff', '#a8ecff', '#ff7a2a', '#c8a8ff'],
+  rogue: ['#c9d0d4', '#c9d0d4', '#c9d0d4', '#bfe0ff', '#8fc4ff', '#ff6a1a', '#ffd86a'],
+  archer: ['#c9d0d4', '#c9d0d4', '#c9d0d4', '#bfe0ff', '#8fc4ff', '#ff6a1a', '#ffd86a'],
 };
 const NAKED: Look = { v: -1, metal: '#8f98a4', trim: '#8a7050', cloth: '#f0ece4', glow: '#9fc4e0', ember: '#c9d0d4', rar: 0 };
 export function look(it: Item | undefined, cls: Cls, slot: Slot): Look {
-  if (!it) return { ...NAKED, ...(slot === 'sword' ? { k: cls === 'mage' ? ('staff' as const) : ('sword' as const) } : {}) };
+  if (!it) return { ...NAKED, ...(slot === 'sword' ? { k: KINDS[cls][0] } : {}) };
   const f = FAMILY[it.cls ?? cls][it.v],
     R = seeded(it.tint),
     L: Look = {
@@ -294,9 +293,7 @@ export const gearOf = (eq: Partial<Record<Slot, Item>>, cls: Cls): Gear =>
 export const outfit = (cls: Cls, v: number, o: Partial<Look> = {}): Gear => {
   const f = FAMILY[cls][v],
     L: Look = { v, metal: f.metal, trim: f.trim, cloth: f.cloth[0], glow: '#ffd08a', ember: EMBER[cls][v], rar: 0, ...o };
-  return Object.fromEntries(
-    WORN.map((s) => [s, s === 'cape' ? { ...L, v: -1 } : s === 'sword' ? { ...L, k: cls === 'mage' ? 'staff' : 'sword' } : L]),
-  ) as Gear;
+  return Object.fromEntries(WORN.map((s) => [s, s === 'cape' ? { ...L, v: -1 } : s === 'sword' ? { ...L, k: KINDS[cls][0] } : L])) as Gear;
 };
 
 // ------------------------------------------------------------------ shops
@@ -399,13 +396,21 @@ const KEY = 'slimskogen.v2',
   OLD = 'slimskogen.v1';
 export const BAG = 60;
 const NAMES = ['Ask', 'Embla', 'Brage', 'Idun', 'Torvald', 'Sunniva', 'Eirik', 'Solveig'];
+/** The three abilities each hero sets out with. */
+const START: Record<Cls, [string, string, string]> = {
+  knight: ['whirl', 'slam', 'wave'],
+  mage: ['fireball', 'nova', 'arc'],
+  rogue: ['fan', 'pounce', 'smoke'],
+  archer: ['pierce', 'multishot', 'snare'],
+};
+const every = <T>(f: (c: Cls) => T) => Object.fromEntries(CLASSES.map((c) => [c, f(c)])) as Record<Cls, T>;
 const char = (cls: Cls): Char => ({
   lvl: 1,
   xp: 0,
   eq: {},
   talents: {},
-  ranks: cls === 'knight' ? { whirl: 1, slam: 1, wave: 1 } : { fireball: 1, nova: 1, arc: 1 },
-  slots: cls === 'knight' ? ['whirl', 'slam', 'wave'] : ['fireball', 'nova', 'arc'],
+  ranks: Object.fromEntries(START[cls].map((id) => [id, 1])),
+  slots: [...START[cls]],
   ult: '',
   forms: {},
   book: {},
@@ -414,7 +419,7 @@ const fresh = (): Save => ({
   v: 3,
   name: pick(NAMES),
   cls: 'knight',
-  chars: { knight: char('knight'), mage: char('mage') },
+  chars: every(char),
   gold: 60,
   mats: { gel: 2, core: 0, herb: 6 },
   goods: {},
@@ -447,7 +452,7 @@ const OLD_MAGE = /stav|treforken|hatt|\bhette|pannebånd|kappe|linhansker|runeha
 function modern(i: Item, wearer?: Cls): Item {
   const cls = i.cls ?? wearer ?? (OLD_MAGE.test(i.name) && !/skinnhette/i.test(i.name) ? 'mage' : 'knight'),
     v = familyAt(i.lvl),
-    k = i.slot === 'sword' ? (cls === 'mage' ? 'staff' : 'sword') : undefined,
+    k = i.slot === 'sword' ? KINDS[cls][0] : undefined,
     it: Item = { ...i, v, base: baseName(i.slot, cls, v, k), tint: i.tint ?? hashStr(i.name) };
   if (k) it.k = k;
   if (!SHARED.includes(i.slot)) it.cls = cls;
@@ -474,7 +479,7 @@ export function load(): Save {
     if ((s.v as number) < 3) {
       s.v = 3;
       s.bag = (s.bag ?? []).map((i) => modern(i));
-      for (const c of ['knight', 'mage'] as Cls[]) {
+      for (const c of CLASSES) {
         const eq = s.chars?.[c]?.eq;
         for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
       }
@@ -483,7 +488,8 @@ export function load(): Save {
       ...f,
       ...s,
       opts: { ...f.opts, ...s.opts },
-      chars: { knight: { ...f.chars.knight, ...s.chars?.knight }, mage: { ...f.chars.mage, ...s.chars?.mage } },
+      // a save from before a hero existed gets that hero fresh
+      chars: every((c) => ({ ...f.chars[c], ...s.chars?.[c] })),
     };
   } catch {
     return f;

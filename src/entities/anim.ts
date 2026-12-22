@@ -115,7 +115,7 @@ export function sample(c: Clip, t: number, out: Partial<Pose>) {
   return out;
 }
 
-export const CLIPS = {
+const FIRST = {
   /** Wide forehand, right to left */
   slashR: clip(0.46, [
     { t: 0, ty: 30, ha: 80, sa: 110, sp: 30, hr: 0.45, hh: 1.15, hy: 0.84 },
@@ -938,4 +938,32 @@ export const CLIPS = {
     { t: 1.2, e: 'in', hy: 0.2, tp: 82, roll: 14, hh: 0.12, hr: 0.6, sp: 0, la: -40, lh: 0.12, lr: 0.6 },
   ]),
 } satisfies Record<string, Clip>;
+/** Stand-ins for the rogue and the archer until they have clips of their own. */
+export const CLIPS = {
+  ...FIRST,
+  cutR: FIRST.slashR,
+  cutL: FIRST.slashL,
+  stabR: FIRST.thrust,
+  stabL: FIRST.thrust,
+  cross: FIRST.chop,
+  twirl: FIRST.spin,
+  lunge: FIRST.thrust,
+  coil: FIRST.windup,
+  gut: FIRST.dashcut,
+  fling: FIRST.hurl,
+  fan: FIRST.spin,
+  pounce: FIRST.leap,
+  lands: FIRST.chop,
+  vanish: FIRST.shout,
+  shot: FIRST.bolt1,
+  shot2: FIRST.bolt2,
+  snap: FIRST.bolt1,
+  nock: FIRST.gather,
+  loose: FIRST.push,
+  fanshot: FIRST.cast,
+  skyshot: FIRST.raise,
+  hopback: FIRST.dash,
+  bash: FIRST.push,
+  plant: FIRST.chop,
+};
 export type ClipName = keyof typeof CLIPS;

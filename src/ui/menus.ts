@@ -1,4 +1,4 @@
-import type { Cls } from '../entities/gear';
+import { CLASSES, type Cls } from '../entities/gear';
 import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
@@ -44,7 +44,7 @@ import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { ultOf } from '../game/spells';
 import { runesAct, runesPanel } from './runes';
 import type { SpotId } from '../world/town';
-import { CLASS, HEROES } from './classes';
+import { CLASS } from './classes';
 import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
 import { BINDS, keyName } from './input';
@@ -922,7 +922,7 @@ export class Menus {
         !i.uniq &&
         !i.set &&
         !i.up &&
-        (i.cls ? [i.cls] : HEROES.filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
+        (i.cls ? [i.cls] : CLASSES.filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
           const e = v.chars[c].eq[i.slot];
           return e && score(e) >= score(i);
         }),
@@ -1047,7 +1047,7 @@ export class Menus {
   }
   private heroes() {
     const g = this.g;
-    return `<div class="heroes">${HEROES.map((c) => {
+    return `<div class="heroes">${CLASSES.map((c) => {
       const ch = g.save.chars[c],
         on = this.cur === 'mirror' && c === g.save.cls;
       return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;

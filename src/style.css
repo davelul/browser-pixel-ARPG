@@ -962,6 +962,27 @@ img {
   z-index: 5;
 }
 
+.cuts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 5px);
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+}
+.cuts i {
+  width: 9px;
+  height: 13px;
+  background: #0a080e;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.cuts .f {
+  background: linear-gradient(#ffb0b8, #ff3a50);
+}
+.cuts.full .f {
+  background: linear-gradient(#ffffff, #ffc84a);
+}
+
 /* ---- panels */
 .back {
   position: absolute;

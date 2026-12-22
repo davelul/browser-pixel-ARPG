@@ -9,8 +9,10 @@ interface ClassText {
   /** Icons for the plain attack and the dash. */
   hit: string;
   dash: string;
+  /** For the heavy attack, where the weapon does not decide it. */
+  heavy?: string;
 }
-/** How each hero is presented in the menus and on the buttons. The order here is the order in the menus. */
+/** How each hero is presented in the menus and on the buttons. */
 export const CLASS: Record<Cls, ClassText> = {
   knight: {
     n: 'Ridderen',
@@ -28,17 +30,18 @@ export const CLASS: Record<Cls, ClassText> = {
   },
   rogue: {
     n: 'Snikmorderen',
-    t: 'Nærkamp, lynrask',
-    d: 'To kniver og ingen nåde. Sniker seg bak fiendene og er borte før de rekker å snu seg.',
+    t: 'Nærkamp, rask og skjør',
+    d: 'Samler kutt med knivene og bruker dem på avslutninger. Forsvinner i røyk og stikker i ryggen.',
     hit: 'daggers',
     dash: 'shade',
+    heavy: 'sixth',
   },
   archer: {
     n: 'Bueskytteren',
     t: 'Avstand, presisjon',
-    d: 'Treffer hardt langt unna. Holder fiendene på avstand og flytter seg hele tiden.',
+    d: 'Holder avstand, spenner buen til den synger, og styrer kampen med feller og pilregn.',
     hit: 'bow',
     dash: 'roll',
+    heavy: 'longshot',
   },
 };
-export const HEROES = Object.keys(CLASS) as Cls[];
