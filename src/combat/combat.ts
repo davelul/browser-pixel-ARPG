@@ -7,7 +7,7 @@ import type { Element } from '../game/data';
 import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { heightAt, waterDepth } from '../world/terrain';
+import { edgeAt, heightAt, waterDepth } from '../world/terrain';
 import { powerDamage, powerHit, powerStatus } from './powers';
 import { classDamage, classHit, classSure } from './classes';
 import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
@@ -659,8 +659,7 @@ export class Combat {
       due.forEach((o) => o.f());
     }
     const f = this.g.fx,
-      P = f.parts,
-      R = this.g.map?.R ?? 15;
+      P = f.parts;
     this.zones = this.zones.filter((z) => {
       z.t += dt;
       z.tick -= dt;
@@ -764,7 +763,7 @@ export class Combat {
         }
       } else s.y += (gy + 0.95 - s.y) * Math.min(1, dt * 3);
       this.drawShot(s, dt);
-      let end = s.t > s.life || Math.hypot(s.x, s.z) > R + 1,
+      let end = s.t > s.life || edgeAt(s.x, s.z) > 2,
         tgt: Enemy | null = null;
       if (!end)
         for (const e of this.live())
