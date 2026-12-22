@@ -10,9 +10,11 @@ import type { Pipeline } from '../engine/pipeline';
 import { clamp, damp, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
+import '../entities/bosses2';
+import '../entities/wilder';
 import '../entities/nests';
 import { Enemy, ENEMIES } from '../entities/enemy';
-import { prepare } from '../entities/models';
+import { HELP, prepare } from '../entities/models';
 import type { Cls, Gear } from '../entities/gear';
 import { DISC, Fx, Ribbon, SHAPE, type Disc } from '../fx/fx';
 import type { Input } from '../ui/input';
@@ -851,7 +853,7 @@ export class Game {
       at = this.me.pos.clone(),
       box = new THREE.Group(),
       trail = new Ribbon(),
-      mobs = [...new Set(['core', ...d.foes.map((f) => f[0]), d.boss, `nest_${d.id}`])]
+      mobs = [...new Set(['core', ...d.foes.map((f) => f[0]), d.boss, ...(HELP[d.boss] ?? []), `nest_${d.id}`])]
         .filter((k) => ENEMIES[k])
         .map((k) => new Enemy(k, at.x, at.z, 1, 1)),
       done = this.fx.samples(at);

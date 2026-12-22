@@ -6,7 +6,7 @@ import { SHAPE, type Fx } from '../fx/fx';
 import { castAndReflect } from './kit';
 import { heightAt } from './terrain';
 
-export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar' | 'beacon';
+export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar' | 'beacon' | 'fyrfat' | 'krutt' | 'lynstang';
 const ST = { pat: PAT.STONE },
   IR = { metal: 0.8 },
   BR = { pat: PAT.PLANK },
@@ -23,7 +23,9 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
     ]),
     merge([
       part(new THREE.SphereGeometry(0.62, 20, 9, 0, 6.3, 0, 1.6).scale(1, 0.82, 1).translate(0, 1.05, 0), '#5d7f92', { emis: 0.35 }),
-      part(cyl(0.6, 0.28, 0.14, 20).translate(0, 1.02, 0), '#c8f4e8', { emis: 0.5 }),
+      part(cyl(0.6, 0.28, 0.14, 20).translate(0, 1.02, 0), '#c8f4e8', {
+        emis: 0.5,
+      }),
       ...[0, 1, 2, 3, 4, 5].map((i) =>
         part(
           sph(0.09, 8, 6)
@@ -48,17 +50,27 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
       ),
     ]),
     merge([
-      part(box(0.12, 0.8, 0.04).translate(0, 1.5, 0.2), '#9fd0ff', { pat: PAT.RUNE, emis: 1.3 }),
-      part(box(0.5, 0.12, 0.04).translate(0, 1.68, 0.2), '#9fd0ff', { pat: PAT.RUNE, emis: 1.3 }),
+      part(box(0.12, 0.8, 0.04).translate(0, 1.5, 0.2), '#9fd0ff', {
+        pat: PAT.RUNE,
+        emis: 1.3,
+      }),
+      part(box(0.5, 0.12, 0.04).translate(0, 1.68, 0.2), '#9fd0ff', {
+        pat: PAT.RUNE,
+        emis: 1.3,
+      }),
     ]),
   ],
   basin: () => [
     merge([
-      part(cyl(1.08, 0.92, 0.66, 20, true).translate(0, 0.33, 0), '#6b6f7c', { pat: PAT.BRICK }),
+      part(cyl(1.08, 0.92, 0.66, 20, true).translate(0, 0.33, 0), '#6b6f7c', {
+        pat: PAT.BRICK,
+      }),
       part(new THREE.TorusGeometry(1.08, 0.1, 6, 24).rotateX(Math.PI / 2).translate(0, 0.66, 0), '#8a8f9c', ST),
       part(new THREE.TorusGeometry(1.03, 0.05, 5, 24).rotateX(Math.PI / 2).translate(0, 0.3, 0), '#3a3a42', IR),
     ]),
-    part(cyl(1.0, 1.0, 0.04, 22).translate(0, 0.56, 0), '#4fc4ff', { emis: 0.55 }),
+    part(cyl(1.0, 1.0, 0.04, 22).translate(0, 0.56, 0), '#4fc4ff', {
+      emis: 0.55,
+    }),
   ],
   crystal: () => [
     merge([
@@ -81,9 +93,19 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
     return [
       merge([
         part(box(B, 0.44, 0.62).translate(0, 0.24, 0), '#6a4426', BR),
-        ...[-1, 0, 1].map((i) => part(box(0.1, 0.47, 0.65).translate(i * 0.38, 0.24, 0), '#e8b84a', { metal: 1, pat: PAT.TRIM })),
-        part(box(B + 0.04, 0.07, 0.66).translate(0, 0.46, 0), '#e8b84a', { metal: 1, pat: PAT.TRIM }),
-        part(box(0.8, 0.05, 0.5).translate(0, 0.43, 0), '#ffd76a', { emis: 1.4 }),
+        ...[-1, 0, 1].map((i) =>
+          part(box(0.1, 0.47, 0.65).translate(i * 0.38, 0.24, 0), '#e8b84a', {
+            metal: 1,
+            pat: PAT.TRIM,
+          }),
+        ),
+        part(box(B + 0.04, 0.07, 0.66).translate(0, 0.46, 0), '#e8b84a', {
+          metal: 1,
+          pat: PAT.TRIM,
+        }),
+        part(box(0.8, 0.05, 0.5).translate(0, 0.43, 0), '#ffd76a', {
+          emis: 1.4,
+        }),
       ]),
       merge([
         part(
@@ -104,7 +126,9 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
             { metal: 1, pat: PAT.TRIM },
           ),
         ),
-        part(box(0.18, 0.2, 0.08).translate(0, -0.02, 0.65), '#ffe08a', { metal: 1 }),
+        part(box(0.18, 0.2, 0.08).translate(0, -0.02, 0.65), '#ffe08a', {
+          metal: 1,
+        }),
       ]),
     ];
   },
@@ -125,7 +149,10 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
       ),
     ]),
     merge([
-      part(new THREE.IcosahedronGeometry(0.24, 1), '#ff4a5a', { emis: 1.6, flat: true }),
+      part(new THREE.IcosahedronGeometry(0.24, 1), '#ff4a5a', {
+        emis: 1.6,
+        flat: true,
+      }),
       part(new THREE.TorusGeometry(0.42, 0.025, 5, 20).rotateX(1.2), '#ffb04a', { emis: 1.2 }),
     ]),
   ],
@@ -147,6 +174,104 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
       part(new THREE.OctahedronGeometry(0.13).scale(0.8, 1.4, 0.8).translate(0.17, 1.98, 0.08), '#ffd48a', { emis: 0.25, flat: true }),
     ]),
   ],
+  // ---- riddles of the bosses on maps 6 to 10
+  fyrfat: () => [
+    merge([
+      part(cyl(0.62, 0.8, 0.16, 8).translate(0, 0.08, 0), '#6a7488', ST),
+      ...[0, 1, 2].map((i) =>
+        part(
+          cyl(0.05, 0.085, 1.25, 6)
+            .rotateZ(0.3)
+            .translate(0.44, 0.7, 0)
+            .rotateY(i * 2.094),
+          '#4a4c5a',
+          { pat: PAT.IRON, metal: 0.75 },
+        ),
+      ),
+      part(new THREE.TorusGeometry(0.42, 0.04, 6, 20).rotateX(Math.PI / 2).translate(0, 0.72, 0), '#c79a4a', { pat: PAT.GILD, metal: 0.9 }),
+      part(new THREE.SphereGeometry(0.66, 22, 8, 0, 6.2832, 1.571, 1.2).translate(0, 1.5, 0), '#565a6c', { pat: PAT.IRON, metal: 0.75 }),
+      part(new THREE.TorusGeometry(0.66, 0.06, 7, 26).rotateX(Math.PI / 2).translate(0, 1.5, 0), '#c79a4a', { pat: PAT.GILD, metal: 0.9 }),
+      ...[0, 1, 2, 3, 4, 5].map((i) =>
+        part(new THREE.ConeGeometry(0.05, 0.24, 5).translate(Math.cos(i * 1.047) * 0.66, 1.64, Math.sin(i * 1.047) * 0.66), '#c79a4a', IR),
+      ),
+    ]),
+    merge(
+      [0, 1, 2, 3, 4, 5, 6].map((i) =>
+        part(
+          new THREE.IcosahedronGeometry(i ? 0.18 : 0.26, 1).translate(
+            i ? Math.cos(i * 1.047) * 0.34 : 0,
+            1.44 + (i % 2) * 0.05,
+            i ? Math.sin(i * 1.047) * 0.34 : 0,
+          ),
+          '#5a4a48',
+          { emis: 0.05, flat: true },
+        ),
+      ),
+    ),
+  ],
+  krutt: () => [
+    merge([
+      part(
+        new THREE.LatheGeometry(
+          [
+            [0, 0],
+            [0.4, 0],
+            [0.47, 0.2],
+            [0.52, 0.55],
+            [0.47, 0.9],
+            [0.4, 1.1],
+            [0, 1.1],
+          ].map(([x, y]) => new THREE.Vector2(x, y)),
+          18,
+        ),
+        '#8a5430',
+        BR,
+      ),
+      ...[0.12, 0.36, 0.74, 0.98].map((y) =>
+        part(new THREE.TorusGeometry(0.515 - Math.abs(y - 0.55) * 0.17, 0.035, 6, 22).rotateX(Math.PI / 2).translate(0, y, 0), '#5a5c68', {
+          pat: PAT.IRON,
+          metal: 0.8,
+        }),
+      ),
+      part(new THREE.SphereGeometry(0.2, 12, 8).scale(1, 1, 0.3).translate(0, 0.56, 0.5), '#e8c03a', { emis: 0.25 }),
+    ]),
+    merge([
+      part(new THREE.TorusGeometry(0.2, 0.03, 6, 12, 3.6).translate(0.16, 1.16, 0), '#d8c8a0', { emis: 0.1 }),
+      part(new THREE.OctahedronGeometry(0.075).translate(0.34, 1.05, 0), '#ffb03a', { emis: 1.6 }),
+      part(cyl(0.36, 0.36, 0.04, 16).translate(0, 1.11, 0), '#c83a22', {
+        emis: 0.12,
+      }),
+    ]),
+  ],
+  lynstang: () => [
+    merge([
+      part(cyl(0.7, 0.86, 0.2, 8).translate(0, 0.1, 0), '#8088a0', ST),
+      part(cyl(0.46, 0.6, 0.26, 8).translate(0, 0.32, 0), '#98a0b8', ST),
+      part(cyl(0.05, 0.11, 2.8, 8).translate(0, 1.75, 0), '#c8843a', {
+        metal: 0.9,
+        pat: PAT.IRON,
+      }),
+      ...[0.75, 1.15, 1.55].map((y, i) =>
+        part(new THREE.TorusGeometry(0.26 - i * 0.05, 0.045, 7, 18).rotateX(Math.PI / 2).translate(0, y, 0), '#e0a050', IR),
+      ),
+      ...[0, 1, 2].map((i) =>
+        part(
+          cyl(0.015, 0.03, 0.7, 5)
+            .rotateZ(-0.7)
+            .translate(0.24, 3.15, 0)
+            .rotateY(i * 2.094),
+          '#d0d4e0',
+          IR,
+        ),
+      ),
+    ]),
+    merge([
+      part(new THREE.IcosahedronGeometry(0.24, 2).translate(0, 3.15, 0), '#b0a8ff', { emis: 0.3 }),
+      ...[0.95, 1.35, 1.75].map((y) =>
+        part(new THREE.TorusGeometry(0.17, 0.02, 5, 16).rotateX(Math.PI / 2).translate(0, y, 0), '#b0a8ff', { emis: 0.3 }),
+      ),
+    ]),
+  ],
 };
 const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
   lantern: { r: 0.6, hit: true, solid: false },
@@ -157,6 +282,11 @@ const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
   altar: { r: 0.8, hit: false, solid: true },
   /** The lantern of a place. s runs from 0, dark, to 1, burning. */
   beacon: { r: 0.95, hit: false, solid: true },
+  /** Struck alight, s is 0 or 1. */
+  fyrfat: { r: 0.8, hit: true, solid: true },
+  krutt: { r: 0.6, hit: false, solid: false },
+  /** s runs from 0 to 1 as it is charged. */
+  lynstang: { r: 0.7, hit: false, solid: true },
 };
 
 export class Prop {
@@ -378,6 +508,102 @@ export class Prop {
           g: 0.5,
           b: 0.6,
         });
+    }
+    if (this.kind === 'fyrfat') {
+      col = [3.4, 1.3, 0.25];
+      want = this.s ? 0.95 : 0.04;
+      light = this.s ? 2 + 0.25 * Math.sin(this.t * 13) + 1.6 * Math.exp(-this.at * 3) : 0;
+      if (this.s && Math.random() < dt * 80) {
+        const a = rnd(6.28),
+          d = rnd(0.42);
+        fx.parts.add({
+          x: p.x + Math.cos(a) * d,
+          y: p.y + 1.5,
+          z: p.z + Math.sin(a) * d,
+          vy: rnd(1.4, 3.4),
+          life: rnd(0.35, 0.8),
+          s0: 0.42 - d * 0.5,
+          s1: 0.05,
+          shape: SHAPE.GLOW,
+          r: 3.2,
+          g: rnd(0.8, 1.6),
+          b: 0.2,
+        });
+      } else if (!this.s && this.at < 1.2 && this.t > 1.5 && Math.random() < dt * 40)
+        fx.parts.add({
+          x: p.x + rnd(-0.4, 0.4),
+          y: p.y + 1.5,
+          z: p.z + rnd(-0.4, 0.4),
+          vy: rnd(0.8, 2),
+          life: 1,
+          s0: 0.3,
+          s1: 1,
+          shape: SHAPE.PUFF,
+          add: 0,
+          r: 0.5,
+          g: 0.55,
+          b: 0.6,
+          a: 0.45,
+        });
+    }
+    if (this.kind === 'krutt') {
+      col = [3.2, 0.9, 0.2];
+      want = 0.12 + 0.12 * Math.sin(this.t * 6);
+      light = 0.45;
+      if (this.s) {
+        if (!this.gone)
+          fx.parts.burst(40, p.clone().setY(p.y + 0.8), 8, 7, {
+            life: 0.8,
+            grav: 12,
+            s0: 0.16,
+            s1: 0.03,
+            r: 3.2,
+            g: 1.4,
+            b: 0.3,
+          });
+        this.gone = true;
+        this.out = 1;
+      } else if (Math.random() < dt * 20)
+        fx.parts.add({
+          x: p.x + 0.34,
+          y: p.y + 1.06,
+          z: p.z,
+          vx: rnd(-0.8, 0.8),
+          vz: rnd(-0.8, 0.8),
+          vy: rnd(0.5, 1.8),
+          grav: 4,
+          life: 0.4,
+          s0: 0.06,
+          s1: 0.02,
+          r: 3,
+          g: 2,
+          b: 0.6,
+        });
+    }
+    if (this.kind === 'lynstang') {
+      const full = this.s >= 1;
+      col = [1.7, 1.6, 3.6];
+      want = full ? 0.9 : this.s * 0.7 + 0.05;
+      light = full ? 1.9 : 0.25 + this.s;
+      if (Math.random() < dt * (6 + 60 * this.s)) {
+        const a = rnd(6.28),
+          y = rnd(0.7, 3.1);
+        fx.parts.add({
+          x: p.x + Math.cos(a) * 0.3,
+          y: p.y + y,
+          z: p.z + Math.sin(a) * 0.3,
+          vx: rnd(-1.5, 1.5),
+          vy: rnd(-1, 2),
+          vz: rnd(-1.5, 1.5),
+          life: 0.25,
+          s0: 0.09,
+          s1: 0.03,
+          stretch: 0.2,
+          r: 1.7,
+          g: 1.6,
+          b: 3.6,
+        });
+      }
     }
     if (this.kind === 'beacon') {
       const lit = this.s >= 1,
