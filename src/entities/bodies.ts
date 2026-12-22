@@ -219,6 +219,7 @@ export class Jointed implements Body {
     m.hurt = this.hurt;
     this.halo?.update(m.t);
     this.model.pose(r.b, m);
+    this.follow(dt, m);
     this.trail(d, size);
     r.pose();
     this.age += dt;
@@ -246,6 +247,28 @@ export class Jointed implements Body {
     r.u.uEdge.value = this.edge0;
     veil(r.mat, this.fx.w > 0.01);
   }
+  /** Bones glide towards the pose instead of jumping, quickly in a blow and slower as it settles. */
+  private follow(dt: number, m: Motion) {
+    const L = (this.parts ??= Object.values(this.rig.b)),
+      A = (this.at ??= new Float32Array(L.length * 6).fill(NaN)),
+      k = 1 - Math.exp(-dt * (m.hit > 0.4 ? 70 : m.wind > 0 || m.hit > 0.05 ? 34 : 20));
+    L.forEach((o, i) => {
+      const r = o.rotation,
+        p = o.position,
+        j = i * 6;
+      if (isNaN(A[j])) A.set([r.x, r.y, r.z, p.x, p.y, p.z], j);
+      A[j] += angDiff(r.x, A[j]) * k;
+      A[j + 1] += angDiff(r.y, A[j + 1]) * k;
+      A[j + 2] += angDiff(r.z, A[j + 2]) * k;
+      A[j + 3] += (p.x - A[j + 3]) * k;
+      A[j + 4] += (p.y - A[j + 4]) * k;
+      A[j + 5] += (p.z - A[j + 5]) * k;
+      r.set(A[j], A[j + 1], A[j + 2]);
+      p.set(A[j + 3], A[j + 4], A[j + 5]);
+    });
+  }
+  private at: Float32Array | null = null;
+  private parts: THREE.Object3D[] | null = null;
   /** Tails, rags and ears follow the body through a chain of springs. */
   private trail(d: number, size: number) {
     const L = this.model.springs;
