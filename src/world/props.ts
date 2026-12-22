@@ -384,7 +384,7 @@ export class Prop {
         q = lit ? 1 : this.s;
       col = [3, 2.05, 0.85];
       want = q * 0.9;
-      light = lit ? 2.6 + 0.25 * Math.sin(this.t * 7) + 3 * Math.exp(-this.at * 1.6) : q * 1.4;
+      light = lit ? 1.5 + 0.12 * Math.sin(this.t * 7) + 2.4 * Math.exp(-this.at * 1.6) : q * 0.8;
       this.b.position.y = lit ? Math.sin(this.t * 1.8) * 0.04 : 0;
       if (q > 0 && Math.random() < dt * (lit ? 7 : 26 * q + 4)) {
         const a = rnd(6.28),
@@ -412,7 +412,7 @@ export class Prop {
       this.glow.set(...col).multiplyScalar(light * 0.55 * k);
       fx.light(
         new THREE.Vector3(p.x, p.y + (this.kind === 'beacon' ? 2.3 : 1.2), p.z),
-        this.kind === 'beacon' ? 6 + Math.min(4, light * 1.6) : 4.4,
+        this.kind === 'beacon' ? 6.5 + Math.min(3.5, light * 1.6) : 4.4,
         this.glow,
         14,
       );

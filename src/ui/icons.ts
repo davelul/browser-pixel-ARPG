@@ -6,7 +6,11 @@ import { HeroModel } from '../entities/heromodel';
 import { look, type Item } from '../game/items';
 
 type X = CanvasRenderingContext2D;
+/** Icons are drawn on a grid of S, with FINE pixels to each step. */
 const S = 32,
+  FINE = 4,
+  ITEM = 144,
+  HERO = 400,
   cache = new Map<string, string>();
 const grad = (x: X, a: string, b: string, y0 = 4, y1 = 28) => {
   const g = x.createLinearGradient(0, y0, 0, y1);
@@ -804,37 +808,29 @@ const DRAW: Record<string, (x: X) => void> = {
     poly(x, grad(x, '#ffb8e8', '#c83a9a', 14, 30), 16, 14, 23, 21, 16, 30, 9, 21);
   },
 };
-/** Shade to a few levels and add a dark rim, so vector shapes sit with the rest of the pixel art. */
-function finish(c: HTMLCanvasElement) {
-  const x = c.getContext('2d')!,
-    d = x.getImageData(0, 0, S, S),
-    p = d.data,
-    solid = new Uint8Array(S * S);
-  for (let i = 0; i < S * S; i++) {
-    solid[i] = p[i * 4 + 3] > 110 ? 1 : 0;
-    for (let k = 0; k < 3; k++) p[i * 4 + k] = Math.min(255, Math.round(p[i * 4 + k] / 16) * 16);
-    p[i * 4 + 3] = solid[i] ? 255 : 0;
-  }
-  for (let y = 0; y < S; y++)
-    for (let q = 0; q < S; q++) {
-      const i = y * S + q;
-      if (!solid[i] && ((q > 0 && solid[i - 1]) || (q < S - 1 && solid[i + 1]) || (y > 0 && solid[i - S]) || (y < S - 1 && solid[i + S]))) {
-        p[i * 4] = 14;
-        p[i * 4 + 1] = 12;
-        p[i * 4 + 2] = 18;
-        p[i * 4 + 3] = 255;
-      }
-    }
-  x.putImageData(d, 0, 0);
+/** A dark rim round whatever is in the picture, so it reads on any background. */
+function rim(c: HTMLCanvasElement, w: number): HTMLCanvasElement {
+  const o = document.createElement('canvas');
+  o.width = c.width;
+  o.height = c.height;
+  const x = o.getContext('2d')!;
+  for (let i = 0; i < 16; i++) x.drawImage(c, Math.cos(i * 0.3927) * w, Math.sin(i * 0.3927) * w);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = '#0e0c12';
+  x.fillRect(0, 0, o.width, o.height);
+  x.globalCompositeOperation = 'source-over';
+  x.drawImage(c, 0, 0);
+  return o;
 }
 export function icon(n: string): string {
   const hit = cache.get(n);
   if (hit) return hit;
   const c = document.createElement('canvas');
-  c.width = c.height = S;
-  (DRAW[n] ?? DRAW.star)(c.getContext('2d')!);
-  finish(c);
-  const u = c.toDataURL();
+  c.width = c.height = S * FINE;
+  const x = c.getContext('2d')!;
+  x.scale(FINE, FINE);
+  (DRAW[n] ?? DRAW.star)(x);
+  const u = rim(c, FINE * 0.9).toDataURL();
   cache.set(n, u);
   return u;
 }
@@ -847,7 +843,7 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
     hit = cache.get(k);
   if (hit) return hit;
   const s = still(pipe, it, cls),
-    r = paint(pipe.sprite(s.g, 40, s.half), 40);
+    r = paint(pipe.sprite(s.g, ITEM, s.half), ITEM);
   s.done();
   cache.set(k, r);
   return r;
@@ -858,9 +854,9 @@ export async function itemIconSoon(pipe: Pipeline, it: Item, cls: Cls): Promise<
     hit = cache.get(k);
   if (hit) return hit;
   const s = still(pipe, it, cls),
-    px = pipe.spriteSoon(s.g, 40, s.half);
+    px = pipe.spriteSoon(s.g, ITEM, s.half);
   s.done();
-  const r = paint(await px, 40);
+  const r = paint(await px, ITEM);
   cache.set(k, r);
   return r;
 }
@@ -907,7 +903,7 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = paint(pipe.sprite(g, 128, 1.2), 128);
+  const r = paint(pipe.sprite(g, HERO, 1.2), HERO);
   h.dispose();
   cache.set(key, r);
   return r;
@@ -917,8 +913,7 @@ function paint(px: Uint8Array, n: number) {
   cv.width = cv.height = n;
   const x = cv.getContext('2d')!,
     d = x.createImageData(n, n),
-    o = d.data,
-    at = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && px[(j * n + i) * 4 + 3] > 20;
+    o = d.data;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const s = (j * n + i) * 4,
@@ -928,13 +923,8 @@ function paint(px: Uint8Array, n: number) {
         o[t + 1] = LUM[px[s + 1]];
         o[t + 2] = LUM[px[s + 2]];
         o[t + 3] = 255;
-      } else if (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1)) {
-        o[t] = 12;
-        o[t + 1] = 10;
-        o[t + 2] = 16;
-        o[t + 3] = 255;
       }
     }
   x.putImageData(d, 0, 0);
-  return cv.toDataURL();
+  return rim(cv, n / 70).toDataURL();
 }

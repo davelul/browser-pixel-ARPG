@@ -232,7 +232,7 @@ export class Game {
   settings() {
     const o = this.save.opts;
     this.pipe.setQuality(o.quality);
-    this.pipe.setLines(o.lines);
+    this.pipe.setRes(o.res);
     this.snd.volume(o.music, o.sfx, o.amb);
     this.control.auto = o.auto;
     this.pipe.bright = o.bright;
@@ -504,7 +504,7 @@ export class Game {
         for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
         if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
           const z = J.zones[e.i];
-          this.ring = this.fx.disc(DISC.BUBBLE, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(2.2, 1.4, 0.5));
+          this.ring = this.fx.disc(DISC.BUBBLE, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(1.5, 0.95, 0.34));
         }
         this.onEvent('zone', e);
         break;

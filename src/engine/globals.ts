@@ -8,6 +8,29 @@ export const MAX_RIPPLES = 14;
 const v4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, -99, 0, 0.001));
 const col = (h: string) => ({ value: new THREE.Color(h) });
 
+/** The random grid behind noise() in the shaders, 256 cells square. */
+function noiseTexture() {
+  const n = 256,
+    d = new Uint8Array(n * n),
+    fr = (x: number) => x - Math.floor(x);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      // Signed cells, so the grid agrees with hash() around the middle of a map
+      let a = fr((i < 128 ? i : i - n) * 0.1031),
+        b = fr((j < 128 ? j : j - n) * 0.1031);
+      const k = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33);
+      a += k;
+      b += k;
+      d[j * n + i] = fr((a + b) * a) * 255;
+    }
+  const t = new THREE.DataTexture(d, n, n, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
 export const G = {
   uTime: { value: 0 },
   uSunDir: { value: new THREE.Vector3(-0.92, 0.86, 0.02).normalize() },
@@ -49,6 +72,7 @@ export const G = {
   uPush: { value: v4s(MAX_PUSH) },
   uRip: { value: v4s(MAX_RIPPLES) },
   uClipY: { value: -100 },
+  uNoise: { value: noiseTexture() },
   uSplat: { value: null as THREE.Texture | null },
   uSplatPx: { value: 1 / 2048 },
   /** World position in the middle of the splat texture. It follows the hero across big maps. */

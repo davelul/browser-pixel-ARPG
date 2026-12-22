@@ -265,6 +265,7 @@ export class SplatMap {
       ...blend,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uNoise: G.uNoise },
       vertexShader: `attribute float iS; varying vec2 vU; varying float vS; varying vec3 vC; void main(){ vU=position.xy; vS=iS; vC=instanceColor; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }`,
       fragmentShader: `precision highp float; in vec2 vU; in float vS; in vec3 vC; out vec4 o; ${NOISE} void main(){ float a=atan(vU.y,vU.x),r=length(vU); float e=.52+.30*(noise(vec2(cos(a),sin(a))*2.2+vS*17.)-.5)*2.; float sp=pow(noise(vec2(a*2.7+vS*31.,3.)),4.)*.75; e+=sp; float t=smoothstep(e,e*.35,r); vec2 g=vU*3.+vS*9.; vec2 c=hash2(floor(g))*.5+.25; t=max(t,step(length(fract(g)-c),.17*hash(floor(g)+vS))*step(r,.95)*step(.45,r)*.7); if(t<.02) discard; o=vec4(vC*t,t); }`,
     });

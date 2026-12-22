@@ -1,4 +1,3 @@
-import '@fontsource/jersey-15/latin-400.css';
 import './style.css';
 import './ui/title.css';
 import { Sound } from './audio';
@@ -65,19 +64,19 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
  * Step down the costly passes if the device cannot hold its frame rate. If two steps make no
  * difference the browser itself is capping the rate (battery saver), so the picture goes back up.
  */
-const auto = { slow: 0, ms: 16, before: 0, flat: 0, steps: 0, off: false, start: { q: 0, l: 0 } };
+const auto = { slow: 0, ms: 16, before: 0, flat: 0, steps: 0, off: false, start: { q: 0, r: 0 } };
 function budget(ms: number) {
   const o = game.save.opts;
   if (ms > 160 || auto.off || game.save.seen.quality || game.cine.on) return;
   auto.ms += (ms - auto.ms) * 0.02;
   auto.slow = auto.slow * 0.98 + (ms > 23 ? 1 : 0) * 0.02;
-  if (auto.slow < 0.6 || (o.quality === 0 && o.lines === 0)) return;
-  if (!auto.steps) auto.start = { q: o.quality, l: o.lines };
+  if (auto.slow < 0.6 || (o.quality === 0 && o.res === 0)) return;
+  if (!auto.steps) auto.start = { q: o.quality, r: o.res };
   else {
     auto.flat = auto.ms > auto.before * 0.93 ? auto.flat + 1 : 0;
     if (auto.flat >= 2) {
       o.quality = auto.start.q;
-      o.lines = auto.start.l;
+      o.res = auto.start.r;
       auto.off = true;
       game.settings();
       return;
@@ -86,8 +85,9 @@ function budget(ms: number) {
   auto.before = auto.ms;
   auto.steps++;
   auto.slow = 0;
-  if (o.quality > 0) o.quality--;
-  else o.lines--;
+  // The finest light goes first, then sharpness down to a level few would notice, then the rest
+  if (o.quality > 1 || (o.quality > 0 && o.res < 2) || o.res === 0) o.quality--;
+  else o.res--;
   game.settings();
 }
 
