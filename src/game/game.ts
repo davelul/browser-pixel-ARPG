@@ -50,6 +50,7 @@ import {
 } from './items';
 import { Loot, type DropKind } from './loot';
 import { sheet, styleOf } from './stats';
+import { Timeline } from './track';
 
 export interface Pop {
   p: THREE.Vector3;
@@ -92,6 +93,7 @@ export type Mode = 'title' | 'town' | 'run';
 export interface Link {
   host: boolean;
   send(e: Ev): void;
+  begin(real: number): void;
   tick(real: number): void;
   count: number;
 }
@@ -172,6 +174,8 @@ export class Game {
   private bossY = 0;
   /** The circle of light to stand in while a lantern catches. */
   private ring: Disc | null = null;
+  /** The host's clock, as a guest plays it back. */
+  line = new Timeline();
 
   constructor(
     public pipe: Pipeline,
@@ -779,7 +783,26 @@ export class Game {
       if (this.isHost) this.host.start(tier);
       this.arrive();
     }
+    this.warm();
     this.onEvent('map', MAPS[id]);
+  }
+  /** Everything this map can throw at the player, drawn once behind the loading screen. */
+  private warm() {
+    const d = this.map.def,
+      at = this.me.pos.clone(),
+      box = new THREE.Group(),
+      trail = new Ribbon(),
+      mobs = [...new Set(['core', ...d.foes.map((f) => f[0]), d.boss, `nest_${d.id}`])]
+        .filter((k) => ENEMIES[k])
+        .map((k) => new Enemy(k, at.x, at.z, 1, 1)),
+      done = this.fx.samples(at);
+    box.add(trail.mesh, ...mobs.map((m) => m.body.mesh));
+    this.fx.splat.flush(this.pipe.renderer, 1);
+    this.pipe.warm(this.scene, box);
+    done();
+    mobs.forEach((m) => m.dispose());
+    trail.mesh.geometry.dispose();
+    (trail.mesh.material as THREE.Material).dispose();
   }
   /** Where the heroes stand when place i begins: at its start, or at the way in after a defeat. */
   private entry(i: number) {
@@ -1595,6 +1618,7 @@ export class Game {
   update(real: number) {
     const frame = Math.min(real, 1 / 20);
     this.clock += real;
+    this.link?.begin(real);
     this.input.poll();
     if (this.pending) {
       this.pipe.fade = Math.min(1, this.pipe.fade + frame * 6);
@@ -1629,12 +1653,12 @@ export class Game {
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
     if (this.isHost && this.mode === 'run') this.host.update(dt);
     this.control.update(dt, locked);
-    for (const h of this.heroes.values()) h.update(dt, this.clock);
+    for (const h of this.heroes.values()) h.update(dt);
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
       if (!e.dead) {
         this.host.source = e;
-        e.update(dt, this.host, this.clock);
+        e.update(dt, this.host, this.line.t);
         if (e === this.bossE && this.bossY > 0) {
           e.body.mesh.position.y += this.bossY;
         }
@@ -1882,11 +1906,16 @@ export class Game {
       w: [this.host.left, this.wave, this.host.prog, this.host.nests],
     };
   }
-  readHeroes(s: HeroSnap[]) {
-    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, this.clock);
+  /** The host's [enemies left, wave, lantern progress, nests left]. */
+  readWorld(w: number[]) {
+    this.remote = w;
+    this.remoteLeft = w[0];
   }
-  readEnemies(s: number[][]) {
-    for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, this.clock);
+  readHeroes(s: HeroSnap[], at: number) {
+    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, at, this.line);
+  }
+  readEnemies(s: number[][], at: number) {
+    for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, at);
   }
   remoteLeft = 0;
   /** What the host last told us: monsters left, wave, lantern progress, nests left. */

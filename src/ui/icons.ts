@@ -846,6 +846,25 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
   const k = `i${it.id}${it.cls ?? cls}`,
     hit = cache.get(k);
   if (hit) return hit;
+  const s = still(pipe, it, cls),
+    r = paint(pipe.sprite(s.g, 40, s.half), 40);
+  s.done();
+  cache.set(k, r);
+  return r;
+}
+/** For use during a fight: the picture arrives a few frames later, and the game never waits for it. */
+export async function itemIconSoon(pipe: Pipeline, it: Item, cls: Cls): Promise<string> {
+  const k = `i${it.id}${it.cls ?? cls}`,
+    hit = cache.get(k);
+  if (hit) return hit;
+  const s = still(pipe, it, cls),
+    px = pipe.spriteSoon(s.g, 40, s.half);
+  s.done();
+  const r = paint(await px, 40);
+  cache.set(k, r);
+  return r;
+}
+function still(pipe: Pipeline, it: Item, cls: Cls) {
   const c = it.cls ?? cls,
     L = look(it, c, it.slot),
     u = solidUniforms();
@@ -859,8 +878,7 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
   const b = geo.boundingSphere!,
     mat = solidMat(u),
     m = new THREE.Mesh(geo, mat),
-    g = new THREE.Group(),
-    n = 40;
+    g = new THREE.Group();
   m.position.copy(b.center).negate();
   g.add(m);
   if (it.slot === 'sword') {
@@ -869,11 +887,14 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
       t = y.clone().cross(z);
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, y, z));
   } else g.rotation.y = 0.5;
-  const r = shot(pipe, g, n, b.radius * (it.slot === 'sword' ? 0.76 : 0.92));
-  geo.dispose();
-  mat.dispose();
-  cache.set(k, r);
-  return r;
+  return {
+    g,
+    half: b.radius * (it.slot === 'sword' ? 0.76 : 0.92),
+    done() {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
 }
 /** The hero as they look right now, for menus. */
 export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): string {
@@ -886,14 +907,13 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = shot(pipe, g, 128, 1.2);
+  const r = paint(pipe.sprite(g, 128, 1.2), 128);
   h.dispose();
   cache.set(key, r);
   return r;
 }
-function shot(pipe: Pipeline, g: THREE.Object3D, n: number, half: number) {
-  const px = pipe.sprite(g, n, half),
-    cv = document.createElement('canvas');
+function paint(px: Uint8Array, n: number) {
+  const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   const x = cv.getContext('2d')!,
     d = x.createImageData(n, n),

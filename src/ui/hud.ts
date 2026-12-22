@@ -12,7 +12,7 @@ import { heightAt } from '../world/terrain';
 import { SPOTS } from '../world/town';
 import { GOAL } from '../world/zones';
 import { Chart, guide } from './chart';
-import { img, itemIcon } from './icons';
+import { img, itemIconSoon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
@@ -32,6 +32,9 @@ export class Hud {
   private chart = new Chart();
   /** Middle and radius of the round map. */
   private spot = { x: 0, y: 0, r: 0 };
+  /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
+  private stamps = new Map<string, HTMLCanvasElement>();
+  private blank = false;
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
     $('#menuBtn').innerHTML = img('gear');
@@ -51,6 +54,7 @@ export class Hud {
       r = Math.min(devicePixelRatio || 1, 2);
     o.width = innerWidth * r;
     o.height = innerHeight * r;
+    this.stamps.clear();
     this.x.setTransform(r, 0, 0, r, 0, 0);
     this.place();
   }
@@ -60,6 +64,13 @@ export class Hud {
       low = innerHeight <= 480,
       m = low || innerWidth <= 760 ? 46 : 68;
     this.spot = low ? { x: b.left - 14 - m, y: b.top + m, r: m } : { x: b.right - m, y: b.bottom + 14 + m, r: m };
+  }
+  /** Fill in the picture of an item when it is ready. The game never waits for it. */
+  private picture(box: HTMLElement, it: Item) {
+    const m = box.querySelector('img')!;
+    void itemIconSoon(this.g.pipe, it, this.g.save.cls)
+      .then((u) => (m.src = u))
+      .catch(() => {});
   }
   emote(n: number) {
     $('#emotes').classList.add('hide');
@@ -127,6 +138,7 @@ export class Hud {
     while (f.children.length > 5) f.firstElementChild!.remove();
     setTimeout(() => e.classList.add('out'), 2800);
     setTimeout(() => e.remove(), 3250);
+    return e;
   }
   /** Big title for a new place, a boss or a victory. */
   card(d: { t: string; s: string; k: string; c: string; n?: string }) {
@@ -173,9 +185,10 @@ export class Hud {
       this.feed(`<span style="color:${t.c}">${t.t}</span>`);
     } else if (e === 'loot') {
       const it = d as Item;
-      this.feed(
-        `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
+      const row = this.feed(
+        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
       );
+      this.picture(row, it);
       $('#bagBtn').classList.add('new');
     } else if (e === 'offer') {
       const it = d as Item | null,
@@ -183,7 +196,8 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        this.picture(b, it);
       }
     } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
     else if (e === 'near') {
@@ -344,21 +358,45 @@ export class Hud {
   }
 
   private text(t: string, x: number, y: number, size: number, col: string, edge = '#120c0c') {
-    const c = this.x;
-    c.font = `400 ${Math.round(size)}px ${FONT}`;
-    c.lineWidth = Math.max(3, size * 0.2);
-    c.strokeStyle = edge;
-    c.strokeText(t, x, y);
-    c.fillStyle = col;
-    c.fillText(t, x, y);
+    // Sizes are drawn in steps of four and scaled the last bit, so growing numbers reuse the same stamp.
+    const px = Math.ceil(size / 4) * 4,
+      key = `${px}|${col}|${edge}|${t}`,
+      r = Math.min(devicePixelRatio || 1, 2);
+    let s = this.stamps.get(key);
+    if (!s) {
+      const font = `400 ${px}px ${FONT}`,
+        line = Math.max(3, px * 0.2),
+        c = (s = document.createElement('canvas')).getContext('2d')!;
+      this.x.font = font;
+      s.width = Math.ceil((this.x.measureText(t).width + line * 2 + 2) * r);
+      s.height = Math.ceil((px * 1.2 + line * 2) * r);
+      c.scale(r, r);
+      c.font = font;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineJoin = 'miter';
+      c.lineWidth = line;
+      c.strokeStyle = edge;
+      c.strokeText(t, s.width / r / 2, s.height / r / 2);
+      c.fillStyle = col;
+      c.fillText(t, s.width / r / 2, s.height / r / 2);
+      if (this.stamps.size >= 240) this.stamps.delete(this.stamps.keys().next().value!);
+    } else this.stamps.delete(key);
+    // Most recently used last, so the oldest is the one to go.
+    this.stamps.set(key, s);
+    const k = size / px / r,
+      w = s.width * k,
+      h = s.height * k;
+    this.x.drawImage(s, x - w / 2, y - h / 2, w, h);
   }
   private overlay(dt: number) {
     const x = this.x,
       g = this.g,
       P = g.pipe,
       q = this.tmp;
-    x.clearRect(0, 0, innerWidth, innerHeight);
-    if (g.mode === 'title') return;
+    if (!this.blank) x.clearRect(0, 0, innerWidth, innerHeight);
+    this.blank = g.mode === 'title';
+    if (this.blank) return;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.lineJoin = 'miter';

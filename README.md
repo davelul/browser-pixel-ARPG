@@ -104,3 +104,10 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
 
 En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
+
+## Jevn bildeflyt
+
+- `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
+- Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.
+- Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
+- I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

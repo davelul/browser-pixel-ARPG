@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Track } from '../game/track';
 import { WATER_Y } from '../engine/globals';
 import { angDiff, clamp, damp, rnd } from '../engine/util';
 import type { Haz } from '../combat/hazards';
@@ -153,7 +154,7 @@ export class Enemy {
   hold = 0;
   nodrop = false;
   private threat: Record<number, number> = {};
-  private snaps: { t: number; x: number; y: number; z: number; f: number }[] = [];
+  private track = new Track();
 
   constructor(
     public kind: string,
@@ -264,13 +265,14 @@ export class Enemy {
     return [k, ''];
   }
 
-  update(dt: number, w: Arena, now: number) {
+  /** `at` is the moment to show on the host's clock. Only guests use it. */
+  update(dt: number, w: Arena, at: number) {
     this.dt = dt;
     this.born += dt;
     this.time += dt;
     if (this.broken > 0) this.broken -= dt;
     if (this.host) this.simulate(dt, w);
-    else this.follow(dt, now);
+    else this.follow(dt, at);
     // ---- shared presentation
     this.at += this.combat ? 0 : dt;
     const p = this.pos,
@@ -436,9 +438,8 @@ export class Enemy {
       ...this.x.map((v) => Math.round(v * 100) / 100),
     ];
   }
-  unpack(a: number[], now: number) {
-    this.snaps.push({ t: now, x: a[1], z: a[2], y: a[3], f: a[4] });
-    if (this.snaps.length > 12) this.snaps.shift();
+  unpack(a: number[], at: number) {
+    if (!this.track.push({ t: at, x: a[1], z: a[2], y: a[3], f: a[4] })) return;
     this.hp = a[5] * this.max;
     if (a[7] !== this.ac) {
       this.ac = a[7];
@@ -463,26 +464,18 @@ export class Enemy {
     this.chill = a[11];
     this.x = a.slice(12);
   }
-  private follow(dt: number, now: number) {
-    const s = this.snaps,
-      t = now - 0.13;
-    if (!s.length) return;
-    let i = s.length - 1;
-    while (i > 0 && s[i].t > t) i--;
-    const a = s[i],
-      b = s[Math.min(s.length - 1, i + 1)],
-      k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1,
-      px = a.x + (b.x - a.x) * k,
-      pz = a.z + (b.z - a.z) * k,
+  private follow(dt: number, at: number) {
+    const o = this.track.at(at, dt),
       y0 = this.y;
+    if (!o) return;
     // Local knockback fades out as the host's truth arrives
     this.vel.multiplyScalar(Math.exp(-9 * dt));
-    this.pos.x = px + this.vel.x * 0.06;
-    this.pos.z = pz + this.vel.z * 0.06;
-    this.y = a.y + (b.y - a.y) * k;
+    this.pos.x = o.x + this.vel.x * 0.06;
+    this.pos.z = o.z + this.vel.z * 0.06;
+    this.y = o.y;
     this.vy = (this.y - y0) / Math.max(dt, 1e-3);
-    this.pos.y = heightAt(px, pz) + this.y;
-    this.face += angDiff(b.f, this.face) * damp(16, dt);
+    this.pos.y = heightAt(o.x, o.z) + this.y;
+    this.face += angDiff(o.f, this.face) * damp(24, dt);
   }
   dispose() {
     this.body.dispose();

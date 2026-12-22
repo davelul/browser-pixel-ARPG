@@ -51,11 +51,41 @@ interface P {
 }
 export type PInit = Partial<Omit<P, 'max'>> & { col?: THREE.Color };
 
+const BLANK: P = {
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  s0: 0.1,
+  s1: 0,
+  r: 1,
+  g: 1,
+  b: 1,
+  a: 1,
+  life: 0.5,
+  max: 0,
+  rot: 0,
+  spin: 0,
+  shape: 1,
+  add: 1,
+  grav: 0,
+  drag: 0,
+  stretch: 0,
+  ground: false,
+  sway: 0,
+  wide: 1,
+};
+type FxMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+
 export class Particles {
   mesh: THREE.Mesh;
   private ps: P[] = [];
   /** Counts game time, so sprites drawn anew every frame don't pile up in hit stop or on fast screens. */
   private wait = 0;
+  private spare: P[] = [];
+  private drop = 0;
   private pos;
   private col;
   private dat;
@@ -80,34 +110,9 @@ export class Particles {
   }
   add(o: PInit) {
     if (o.life !== undefined && o.life <= 0.08 && this.wait > 0) return;
-    if (this.ps.length >= this.cap) this.ps.shift();
-    const p: P = {
-      x: 0,
-      y: 0,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      s0: 0.1,
-      s1: 0,
-      r: 1,
-      g: 1,
-      b: 1,
-      a: 1,
-      life: 0.5,
-      max: 0,
-      rot: 0,
-      spin: 0,
-      shape: 1,
-      add: 1,
-      grav: 0,
-      drag: 0,
-      stretch: 0,
-      ground: false,
-      sway: 0,
-      wide: 1,
-      ...o,
-    };
+    // Full: the oldest ones make room, at the next update.
+    if (this.ps.length - this.drop >= this.cap) this.drop++;
+    const p = Object.assign(this.spare.pop() ?? ({} as P), BLANK, o);
     if (o.col) {
       p.r = o.col.r;
       p.g = o.col.g;
@@ -115,6 +120,10 @@ export class Particles {
     }
     p.max = p.life;
     this.ps.push(p);
+  }
+  clear() {
+    this.ps.length = this.drop = 0;
+    this.geo.instanceCount = 0;
   }
   burst(n: number, at: THREE.Vector3, sp: number, up: number, o: PInit) {
     for (let i = 0; i < n; i++) {
@@ -140,8 +149,15 @@ export class Particles {
     const A = this.pos.array as Float32Array,
       C = this.col.array as Float32Array,
       D = this.dat.array as Float32Array;
-    this.ps = this.ps.filter((p) => (p.life -= dt) > 0);
-    for (const p of this.ps) {
+    const ps = this.ps,
+      len = ps.length;
+    for (let i = 0; i < len; i++) {
+      const p = ps[i];
+      if (i < this.drop || (p.life -= dt) <= 0) {
+        this.spare.push(p);
+        continue;
+      }
+      ps[n] = p;
       p.vy -= p.grav * dt;
       const k = Math.exp(-p.drag * dt);
       p.vx *= k;
@@ -189,8 +205,15 @@ export class Particles {
       D[n * 4 + 3] = p.add;
       n++;
     }
+    ps.length = n;
+    this.drop = 0;
     this.geo.instanceCount = n;
-    this.pos.needsUpdate = this.col.needsUpdate = this.dat.needsUpdate = true;
+    if (!n) return;
+    for (const a of [this.pos, this.col, this.dat]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * 4);
+      a.needsUpdate = true;
+    }
   }
 }
 
@@ -378,6 +401,10 @@ export class Goo {
       });
     }
   }
+  clear() {
+    this.ds.length = 0;
+    this.mesh.count = 0;
+  }
   update(dt: number) {
     this.ds = this.ds.filter((d) => {
       d.v.y -= 15 * dt;
@@ -500,6 +527,8 @@ export class Fx {
   zaps: Zaps;
   chunks: Chunks;
   private discs: Disc[] = [];
+  /** Finished effects wait here to be used again, one shelf per kind of material. */
+  private shelf: Record<string, FxMesh[]> = {};
   private flashes: Flash[] = [];
   private rip: THREE.Vector4[] = [];
   private req: { p: THREE.Vector3; c: THREE.Vector3; r: number; w: number }[] = [];
@@ -539,8 +568,11 @@ export class Fx {
     o: { arc?: number; ang?: number; manual?: boolean; follow?: THREE.Vector3; len?: number } = {},
   ) {
     const strip = kind === DISC.STRIP,
-      m = new THREE.Mesh(strip ? stripGeo : discGeo, discMat(kind)),
+      m = this.take('disc', () => discMat(0)),
       u = m.material.uniforms;
+    m.geometry = strip ? stripGeo : discGeo;
+    u.uKind.value = kind;
+    u.uK.value = 0;
     m.position.set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y) + 0.05, p.z);
     if (strip) m.scale.set(r, 1, o.len ?? 5);
     else m.scale.setScalar(r);
@@ -567,7 +599,9 @@ export class Fx {
     d.dur = Math.min(d.dur, d.t + fade);
   }
   laser(col: THREE.Color, w: number): Laser {
-    const m = new THREE.Mesh(beamGeo, laserMat());
+    const m = this.take('laser', laserMat);
+    m.geometry = beamGeo;
+    m.material.uniforms.uK.value = 1;
     m.material.uniforms.uCol.value = col;
     m.material.uniforms.uW.value = w;
     m.layers.set(LAYER.FX);
@@ -576,9 +610,19 @@ export class Fx {
     this.group.add(m);
     return { m, a: m.material.uniforms.uA.value, b: m.material.uniforms.uB.value, k: 1 };
   }
-  drop(o: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }) {
-    this.group.remove(o.m);
-    o.m.material.dispose();
+  drop(o: { m: FxMesh }) {
+    if (!o.m.parent) return;
+    o.m.removeFromParent();
+    (this.shelf[o.m.userData.shelf as string] ??= []).push(o.m);
+  }
+  private take(shelf: string, make: () => THREE.ShaderMaterial): FxMesh {
+    const m = this.shelf[shelf]?.pop() ?? new THREE.Mesh(beamGeo, make());
+    m.userData.shelf = shelf;
+    m.position.set(0, 0, 0);
+    m.rotation.set(0, 0, 0);
+    m.scale.set(1, 1, 1);
+    m.visible = true;
+    return m;
   }
   flash(p: THREE.Vector3, r: number, dur: number, c: [number, number, number]) {
     const near = this.flashes.filter((f) => f.t < 0.25 && f.p.distanceTo(p) < r * 0.6).length;
@@ -590,7 +634,8 @@ export class Fx {
     this.req.push({ p, c, r, w });
   }
   beam(c: THREE.Color) {
-    const m = new THREE.Mesh(beamGeo, beamMat());
+    const m = this.take('beam', beamMat);
+    m.material.uniforms.uK.value = 1;
     m.material.uniforms.uCol.value = c;
     m.layers.set(LAYER.FX);
     m.renderOrder = 4;
@@ -608,8 +653,7 @@ export class Fx {
     this.discs = this.discs.filter((d) => {
       d.t += dt;
       if (d.t >= d.dur) {
-        this.group.remove(d.m);
-        d.m.material.dispose();
+        this.drop(d);
         return false;
       }
       if (d.follow) d.m.position.set(d.follow.x, Math.max(heightAt(d.follow.x, d.follow.z), WATER_Y) + 0.05, d.follow.z);
@@ -645,6 +689,27 @@ export class Fx {
       }
     }
     this.req.length = 0;
+  }
+  /** One of each effect, for Pipeline.warm(). */
+  samples(at: THREE.Vector3) {
+    const c = new THREE.Color(1, 1, 1);
+    this.disc(DISC.WAVE, at, 1, 0.01, c);
+    this.disc(DISC.STRIP, at, 1, 0.01, c);
+    this.parts.add({ x: at.x, y: at.y, z: at.z, life: 1 });
+    this.goo.spray(at, 1, c, 0, 0);
+    this.splat.add(at.x, at.z, 0.01, c);
+    const l = this.laser(c, 0.1),
+      b = this.beam(c);
+    l.b.copy(at).setY(1);
+    this.parts.update(0.001);
+    this.goo.update(0.001);
+    return () => {
+      this.drop(l);
+      this.drop({ m: b });
+      this.parts.clear();
+      this.goo.clear();
+      this.reset();
+    };
   }
   reset() {
     this.discs.forEach((d) => this.drop(d));
