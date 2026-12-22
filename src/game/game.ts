@@ -3,11 +3,12 @@ import type { Sound } from '../audio';
 import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
 import { showBreak, showSlam } from '../combat/impact';
+import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
 import { G, MAX_PUSH, WATER_Y } from '../engine/globals';
 import type { Pipeline } from '../engine/pipeline';
-import { clamp, damp, rnd } from '../engine/util';
+import { clamp, damp, pick, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
 import '../entities/nests';
@@ -35,9 +36,16 @@ import {
   fits,
   gearOf,
   load,
+  GOODS,
+  HAUL,
   RARITY,
   rollItem,
-  salvage,
+  SETS,
+  setOf,
+  UNIQUE,
+  type Land,
+  type Unique,
+  sellPrice,
   score,
   SLOTS,
   store,
@@ -87,6 +95,8 @@ export interface Run {
   gold: number;
   xp: number;
   mats: number;
+  /** Things to sell that were picked up on this trip. They go into the save when it ends. */
+  goods: Record<string, number>;
   found: Item[];
   lvl0: number;
   won: boolean;
@@ -173,7 +183,7 @@ export class Game {
   private pending: { id: MapId; tier: number; n: number; re?: boolean } | null = null;
   private backlog: Ev[] = [];
   private keepT = 10;
-  private streak = 0;
+  streak = 0;
   private streakT = 0;
   private styleT = 0;
   private eyeT = 0;
@@ -207,7 +217,7 @@ export class Game {
     for (const c of ['knight', 'mage'] as const) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
-    this.loot.onPick = (k, n, it, p) => this.pick(k, n, it, p);
+    this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
     this.loot.onLand = (it, p) => {
       if (it.rar >= 1) this.snd.play(it.rar >= 4 ? 'legend' : it.rar >= 3 ? 'epic' : 'item', 1, 1.2);
       if (it.rar >= 4) {
@@ -849,11 +859,13 @@ export class Game {
         gold: 0,
         xp: 0,
         mats: 0,
+        goods: {},
         found: [],
         lvl0: this.char.lvl,
         won: false,
         cursed: 0,
       };
+      if (!kept) powerReset();
       if (this.isHost) this.host.start(tier);
       this.arrive();
     }
@@ -1192,6 +1204,7 @@ export class Game {
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
       talentKill(this, me, e, p);
+      powerKill(this, me, p);
       this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
       this.kick(v.x, v.z, Math.min(9, v.f + 1));
       const boom = (r: number, hit: Hit) =>
@@ -1272,22 +1285,47 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ loot and progress
+  /** Legendaries this player already has, worn or packed away. */
+  private owned() {
+    const s = this.save;
+    return new Set([...s.bag, ...Object.values(s.chars.knight.eq), ...Object.values(s.chars.mage.eq)].flatMap((i) => i?.uniq ?? []));
+  }
+  /** Finds are few, so each should be worth stopping for: something new to try, or better than what is worn. */
   private roll(o: Partial<RollOpts> = {}, luck = 0) {
-    const c = this.save.cls,
-      st = styleOf(this.me.style);
-    this.pity++;
-    const it = rollItem(
-      Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
-      0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.012 + (this.heroes.size - 1) * 0.15,
-      { cls: Math.random() < 0.92 ? c : c === 'mage' ? 'knight' : 'mage', slots: this.wanted(), ...o },
-    );
+    const cls = this.save.cls,
+      eq = this.char.eq,
+      lvl = Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
+      k = 0.1 + luck + styleOf(this.me.style) * 0.12 + this.tier * 0.5 + ++this.pity * 0.03 + (this.heroes.size - 1) * 0.15,
+      opts: RollOpts = { cls, slots: this.wanted(), owned: this.owned(), minRar: 1, ...o };
+    let it = rollItem(lvl, k, opts);
+    for (let i = 0; i < 4; i++) {
+      const w = eq[it.slot];
+      if (!w || it.uniq || it.set || (it.pow && it.pow.id !== w.pow?.id) || score(it) > score(w)) break;
+      it = rollItem(lvl, k, opts);
+    }
     if (it.rar >= 4) this.pity = 0;
     return it;
   }
-  /** Empty slots are three times as likely, so a hero in underwear gets dressed first. */
+  /** Empty slots come first, then the ones with the weakest or oldest gear. */
   private wanted(): Slot[] {
-    const eq = this.char.eq;
-    return [...SLOTS, 'sword' as const].flatMap((k) => (eq[k] ? [k] : [k, k, k]));
+    const eq = this.char.eq,
+      best = Math.max(...SLOTS.map((k) => eq[k]?.lvl ?? 0));
+    return [...SLOTS, 'sword' as const].flatMap((k) => {
+      const i = eq[k];
+      return Array<Slot>(!i ? 4 : i.rar < 2 || best - i.lvl > 3 ? 2 : 1).fill(k);
+    });
+  }
+  /** A piece from this land's set, one the hero lacks if there is any. */
+  private setPiece() {
+    const id = setOf(this.map.def.id)!,
+      s = this.save,
+      has = [...s.bag.filter((i) => fits(i, s.cls)), ...Object.values(this.char.eq)].filter((i) => i?.set === id).map((i) => i!.slot),
+      left = SETS[id].slots.filter((k) => !has.includes(k));
+    return this.roll({ set: id, slot: pick(left.length ? left : SETS[id].slots) });
+  }
+  private good(tier: 0 | 1 | 2, at: THREE.Vector3, n = 1, up = 1) {
+    const haul = HAUL[this.map.def.id as Land];
+    if (haul) this.loot.drop('good', at, n, undefined, this.save.cls, up, haul[tier]);
   }
   private reward(e: Enemy) {
     const L = e.def.loot * (e.affix ? 4 : 1) * (this.run?.cursed && this.host.phase !== 'boss' ? 1.25 : 1),
@@ -1296,51 +1334,62 @@ export class Game {
       w = this.map.def.lvl + this.tier * 6,
       boss = !!e.def.boss,
       c = this.save.cls,
-      up = boss ? 1.5 : 1;
-    for (let i = 0; i < Math.min(Math.floor(rnd(0.5, 2.2) * L) + (e.kind === 'gold' ? 8 : 0), 30); i++)
-      l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.16)), undefined, c, up);
-    if (Math.random() < 0.36 * L) l.drop('gel', p, L > 5 ? 3 : 1);
-    if (Math.random() < 0.07 * L) l.drop('core', p, boss ? 3 : 1);
+      id = this.map.def.id as Land,
+      up = boss ? 1.5 : 1,
+      more = 1 + (this.me.sheet.pow.trophy ?? 0) / 100;
+    for (let i = 0; i < Math.min(Math.floor(rnd(0.2, 1.3) * L) + (e.kind === 'gold' ? 8 : 0), 20); i++)
+      l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.13)), undefined, c, up);
+    if (Math.random() < 0.17 * L) l.drop('gel', p, L > 5 ? 3 : 1);
+    if (Math.random() < 0.03 * L) l.drop('core', p, boss ? 3 : 1);
     if (Math.random() < 0.05 * L) l.drop('herb', p, boss ? 3 : 1);
     if (Math.random() < (this.me.hp < this.me.max * 0.45 ? 0.18 : 0.045) * Math.min(L, 4)) l.drop('heart', p);
     if (boss) {
-      const id = this.map.def.id;
-      for (let i = 0; i < 3 + Math.min(2, this.tier); i++)
-        l.drop('item', p, 1, this.roll({ minRar: i === 0 ? 3 : i === 1 ? 2 : 1, boss: id }, 1.6), c, 1.5);
+      this.good(2, p, 1 + this.tier, up);
+      for (let i = 0; i < 3; i++) this.good(1, p, 1, up);
+      l.drop('item', p, 1, this.setPiece(), c, up);
+      // the boss has one legendary of its own, and gives it up more easily while the hero lacks it
+      const own = (Object.keys(UNIQUE) as Unique[]).find((u) => UNIQUE[u].boss === id);
+      l.drop(
+        'item',
+        p,
+        1,
+        own && Math.random() < (this.owned().has(own) ? 0.05 : 0.35 + this.tier * 0.1)
+          ? this.roll({ uniq: own })
+          : this.roll({ minRar: 2, boss: id }, 1),
+        c,
+        up,
+      );
     } else {
+      if (Math.random() < 0.08 * Math.min(L, 4) * more) this.good(0, p);
+      if (Math.random() < (e.affix ? 0.2 : e.kind === 'gold' ? 1 : 0.008) * more) this.good(1, p);
       // the first things to wear come at fixed kills, one at a time
       const first = FIRST_FINDS[this.save.kills],
         gift = first && !this.char.eq[first] ? first : null;
-      if (gift || e.kind === 'gold' || Math.random() < (e.affix ? 0.45 : 0.018 * L))
-        l.drop(
-          'item',
-          p,
-          1,
-          this.roll({ minRar: e.affix || e.kind === 'gold' ? 1 : 0, ...(gift ? { slot: gift, cls: c } : {}) }, e.affix ? 0.6 : 0),
-          c,
-        );
+      if (gift) l.drop('item', p, 1, this.roll({ slot: gift, minRar: 0 }), c);
+      else if (Math.random() < (e.affix ? 0.12 : e.kind === 'gold' ? 0.25 : 0.0035 * L))
+        l.drop('item', p, 1, this.roll({}, e.affix ? 0.6 : 0), c);
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
   }
   private chest(p: Prop) {
     const at = p.pos.clone().setY(p.pos.y + 0.5),
       c = this.save.cls,
-      w = this.map.def.lvl,
-      n = this.won ? 3 : 2;
+      w = this.map.def.lvl;
     this.snd.play('chest');
     this.fx.flash(at, 9, 1, [5, 3.8, 1.4]);
     this.fx.disc(DISC.WAVE, p.pos, 3.4, 0.7, new THREE.Color(3, 2.2, 0.7));
     this.fx.parts.burst(44, at, 3, 9, { life: 1.2, grav: 9, s0: 0.12, s1: 0.04, r: 3, g: 2.2, b: 0.8 });
     this.feel(0.05, 5);
-    for (let i = 0; i < 14; i++)
+    for (let i = 0; i < 10; i++)
       this.combat.later(i * 0.05, () => {
-        this.loot.drop('coin', at, Math.ceil(rnd(2, 4) * (1 + w * 0.2)), undefined, c, 1.3);
+        this.loot.drop('coin', at, Math.ceil(rnd(2, 4) * (1 + w * 0.15)), undefined, c, 1.3);
         this.snd.play('coin', 0.4, 0.8 + i * 0.05);
       });
-    for (let i = 0; i < n; i++)
-      this.combat.later(0.5 + i * 0.3, () => {
-        this.loot.drop('item', at, 1, this.roll({ minRar: this.won && i === 0 ? 2 : 1 }, 1), c, 1.35);
-        this.snd.play('mat', 0.8, 1 + i * 0.2);
+    for (let i = 0; i < 3; i++) this.combat.later(0.4 + i * 0.12, () => this.good(i ? 0 : 1, at, i ? 2 : 1, 1.3));
+    if (this.won || Math.random() < 0.6)
+      this.combat.later(0.9, () => {
+        this.loot.drop('item', at, 1, this.roll({ minRar: this.won ? 2 : 1 }, 1), c, 1.35);
+        this.snd.play('mat', 0.8, 1.2);
       });
   }
   gainXp(n: number) {
@@ -1366,7 +1415,7 @@ export class Game {
       if (this.mode === 'run') this.combat.blast(this.me, p.x, p.z, 3.5, { mul: 0.5, el: 'arcane', kb: 10, quiet: true });
     }
   }
-  private pick(k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3) {
+  private pick(k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3, id = '') {
     const s = this.save,
       r = this.run;
     if (it) {
@@ -1375,11 +1424,9 @@ export class Game {
       const bare = !this.char.eq[it.slot] && fits(it, s.cls);
       if (bare) this.wear(it);
       else if (s.bag.length >= BAG) {
-        const v = salvage(it);
-        s.gold += v.gold;
-        s.mats.gel += v.gel;
-        s.mats.core += v.core;
-        this.onEvent('toast', { t: 'Sekken er full. Gjenstanden ble smeltet om.', c: '#ff8a7a' });
+        const v = sellPrice(it);
+        s.gold += v;
+        this.onEvent('toast', { t: `Sekken er full. ${it.name} ble solgt for ${v} gull.`, c: '#ff8a7a' });
       } else s.bag.push(it);
       this.snd.play('item', 1, 0.9 + it.rar * 0.1);
       this.onEvent('loot', it);
@@ -1396,6 +1443,12 @@ export class Game {
       if (r) r.gold += v;
       this.snd.play('coin', 0.7, rnd(0.9, 1.2));
       if (v > 2) this.pop(p, `+${v}`, '#ffd84a', 0.7);
+    } else if (k === 'good') {
+      const d = GOODS[id],
+        to = r?.goods ?? s.goods;
+      to[id] = (to[id] ?? 0) + n;
+      this.snd.play(d.rar >= 3 ? 'item' : 'mat', 1, 0.9 + d.rar * 0.1);
+      this.pop(p, d.name, d.rar ? RARITY[d.rar].col : d.col, d.rar ? 1.05 : 0.8, d.rar ? 1.4 : 0.9);
     } else if (k === 'heart') this.healMe(this.me.max * 0.16);
     else {
       s.mats[k as Mat] += n;
@@ -1418,7 +1471,7 @@ export class Game {
     const h = this.me,
       was = h.ult;
     if (isUlt(h.actId) || h.buff.ragna > 0) return;
-    h.ult = Math.min(100, h.ult + n * h.sheet.zeal * 0.85);
+    h.ult = Math.min(100, h.ult + n * h.sheet.zeal * 0.85 * (1 + (h.sheet.pow.rage ?? 0) / 100));
     if (was < 100 && h.ult >= 100) {
       this.snd.play('ultready');
       this.onEvent('ult');
@@ -1441,6 +1494,7 @@ export class Game {
     const r = this.run!;
     this.run = null;
     this.loot.sweep();
+    for (const id in r.goods) this.save.goods[id] = (this.save.goods[id] ?? 0) + r.goods[id];
     r.style = Math.round(this.me.best);
     const par = 780 + r.tier * 60,
       k = clamp(
@@ -1554,6 +1608,7 @@ export class Game {
     if (this.run && !pool) this.run.hurt++;
     this.emit({ t: 'ouch', p: h.id, d: Math.round(d) });
     if (!pool) talentHurt(this, h, z0.src ?? -1);
+    if (!pool) powerHurt(this, h);
     const S = h.sheet,
       cast = (id: string) => this.emit({ t: 'act', p: h.id, a: id, f: h.face, tx: h.pos.x, tz: h.pos.z, sp: 1, n: 0, r: 1 });
     if (S.uniq.has('thorn') && !pool)
@@ -1610,6 +1665,7 @@ export class Game {
     h.dashes = Math.max(h.dashes, 1);
     if (this.run) this.run.perfect++;
     const S = h.sheet;
+    powerPerfect(this, h);
     if (S.uniq.has('raven')) {
       const near = this.enemies
         .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
@@ -1833,6 +1889,7 @@ export class Game {
       if (me.hp < me.max) me.hp = me.max;
       return;
     }
+    powerTick(this, me, dt);
     if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];

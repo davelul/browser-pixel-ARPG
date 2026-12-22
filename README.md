@@ -1,4 +1,4 @@
-# Slimskogen
+# Lyktevokterne
 
 Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
@@ -60,7 +60,7 @@ Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjer
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen |
 | Skredder Liv | Kapper til alle, klær til magikeren |
 | Stavmaker Eir | Staver og ljåer |

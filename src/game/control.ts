@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { powerCast } from '../combat/powers';
 import { ATK, charged, heavyOf, RANGE } from '../combat/actions';
 import { talentCast } from '../combat/talents';
 import { melee, weapon } from '../combat/weapons';
@@ -150,6 +151,7 @@ export class Control {
     this.send(id, t.a, p.x, p.z, 1, form);
     this.combo = 0;
     talentCast(g, h, id);
+    powerCast(g, h, id);
     g.onEvent('cast', id);
     return true;
   }
