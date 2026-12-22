@@ -57,4 +57,12 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
-- `src/ui`, `src/audio.ts`: HUD, menyer, styring, lyd og musikk.
+- `src/ui`: HUD, menyer og styring.
+- `src/audio.ts`: spiller av lyd og musikk. Musikken har egne lag for kamp og boss som tones inn i takt med resten.
+- `tools/audio`: lager all lyden. `songs.mjs` er notene, `inst.mjs` instrumentene, `sfx.mjs` lydeffektene og `ambience.mjs` omgivelsene.
+
+## Lyd
+
+Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
+
+En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.

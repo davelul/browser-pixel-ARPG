@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
-import type { Enemy } from '../entities/enemy';
+import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
@@ -16,6 +16,8 @@ export const EL: Record<Element, { c: RGB; pop: string }> = {
   arc: { c: [1.3, 1.5, 3.8], pop: '#b9c2ff' },
   arcane: { c: [2.4, 0.9, 3.4], pop: '#e6b8ff' },
 };
+/** What a blade meets inside each kind of monster. */
+const HIT: Partial<Record<Gore, string>> = { goo: 'hit_goo', spore: 'hit_goo', bone: 'hit_bone', magma: 'hit_stone' };
 export interface Hit {
   mul: number;
   el: Element;
@@ -229,8 +231,8 @@ export class Combat {
     if (note && !hit.quiet && Math.random() < 0.4) g.pop(at.clone().setY(at.y + 0.5), note, '#9fb0c4', 0.75);
     this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : 1);
     if (!hit.quiet) {
-      g.snd.play(note ? 'clank' : 'hit', 0.85, 1.1 / (0.6 + e.r));
-      if (crit) g.snd.play('crit', 0.8);
+      g.snd.play(note ? 'clank' : (HIT[e.def.gore] ?? 'hit'), 0.85, 1.1 / (0.6 + e.r), e.pos);
+      if (crit) g.snd.play('crit', 0.8, 1, e.pos);
     }
     if (!hit.quiet) {
       h.hits++;

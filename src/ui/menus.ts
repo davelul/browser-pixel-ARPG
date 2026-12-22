@@ -811,13 +811,13 @@ export class Menus {
   }
   private options() {
     const o = this.g.save.opts,
-      sl = (k: 'music' | 'sfx' | 'shake', t: string) =>
+      sl = (k: 'music' | 'sfx' | 'amb' | 'shake', t: string) =>
         `<label class="opt">${t}<span><input type="range" min="0" max="1" step="0.05" value="${o[k]}" data-opt="${k}"><u>${Math.round(o[k] * 100)} %</u></span></label>`,
       seg = (k: 'quality' | 'lines', t: string, l: string[]) =>
         `<div class="opt">${t}<span class="seg">${l.map((q, i) => btn(`opt:${k}:${i}`, q, { c: o[k] === i ? 'on' : '' })).join('')}</span></div>`,
       tg = (k: 'numbers' | 'buzz' | 'auto', t: string) =>
         `<div class="opt">${t}<span class="seg">${btn(`opt:${k}:x`, o[k] ? 'På' : 'Av', { c: o[k] ? 'on' : '' })}</span></div>`;
-    return `${sl('music', 'Musikk')}${sl('sfx', 'Lydeffekter')}${seg('lines', 'Pikselstørrelse', ['Grov', 'Middels', 'Fin', 'Finest'])}${seg('quality', 'Lys og skygger', ['Enkel', 'God', 'Full'])}<p class="dim">Hakker spillet, velg grovere piksler først.</p>${sl('shake', 'Kameraristing')}${tg('numbers', 'Skadetall')}${tg('auto', 'Slå automatisk når du står nær (mobil)')}${tg('buzz', 'Vibrasjon')}<div class="row">${btn('open:reset', 'Slett lagret spill')}</div>`;
+    return `${sl('music', 'Musikk')}${sl('sfx', 'Lydeffekter')}${sl('amb', 'Omgivelser')}${seg('lines', 'Pikselstørrelse', ['Grov', 'Middels', 'Fin', 'Finest'])}${seg('quality', 'Lys og skygger', ['Enkel', 'God', 'Full'])}<p class="dim">Hakker spillet, velg grovere piksler først.</p>${sl('shake', 'Kameraristing')}${tg('numbers', 'Skadetall')}${tg('auto', 'Slå automatisk når du står nær (mobil)')}${tg('buzz', 'Vibrasjon')}<div class="row">${btn('open:reset', 'Slett lagret spill')}</div>`;
   }
   private help() {
     const m = this.g.input.mode,

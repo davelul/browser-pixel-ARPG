@@ -366,6 +366,7 @@ export interface Char {
 export interface Opts {
   music: number;
   sfx: number;
+  amb: number;
   quality: number;
   lines: number;
   shake: number;
@@ -412,7 +413,7 @@ const fresh = (): Save => ({
   unlocked: 0,
   tiers: {},
   best: {},
-  opts: { music: 0.7, sfx: 0.85, quality: 2, lines: 2, shake: 1, numbers: true, buzz: true, auto: true },
+  opts: { music: 0.7, sfx: 0.85, amb: 0.7, quality: 2, lines: 2, shake: 1, numbers: true, buzz: true, auto: true },
   seen: {},
   shop: { seed: 0, items: [] },
   kills: 0,

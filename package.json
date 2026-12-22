@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "room": "peerjs --host 127.0.0.1 --port 9100",
-    "format": "prettier --print-width 140 --single-quote --write \"src/**/*.{ts,css}\""
+    "format": "prettier --print-width 140 --single-quote --write \"src/**/*.{ts,css}\"",
+    "audio": "node tools/audio/build.mjs"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
