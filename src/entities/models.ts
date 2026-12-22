@@ -1,5 +1,8 @@
 import { isvette, jotun, nest_frost, rimling, yeti } from './monsters/frost';
 import { arm, dypling, krabbe, kraken, manet, nest_hav } from './monsters/sea';
+import { kobra, mumie, nest_sand, orm, skarabe } from './monsters/sand';
+import { drage, gnist, harpe, nest_storm, vindridder } from './monsters/storm';
+import { ekko, ekte, gargoyle, hoffmagiker, hulkonge, nest_krone, skyggeridder } from './monsters/crown';
 import { maw, stalker, watcher } from './monsters/abyss';
 import type { Model } from './monsters/base';
 import { bell, eye, mother, smith } from './monsters/bosses';
@@ -30,41 +33,31 @@ export const MODELS: Record<string, Model> = {
   nest_grav,
   nest_gloed,
   nest_avgrunn,
-};
-export const BOSSES: Record<string, Model> = { mother, bell, smith, eye };
-// Stand-ins until the new ones are sculpted
-Object.assign(MODELS, {
   rimling,
   yeti,
   isvette,
   krabbe,
   manet,
   dypling,
-  skarabe: hound,
-  mumie: caster,
-  kobra: frog,
-  harpe: bat,
-  vindridder: bones,
-  gnist: watcher,
-  skyggeridder: stalker,
-  hoffmagiker: ghost,
-  gargoyle: golem,
+  skarabe,
+  mumie,
+  kobra,
+  harpe,
+  vindridder,
+  gnist,
+  skyggeridder,
+  hoffmagiker,
+  gargoyle,
   arm,
-  ekko: stalker,
-  ekte: bones,
+  ekko,
+  ekte,
   nest_frost,
   nest_hav,
-  nest_sand: nest_gloed,
-  nest_storm: nest_grav,
-  nest_krone: nest_avgrunn,
-});
-Object.assign(BOSSES, {
-  jotun,
-  kraken,
-  orm: mother,
-  drage: eye,
-  hulkonge: bell,
-});
+  nest_sand,
+  nest_storm,
+  nest_krone,
+};
+export const BOSSES: Record<string, Model> = { mother, bell, smith, eye, jotun, kraken, orm, drage, hulkonge };
 /** What some bosses call on in their riddles. */
 export const HELP: Record<string, string[]> = {
   kraken: ['arm'],
