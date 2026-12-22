@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { G } from '../engine/globals';
 import { solidMat, solidUniforms } from '../engine/materials';
 import { damp, merge, part, PAT, rnd, roughen } from '../engine/util';
 import { SHAPE, type Fx } from '../fx/fx';
 import { castAndReflect } from './kit';
 import { heightAt } from './terrain';
 
-export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar';
+export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar' | 'beacon';
 const ST = { pat: PAT.STONE },
   IR = { metal: 0.8 },
   BR = { pat: PAT.PLANK },
@@ -128,6 +129,24 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
       part(new THREE.TorusGeometry(0.42, 0.025, 5, 20).rotateX(1.2), '#ffb04a', { emis: 1.2 }),
     ]),
   ],
+  beacon: () => [
+    merge([
+      part(cyl(0.95, 1.08, 0.18, 8).translate(0, 0.08, 0), '#77747e', ST),
+      part(cyl(0.7, 0.84, 0.2, 8).translate(0, 0.26, 0), '#85828c', ST),
+      part(roughen(cyl(0.26, 0.42, 1.25, 8), 0.1, 3, 2).translate(0, 0.95, 0), '#6d6a76', { pat: PAT.STONE, flat: true }),
+      part(cyl(0.5, 0.3, 0.16, 8).translate(0, 1.62, 0), '#85828c', ST),
+      ...[0, 1, 2, 3].map((i) =>
+        part(cyl(0.035, 0.035, 0.95, 5).translate(Math.cos(i * 1.571) * 0.38, 2.12, Math.sin(i * 1.571) * 0.38), '#c79a4a', IR),
+      ),
+      part(new THREE.TorusGeometry(0.39, 0.035, 5, 16).rotateX(Math.PI / 2).translate(0, 2.1, 0), '#c79a4a', IR),
+      part(new THREE.ConeGeometry(0.6, 0.42, 8).translate(0, 2.8, 0), '#4c5668', { pat: PAT.ROOF }),
+      part(sph(0.09, 8, 6).translate(0, 3.06, 0), '#e8b84a', IR),
+    ]),
+    merge([
+      part(new THREE.OctahedronGeometry(0.27).scale(0.85, 1.5, 0.85).translate(0, 2.12, 0), '#ffd48a', { emis: 0.25, flat: true }),
+      part(new THREE.OctahedronGeometry(0.13).scale(0.8, 1.4, 0.8).translate(0.17, 1.98, 0.08), '#ffd48a', { emis: 0.25, flat: true }),
+    ]),
+  ],
 };
 const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
   lantern: { r: 0.6, hit: true, solid: false },
@@ -136,6 +155,8 @@ const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
   crystal: { r: 0.6, hit: false, solid: true },
   chest: { r: 0.6, hit: true, solid: true },
   altar: { r: 0.8, hit: false, solid: true },
+  /** The lantern of a place. s runs from 0, dark, to 1, burning. */
+  beacon: { r: 0.95, hit: false, solid: true },
 };
 
 export class Prop {
@@ -203,6 +224,11 @@ export class Prop {
       k = Math.max(0.001, e * (1 - this.out));
     this.group.scale.setScalar(k);
     this.group.position.y = this.pos.y - (1 - e) * 0.8;
+    // Far away nobody sees the sparks, and the lights would take a slot from something that matters.
+    if (Math.hypot(this.pos.x - G.uHero.value.x, this.pos.z - G.uHero.value.z) > 24) {
+      if (this.kind === 'beacon') this.ub.uFlash.value = Math.min(1, this.s) * 0.9;
+      return this.out >= 1;
+    }
     const F = this.ub.uFlash,
       C = this.ub.uFlashCol.value,
       p = this.pos,
@@ -353,11 +379,43 @@ export class Prop {
           b: 0.6,
         });
     }
+    if (this.kind === 'beacon') {
+      const lit = this.s >= 1,
+        q = lit ? 1 : this.s;
+      col = [3, 2.05, 0.85];
+      want = q * 0.9;
+      light = lit ? 2.6 + 0.25 * Math.sin(this.t * 7) + 3 * Math.exp(-this.at * 1.6) : q * 1.4;
+      this.b.position.y = lit ? Math.sin(this.t * 1.8) * 0.04 : 0;
+      if (q > 0 && Math.random() < dt * (lit ? 7 : 26 * q + 4)) {
+        const a = rnd(6.28),
+          d = lit ? rnd(0.2, 2.6) : rnd(1.6, 3.4);
+        fx.parts.add({
+          x: p.x + Math.cos(a) * d,
+          y: p.y + (lit ? rnd(0.2, 2.6) : 0.3),
+          z: p.z + Math.sin(a) * d,
+          vx: lit ? 0 : -Math.cos(a) * d * 1.1,
+          vz: lit ? 0 : -Math.sin(a) * d * 1.1,
+          vy: lit ? rnd(0.1, 0.5) : 2,
+          sway: lit ? 0.6 : 0,
+          life: lit ? rnd(1.5, 3) : 0.95,
+          s0: 0.08,
+          s1: 0.03,
+          r: 3,
+          g: 1.9,
+          b: 0.7,
+        });
+      }
+    }
     F.value += (Math.min(0.95, want + this.kick * 0.4) - F.value) * near;
     C.setRGB(...col);
     if (light > 0) {
       this.glow.set(...col).multiplyScalar(light * 0.55 * k);
-      fx.light(new THREE.Vector3(p.x, p.y + 1.2, p.z), 4.4, this.glow, 14);
+      fx.light(
+        new THREE.Vector3(p.x, p.y + (this.kind === 'beacon' ? 2.3 : 1.2), p.z),
+        this.kind === 'beacon' ? 6 + Math.min(4, light * 1.6) : 4.4,
+        this.glow,
+        14,
+      );
     }
     if (this.s !== this.last) this.last = this.s;
     return this.out >= 1;

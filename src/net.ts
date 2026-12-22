@@ -2,7 +2,7 @@ import type { DataConnection, Peer as PeerT, PeerOptions } from 'peerjs';
 import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
 
-const PROTO = 2,
+const PROTO = 4,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;
@@ -208,6 +208,7 @@ export class Net implements Link {
             g.readHeroes(m.h);
             g.readEnemies(m.e);
             g.remoteLeft = m.w[0];
+            g.remote = m.w;
           } else if (m.t === 'pong') this.ping = Math.round(performance.now() - m.at);
         });
         const gone = () => {

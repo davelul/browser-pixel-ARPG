@@ -351,6 +351,7 @@ export class Enemy {
       }
     if (this.born > 1.2) {
       if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      else if (!this.def.boss) w.map.keep(p, this.r * 0.5);
       else {
         const L = Math.hypot(p.x, p.z),
           R = w.map.R - this.r * 0.5;

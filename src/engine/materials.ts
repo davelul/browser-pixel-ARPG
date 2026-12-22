@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, SPLAT_SIZE, WATER_Y, WORLD } from './globals';
+import { G, SPLAT_SIZE, WATER_Y } from './globals';
 import * as S from './shaders';
 
 type U = Record<string, { value: unknown }>;
@@ -54,13 +54,8 @@ export const grassMat = (flowers: [string, string, string], glow: number) =>
   });
 export const groundMat = (glow: THREE.Color) =>
   mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } });
-export const waterMat = (height: THREE.Texture, glow: THREE.Color) =>
-  mk(
-    S.groundVert,
-    S.waterFrag,
-    { uHeight: { value: height }, uHSize: { value: WORLD }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } },
-    { transparent: true, depthWrite: true },
-  );
+export const waterMat = (glow: THREE.Color) =>
+  mk(S.groundVert, S.waterFrag, { uWaterY: { value: WATER_Y }, uGlow: { value: glow } }, { transparent: true, depthWrite: true });
 
 export const slimeUniforms = () => ({
   uCol: { value: new THREE.Color() },

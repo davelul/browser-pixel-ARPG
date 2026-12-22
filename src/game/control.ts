@@ -116,7 +116,10 @@ export class Control {
     const R = RANGE[id] ?? 9,
       t = this.aim(R, !!RANGE[id], drag),
       p = new THREE.Vector3(t.x, 0, t.z);
-    if (id === 'slam') g.map.collide(p, 0.5, 0.7);
+    if (id === 'slam') {
+      g.map.bar(h.pos, p);
+      g.map.collide(p, 0.5, 0.7);
+    }
     if (ult) h.ult = 0;
     else h.cd[id] = cooldown(id, h.sheet.rank(id), h.sheet.s.cdr);
     this.send(id, t.a, p.x, p.z, 1);

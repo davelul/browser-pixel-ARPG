@@ -184,7 +184,23 @@ export class SplatMap {
   private fade: THREE.Scene;
   private t = 0;
   private cleared = false;
+  private spare: THREE.WebGLRenderTarget;
+  private copy: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private copies = new THREE.Scene();
   constructor(px: number) {
+    this.spare = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.copy = new THREE.Mesh(
+      new THREE.PlaneGeometry(SPLAT_SIZE, SPLAT_SIZE),
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { uT: { value: null }, uD: { value: new THREE.Vector2() } },
+        vertexShader: `out vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+        fragmentShader: `precision highp float; in vec2 vU; out vec4 o; uniform sampler2D uT; uniform vec2 uD; void main(){ vec2 u=vU+uD; o=u.x<0.||u.y<0.||u.x>1.||u.y>1.?vec4(0.):texture(uT,u); }`,
+      }),
+    );
+    this.copies.add(this.copy);
     this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     G.uSplatPx.value = 1 / px;
     const h = SPLAT_SIZE / 2;
@@ -234,7 +250,25 @@ export class SplatMap {
     this.cleared = false;
     this.q.length = 0;
   }
+  /** Slide the painted square along when the hero nears its side, in whole texels so nothing blurs. */
+  private follow(r: THREE.WebGLRenderer) {
+    const o = G.uSplatOff.value,
+      h = G.uHero.value,
+      step = (SPLAT_SIZE / this.rt.width) * 32;
+    if (Math.abs(h.x - o.x) < 9 && Math.abs(h.z - o.y) < 9) return;
+    const x = Math.round(h.x / step) * step,
+      z = Math.round(h.z / step) * step,
+      u = this.copy.material.uniforms;
+    u.uT.value = this.rt.texture;
+    u.uD.value.set((x - o.x) / SPLAT_SIZE, (z - o.y) / SPLAT_SIZE);
+    r.setRenderTarget(this.spare);
+    r.render(this.copies, this.cam);
+    [this.rt, this.spare] = [this.spare, this.rt];
+    G.uSplat.value = this.rt.texture;
+    o.set(x, z);
+  }
   flush(r: THREE.WebGLRenderer, dt: number) {
+    this.follow(r);
     r.setRenderTarget(this.rt);
     if (!this.cleared) {
       r.setClearColor(0, 0);
@@ -255,7 +289,7 @@ export class SplatMap {
       const s = this.q[i];
       M.makeRotationFromEuler(E.set(0, 0, s.a));
       M.scale(new THREE.Vector3(s.s * s.st, s.s, 1));
-      M.setPosition(s.x, s.z, 0);
+      M.setPosition(s.x - G.uSplatOff.value.x, s.z - G.uSplatOff.value.y, 0);
       this.mesh.setMatrixAt(i, M);
       this.mesh.setColorAt(i, s.c);
       this.seeds.setX(i, Math.random());
@@ -613,9 +647,9 @@ export class Fx {
         const a = rnd(6.28),
           d = rnd(6, 13);
         p.add({
-          x: Math.cos(a) * d,
+          x: c.x + Math.cos(a) * d,
           y: rnd(0.3, 1.6),
-          z: Math.sin(a) * d,
+          z: c.z + Math.sin(a) * d,
           vy: 0.12,
           sway: 0.9,
           life: rnd(2.5, 5),
@@ -680,9 +714,9 @@ export class Fx {
         const a = rnd(6.28),
           d = rnd(5, 14);
         p.add({
-          x: Math.cos(a) * d,
+          x: c.x + Math.cos(a) * d,
           y: rnd(0.4, 1.6),
-          z: Math.sin(a) * d,
+          z: c.z + Math.sin(a) * d,
           vy: 0.2,
           sway: 1.2,
           life: rnd(2, 5),

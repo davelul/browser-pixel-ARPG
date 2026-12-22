@@ -1,12 +1,16 @@
 import type { Haz } from '../combat/hazards';
 import { pick, rnd } from '../engine/util';
 import { ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
+import { isNest, NEST } from '../entities/nests';
 import type { Prop, PropKind } from '../world/props';
+import { HOLD_R, type Zone } from '../world/zones';
 import type { SynId } from './data';
 import type { HitEv } from './events';
 import type { Game } from './game';
 
-export type Phase = 'off' | 'intro' | 'fight' | 'rest' | 'boss' | 'won' | 'lost';
+export type Phase = 'off' | 'intro' | 'roam' | 'fight' | 'breath' | 'rest' | 'boss' | 'won' | 'lost';
+/** Bigger than any ordinary monster, so everyone can see who leads. */
+const CHAMP = 1.75;
 const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
   BOSS_AT: Record<string, [number, number]> = {
     king: [-3, -3],
@@ -30,6 +34,17 @@ export class Host implements Arena {
   private queue: { k: string; at: number; a: Affix; s: number }[] = [];
   private chests = 0;
   private burnT = 0;
+  /** The place the heroes are winning back, or heading for. */
+  zi = 0;
+  /** How far the lantern has caught, 0 to 1. */
+  prog = 0;
+  private sent = 0;
+  private beacons: number[] = [];
+  private sprung = new Set<number>();
+  private sides: { s: number; ids: number[] }[] = [];
+  private nestT = 0;
+  private strayT = 0;
+  private stray = new Map<number, number>();
   constructor(private g: Game) {}
   get n() {
     return Math.max(1, this.g.heroes.size);
@@ -48,6 +63,12 @@ export class Host implements Arena {
   }
   get left() {
     return this.queue.length + this.g.enemies.length;
+  }
+  get nests() {
+    return this.g.enemies.filter((e) => isNest(e.kind)).length;
+  }
+  get zones(): Zone[] {
+    return this.map.def.journey?.zones ?? [];
   }
   get level() {
     return this.g.map.def.lvl + this.tier * 8;
@@ -68,7 +89,7 @@ export class Host implements Arena {
       k,
       x,
       z,
-      l: o.lvl ?? this.level + Math.floor(this.wave * 0.5),
+      l: o.lvl ?? this.level + Math.floor(this.zi * 0.7),
       s: o.scale ?? rnd(0.88, 1.18),
       a: o.affix ?? '',
       n: this.n,
@@ -146,7 +167,7 @@ export class Host implements Arena {
         e.stun = Math.max(e.stun, st.stun * tough);
         if (st.stun > 0.3) this.interrupt(e);
       }
-      if (st.pull && !boss) {
+      if (st.pull && !boss && !isNest(e.kind)) {
         const h = this.g.heroes.get(v.p);
         if (h) {
           const dx = h.pos.x - e.pos.x,
@@ -160,7 +181,7 @@ export class Host implements Arena {
         }
       }
     }
-    if (!boss && v.kb) {
+    if (!boss && v.kb && !isNest(e.kind)) {
       const f = (v.kb * 0.8) / (0.4 + e.r) / (e.air ? 3 : 1);
       e.vel.x += v.x * f;
       e.vel.z += v.z * f;
@@ -283,37 +304,186 @@ export class Host implements Arena {
     this.cursed = false;
     this.clean = true;
     this.chests = 0;
+    this.zi = 0;
+    this.prog = 0;
+    this.sprung.clear();
+    this.stray.clear();
+    this.sides = (this.map.def.journey?.sides ?? []).map(() => ({ s: 0, ids: [] }));
+    this.beacons = this.zones.map((z) => this.addProp('beacon', z.x, z.z).id);
   }
-  private next() {
-    this.wave++;
-    this.clean = true;
-    const d = this.map.def,
-      w = this.wave,
-      c = Math.round((8 + w * 3 + d.lvl * 0.35 + this.tier * 2) * (1 + 0.4 * (this.n - 1)) * (this.cursed ? 1.35 : 1)),
-      pool = d.foes.filter((f) => f[2] <= w),
-      tot = pool.reduce((a, f) => a + f[1], 0);
-    let at = 0;
+  /** Everyone fell. Set the current place back to how it was and let them try again. */
+  again() {
+    if (this.phase !== 'lost') return;
     this.queue = [];
-    for (let i = 0; i < c; i++) {
-      let r = rnd(tot),
-        k = pool[0][0];
-      for (const f of pool) {
-        if (r < f[1]) {
-          k = f[0];
-          break;
-        }
-        r -= f[1];
-      }
-      this.queue.push({ k, at, a: '', s: rnd(0.88, 1.18) });
+    this.wave = 0;
+    this.prog = this.sent = 0;
+    this.stray.clear();
+    this.g.emit({ t: 'again', i: this.zi });
+    if (this.zi < this.zones.length) this.setProp(this.beacons[this.zi], 0);
+    for (const q of this.sides) if (q.s === 1) q.s = 0;
+    this.phase = 'roam';
+    this.t = 1.6;
+  }
+  private roll(pool: [string, number, number][]) {
+    let r = rnd(pool.reduce((a, f) => a + f[1], 0));
+    for (const f of pool) {
+      if (r < f[1]) return f[0];
+      r -= f[1];
+    }
+    return pool[0][0];
+  }
+  private pool(w: number) {
+    return this.map.def.foes.filter((f) => f[2] <= w);
+  }
+  /** Line up `n` monsters to arrive over the next seconds. */
+  private send(n: number, elites: number, late = 0) {
+    const pool = this.pool(this.zi + this.wave);
+    let at = late;
+    for (let i = 0; i < n; i++) {
+      this.queue.push({ k: this.roll(pool), at, a: '', s: rnd(0.88, 1.18) });
       at += i % 5 === 4 ? rnd(0.8, 1.5) : rnd(0.06, 0.3);
     }
-    const el = (w >= 2 ? 1 : 0) + (this.cursed ? 2 : 0) + (this.tier && w > 1 ? 1 : 0) + (this.n > 2 ? 1 : 0);
-    for (let i = 0; i < el; i++) {
+    for (let i = 0; i < elites; i++) {
       const q = pick(this.queue.filter((o) => !o.a && o.k !== 'gold'));
       if (q) q.a = pick(AFFIXES);
     }
-    this.g.emit({ t: 'wave', n: w, of: d.waves, cursed: this.cursed });
+  }
+  private get crowd() {
+    return (1 + 0.4 * (this.n - 1)) * (this.cursed ? 1.35 : 1);
+  }
+  private get elites() {
+    return (this.zi + this.wave >= 2 ? 1 : 0) + (this.cursed ? 2 : 0) + (this.tier && this.zi ? 1 : 0) + (this.n > 2 ? 1 : 0);
+  }
+  private next() {
+    this.wave++;
+    const d = this.map.def,
+      z = this.zones[this.zi];
+    this.queue = [];
+    this.send(Math.round((7 + this.zi * 1.6 + this.wave * 3 + d.lvl * 0.3 + this.tier * 2) * this.crowd), this.elites);
+    this.g.emit({ t: 'wave', n: this.wave, of: z.goal === 'waves' ? z.n : 1, cursed: this.cursed });
     this.phase = 'fight';
+  }
+  /** Somebody stepped into the place we are here for. */
+  private begin() {
+    const z = this.zones[this.zi],
+      d = this.map.def;
+    this.wave = 0;
+    this.prog = this.sent = 0;
+    this.clean = true;
+    this.g.emit({ t: 'zone', i: this.zi, s: 'do' });
+    if (z.goal === 'nests') {
+      const n = z.n + (this.n > 2 ? 1 : 0),
+        a0 = rnd(6.28);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + (i / n) * 6.283,
+          p = this.map.freeSpot(1.2, 0, 2, z.x + Math.cos(a) * z.r * 0.62, z.z + Math.sin(a) * z.r * 0.62);
+        this.spawn(NEST[d.id], p.x, p.z, { scale: 1 });
+      }
+      this.nestT = 3;
+    }
+    this.next();
+    if (z.goal === 'hunt') {
+      const big = d.foes.filter((f) => f[0] !== 'gold' && f[0] !== 'maw');
+      // First, so a full field cannot keep the champion waiting.
+      this.queue.unshift({ k: big[big.length - 1][0], at: 2.2, a: pick(AFFIXES), s: CHAMP });
+      this.queue.sort((a, b) => a.at - b.at);
+    }
+  }
+  /** The place is won: light it, open the way and point to the next. */
+  private finish() {
+    const g = this.g,
+      z = this.zones[this.zi],
+      last = this.zi === this.zones.length - 1;
+    this.queue = [];
+    this.prog = 1;
+    g.emit({ t: 'clear', n: this.zi });
+    this.setProp(this.beacons[this.zi], 1);
+    const spot = () => this.map.freeSpot(1.2, 2.4, 6, z.x, z.z);
+    if (z.goal === 'hunt' || (this.clean && this.zi > 0)) {
+      const p = spot();
+      this.addProp('chest', p.x, p.z);
+      if (this.clean) this.say('Ingen ble truffet. En kiste dukker opp!', '#ffe08a');
+    }
+    this.cursed = false;
+    if (!last && Math.random() < 0.6 && !g.quick) {
+      const p = spot();
+      this.addProp('altar', p.x, p.z);
+    }
+    this.zi++;
+    this.wave = 0;
+    this.phase = 'roam';
+    this.t = g.quick ? 0.2 : 2.4;
+    g.emit({ t: 'zone', i: this.zi, s: 'go' });
+  }
+  private anyone(x: number, z: number, r: number) {
+    return this.heroes.some((h) => Math.hypot(h.pos.x - x, h.pos.z - z) < r);
+  }
+  /** Things that lie in wait along the road and off it. */
+  private roam() {
+    const J = this.map.def.journey!,
+      z = J.zones[this.zi],
+      road = this.zi ? J.paths[this.zi - 1] : null;
+    if (road && !this.sprung.has(this.zi)) {
+      const [x, y] = road.pts[4];
+      if (this.anyone(x, y, 8)) {
+        this.sprung.add(this.zi);
+        this.pack(x, y, Math.round((3 + this.zi * 0.7) * this.crowd), this.zi > 1 && Math.random() < 0.5);
+        this.say('Bakhold!', '#ff9a7a');
+      }
+    }
+    if (this.t > 0) return;
+    if (z) {
+      if (this.anyone(z.x, z.z, z.r - 2.5)) this.begin();
+    } else if (this.anyone(0, 0, this.map.R - 5)) {
+      this.phase = 'rest';
+      this.t = this.g.quick ? 0.4 : 1.8;
+    }
+  }
+  private pack(x: number, z: number, n: number, elite: boolean) {
+    const ids: number[] = [],
+      pool = this.pool(this.zi + 2).filter((f) => f[0] !== 'gold');
+    for (let i = 0; i < n; i++) {
+      const p = this.map.freeSpot(0.6, 1.5, 6, x, z);
+      ids.push(this.spawn(this.roll(pool), p.x, p.z, { affix: elite && !i ? pick(AFFIXES) : '' }).id);
+    }
+    return ids;
+  }
+  private detours() {
+    this.map.def.journey?.sides.forEach((c, i) => {
+      const q = this.sides[i];
+      if (!q.s && this.anyone(c.x, c.z, c.r - 1.5)) {
+        q.s = 1;
+        q.ids = this.pack(c.x, c.z, Math.round((5 + this.zi) * this.crowd), true);
+        this.g.emit({ t: 'side', i, s: 0 });
+      } else if (q.s === 1 && !this.g.enemies.some((e) => q.ids.includes(e.id))) {
+        q.s = 2;
+        for (let k = 0; k < 2; k++) {
+          const p = this.map.freeSpot(1.1, 0.5, 3.5, c.x, c.z);
+          this.addProp('chest', p.x, p.z);
+        }
+        this.g.emit({ t: 'side', i, s: 1 });
+      }
+    });
+  }
+  /** A monster left far behind finds its way back, so nobody has to go looking for the last one. */
+  private gather() {
+    for (const e of this.g.enemies) {
+      if (e.def.boss || isNest(e.kind) || !this.heroes.length) continue;
+      const h = this.heroes.reduce((a, b) => (e.dist(a.pos) < e.dist(b.pos) ? a : b));
+      if (e.dist(h.pos) < 24) {
+        this.stray.delete(e.id);
+        continue;
+      }
+      const n = (this.stray.get(e.id) ?? 0) + 1;
+      this.stray.set(e.id, n);
+      if (n < 4) continue;
+      this.stray.delete(e.id);
+      const p = this.map.freeSpot(e.r, 9, 13, h.pos.x, h.pos.z);
+      this.cancel(e.id);
+      e.reset();
+      e.pos.x = p.x;
+      e.pos.z = p.z;
+    }
   }
   private boss() {
     this.phase = 'boss';
@@ -336,7 +506,6 @@ export class Host implements Arena {
     if (p.kind === 'altar' && !p.s) {
       this.setProp(id, 1);
       this.cursed = true;
-      this.t = Math.min(this.t, 1.6);
       this.say('Forbannelsen er løftet: flere og farligere fiender, dobbelt så mye loot.', '#ff6a7a');
     }
   }
@@ -368,42 +537,21 @@ export class Host implements Arena {
       g.emit({ t: 'lose' });
       return;
     }
-    if (this.phase === 'intro' && this.t <= 0) this.next();
-    if (this.phase === 'fight') {
-      const cap = (g.mobile ? 11 : 15) + this.n * 2 + Math.min(4, this.wave);
-      for (const q of this.queue) q.at -= dt;
-      while (this.queue.length && this.queue[0].at <= 0 && g.enemies.length < cap) {
-        const q = this.queue.shift()!,
-          a = rnd(6.283),
-          R = this.map.R,
-          j = !!ENEMIES[q.k].jelly,
-          D = j ? R + 1.5 : R - rnd(1, 4),
-          d2 = rnd(5, R - 4),
-          p = j ? { x: Math.cos(a) * D, z: Math.sin(a) * D } : this.map.freeSpot(0.6, R * 0.45, R - 1.2);
-        this.spawn(q.k, p.x, p.z, { affix: q.a, scale: q.s, ...(j ? { fx: Math.cos(a) * d2, fz: Math.sin(a) * d2 } : {}) });
-      }
-      if (!this.left) {
-        g.emit({ t: 'clear', n: this.wave });
-        this.phase = 'rest';
-        const last = this.wave >= this.map.def.waves;
-        this.t = g.quick ? 0.8 : last ? 7 : 5;
-        this.cursed = false;
-        if (this.clean && this.wave > 1) {
-          const p = this.map.freeSpot(1, 1.5, 5);
-          this.addProp('chest', p.x, p.z);
-          this.say('Ingen ble truffet. En kiste dukker opp!', '#ffe08a');
-        }
-        if (!last && this.wave >= 1 && Math.random() < 0.65 && !g.quick) {
-          const p = this.map.freeSpot(1.2, 2.5, 6);
-          this.addProp('altar', p.x, p.z);
-          this.t = 9;
-        }
-      }
+    if ((this.strayT -= dt) <= 0) {
+      this.strayT = 1;
+      this.gather();
     }
+    if (this.phase === 'intro' && this.t <= 0) {
+      this.phase = 'roam';
+      g.emit({ t: 'zone', i: 0, s: 'go' });
+    }
+    if (this.phase === 'roam' || this.phase === 'fight' || this.phase === 'breath') this.detours();
+    if (this.phase === 'roam') this.roam();
+    if (this.phase === 'fight') this.fight(dt);
+    if (this.phase === 'breath' && this.t <= 0) this.next();
     if (this.phase === 'rest' && this.t <= 0) {
       this.dropProps('altar');
-      if (this.wave >= this.map.def.waves) this.boss();
-      else this.next();
+      this.boss();
     }
     if (this.phase === 'won' && this.t <= 0 && this.t > -90) {
       this.t = -100;
@@ -413,5 +561,80 @@ export class Host implements Arena {
       }
       g.emit({ t: 'win' });
     }
+  }
+  private fight(dt: number) {
+    const g = this.g,
+      z = this.zones[this.zi],
+      cap = (g.mobile ? 11 : 15) + this.n * 2 + Math.min(4, this.zi + this.wave);
+    for (const q of this.queue) q.at -= dt;
+    while (this.queue.length && this.queue[0].at <= 0 && g.enemies.length < cap) this.arrive(this.queue.shift()!, z);
+    if (z.goal === 'hold') {
+      const inside = this.anyone(z.x, z.z, HOLD_R);
+      this.prog = Math.max(0, Math.min(1, this.prog + (inside ? dt / (g.quick ? 2 : z.n) : -dt * 0.012)));
+      if (Math.abs(this.prog - this.sent) > 0.02) {
+        this.sent = this.prog;
+        this.setProp(this.beacons[this.zi], Math.min(0.99, Math.round(this.prog * 100) / 100));
+      }
+      if (this.prog >= 1) {
+        for (const e of [...g.enemies]) if (!e.dead) this.wound(e, 1e9, -1);
+        this.finish();
+        return;
+      }
+      if (this.queue.length < 2 && g.enemies.length < cap * 0.6)
+        this.send(Math.round(5 * this.crowd), Math.random() < 0.3 ? 1 : 0, rnd(0.8, 2));
+      return;
+    }
+    const nests = this.nests;
+    if (nests) {
+      this.nestT -= dt;
+      if (this.nestT <= 0 && g.enemies.length < cap) {
+        this.nestT = rnd(3.4, 5) / Math.sqrt(this.crowd);
+        const e = pick(g.enemies.filter((o) => isNest(o.kind))),
+          a = rnd(6.283);
+        e.act('cast', 0.6);
+        for (let i = 0; i < 2; i++) {
+          const b = a + i * 1.4,
+            x = e.pos.x + Math.sin(b) * 1.1,
+            y = e.pos.z + Math.cos(b) * 1.1;
+          this.spawn(this.roll(this.pool(this.zi + 1).filter((f) => f[0] !== 'gold')), x, y, {
+            scale: rnd(0.8, 0.95),
+            fx: e.pos.x + Math.sin(b) * 3,
+            fz: e.pos.z + Math.cos(b) * 3,
+          });
+        }
+        this.sound('summon', 0.35, 1.3);
+      }
+    }
+    if (this.left) return;
+    if (z.goal === 'waves' && this.wave < z.n) {
+      this.phase = 'breath';
+      this.t = g.quick ? 0.3 : 2.4;
+    } else this.finish();
+  }
+  /** Slime leaps in from the trees. Everything else rises from the ground, near enough to matter. */
+  private arrive(q: { k: string; a: Affix; s: number }, z: Zone) {
+    const h: { pos: { x: number; z: number } } = this.heroes.length ? pick(this.heroes) : { pos: z },
+      o: SpawnOpts = { affix: q.a, scale: q.s };
+    if (ENEMIES[q.k].jelly) {
+      let x = 0,
+        y = 0,
+        best = 1e9;
+      for (let i = 0; i < 6; i++) {
+        const a = rnd(6.283),
+          px = z.x + Math.cos(a) * (z.r + 1.5),
+          pz = z.z + Math.sin(a) * (z.r + 1.5),
+          d = Math.abs(Math.hypot(px - h.pos.x, pz - h.pos.z) - 11);
+        if (d < best) [best, x, y] = [d, px, pz];
+      }
+      const dx = h.pos.x - x,
+        dz = h.pos.z - y,
+        L = Math.hypot(dx, dz) || 1,
+        k = Math.min(Math.max(3.5, L - rnd(3, 6)), 11) / L;
+      this.spawn(q.k, x, y, { ...o, fx: x + dx * k, fz: y + dz * k });
+      return;
+    }
+    let p = this.map.freeSpot(0.6, 6, 12, h.pos.x, h.pos.z);
+    for (let i = 0; i < 6 && Math.hypot(p.x - z.x, p.z - z.z) > z.r; i++) p = this.map.freeSpot(0.6, 6, 12, h.pos.x, h.pos.z);
+    this.spawn(q.k, p.x, p.z, o);
   }
 }

@@ -26,7 +26,11 @@ uniform float uTime,uPPM; uniform vec3 uSunDir,uSunCol,uAmbHi,uAmbLo,uFog,uView,
 uniform vec2 uPix; uniform mat4 uShadowMat; uniform highp sampler2D uShadowMap; uniform float uShadowPx;
 uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec3 uLC[${MAX_LIGHTS}]; uniform float uClipY;
 uniform vec4 uRip[${MAX_RIPPLES}],uFogR,uKind; uniform vec2 uRes; uniform vec3 uHero,uHeroPx;
+uniform sampler2D uArea; uniform float uAreaSize; uniform vec4 uMood;
 ${NOISE}
+/** x = ground height, y = metres to the edge of the walkable ground, negative inside. */
+vec2 areaAt(vec2 p){ return texture(uArea,p/uAreaSize+.5).rg; }
+float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.055+uTime*vec2(.035,.02))*.7+noise(p*.16-uTime*vec2(.03,.05))*.3):1.; }
 float tapShadow(vec3 c){ return step(c.z,texture(uShadowMap,c.xy).r); }
 float shadowAt(vec3 p){
   vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0012;
@@ -53,7 +57,7 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   float sh=floor(shadowAt(P+N*.05)*4.+.5+dz*.5)/4.;
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=floor(k*5.+.5+dz*.75)/5.;
-  k=max(k,trans)*sh;
+  k=max(k,trans)*sh*cloudAt(P.xz);
   vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+uSunCol*k;
   vec3 pl=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
@@ -78,11 +82,18 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   return c;
 }
 vec3 fogged(vec3 c,vec3 P){
-  float d=length(P.xz);
+  vec2 A=areaAt(P.xz); float d=A.y+uFogR.w;
   float f=smoothstep(uFogR.x,uFogR.y,d)*uFogR.z;
-  float s=max(0.,dot(normalize(P.xz+.001),normalize(uSunDir.xz)));
+  vec2 v=uAreaSize<89.?normalize(P.xz+.001):(P.xz-uHero.xz)/(length(P.xz-uHero.xz)+8.);
+  float s=max(0.,dot(v,normalize(uSunDir.xz)));
   vec3 fc=uFog+uSunCol*.085*s*s;
-  return mix(c,fc,f*(1.-smoothstep(3.,14.,P.y)*.25));
+  c=mix(c,fc,f*(1.-smoothstep(3.,14.,P.y)*.25));
+  if(uMood.y>0.){ // low mist that pools on the ground and thickens towards the trees
+    float m=noise(P.xz*.21+uTime*vec2(.09,.05))*.62+noise(P.xz*.57-uTime*vec2(.07,.11))*.38;
+    m=smoothstep(.5,.92,m+smoothstep(-6.,3.,A.y)*.3)*exp(-max(0.,P.y-A.x)/uMood.z)*uMood.y;
+    m=floor(m*8.+.5+dith())/8.; c=mix(c,uFog*1.7+uAmbHi*.3+uSunCol*.04,clamp(m,0.,.62));
+  }
+  return c;
 }
 /** burn, freeze, shock overlays for anything that can carry a status effect. */
 vec3 statusFx(vec3 c,vec3 P,vec3 N,vec4 f){
@@ -263,11 +274,12 @@ vec3 slabs(vec2 p,out vec2 dir){ vec2 n=floor(p),f=fract(p); float a=8.,b=8.; ve
 
 export const groundFrag = /* glsl */ `
 ${COMMON}${GRASSCOL}${FRAG_OUT}${VORONOI}
-in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow;
+in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec2 uSplatOff; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow,uFallA,uFallB;
 void main(){
-  vec2 p=vP.xz; vec3 N=normalize(vN); float d=length(p),R=uFogR.w,dz=dith(); int kind=int(uKind.x+.5);
+  vec2 p=vP.xz; vec3 N=normalize(vN); vec4 A=texture(uArea,p/uAreaSize+.5); float R=uFogR.w,d=max(0.,A.y+R),dz=dith(); int kind=int(uKind.x+.5);
   float wob=(fbm(p*.45)-.5)*R*.55;
   float path=1.-smoothstep(R*.66,R*.88,d+wob); if(kind==5) path=1.-smoothstep(R*1.0,R*1.07,d+wob*.12); if(kind==3||kind==4) path=1.;
+  float way=1.-smoothstep(1.1,2.5,A.z+(noise(p*1.1+3.)-.5)*1.9); path=max(path,way);
   vec3 g=grassCol(p)*(.72+.5*floor(noise(p*7.)*3.)/3.); g*=.88+.24*step(.6,noise(p*29.));
   float dn=fbm(p*1.3+20.);
   vec3 dirt=mix(uDirtA,uDirtB,floor(dn*6.+dz)/6.);
@@ -275,11 +287,17 @@ void main(){
   dirt*=.85+.3*step(.72,noise(p*11.)); dirt*=.92+.17*step(.55,noise(p*37.));
   { vec2 c=floor(p*4.6),f=fract(p*4.6)-.5; float h=hash(c); if(h>.84){ vec2 o=(hash2(c+3.)-.5)*.5; float r=length((f-o)*vec2(1.,1.35)),q=.12+.1*hash(c+7.); if(r<q) dirt=mix(uStoneA,uStoneB,hash(c+1.))*(r<q*.72?1.05:.55); } }
   vec3 alb=mix(g,dirt,smoothstep(.35,.6,path+dz*.12)),add=vec3(0);
+  if(uMood.w>0.){ // fallen leaves, thickest under the trees
+    vec2 q=p*3.4,c=floor(q); float h=hash(c+17.),lots=uMood.w*(.10+.34*smoothstep(-6.,1.5,A.y))*smoothstep(.3,.62,noise(p*.5+70.));
+    if(h<lots){ vec2 o=(hash2(c+5.)-.5)*.5,f=fract(q)-.5-o; float t=h/lots*6.283; f=mat2(cos(t),sin(t),-sin(t),cos(t))*f;
+      if(abs(f.x)*1.1+f.y*f.y*7.<.2) alb=mix(uFallA,uFallB,hash(c+2.))*(f.y>.0?1.:.72); }
+  }
   float gloss=0.,wet=max(uKind.w*smoothstep(.45,.7,noise(p*.8+60.)),1.-smoothstep(uWaterY+.0,uWaterY+.12,vP.y));
   if(kind==3) wet=0.;
   // Paving: ruin slabs, grave slabs, basalt, void tiles or town cobbles
   float sc=kind==5?2.3:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
-  float keep=kind==5?path:kind>=3?1.:kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7);
+  float calm=max(way,smoothstep(-3.,-9.,A.y)*.75);
+  float keep=kind==5?path:kind>=3?smoothstep(.30,.42,noise(p*.13+31.)*.75+noise(p*.5+4.)*.25+(v.y-.5)*.16+A.w*.12):kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7-(1.-A.w)*(1.3-way*.55));
   float seam=.07+.05*noise(p*6.);
   if(keep>.2&&v.x>seam){
     float n=noise(p*5.+v.y*30.),n2=noise(p*17.+v.z*9.); vec3 st=mix(uStoneA,uStoneB,v.z)*(.78+.35*floor(n*4.)/4.)*(.92+.17*step(.58,n2));
@@ -290,14 +308,15 @@ void main(){
     if(kind==0||kind==4||kind==5){ float rr=kind==5?abs(d-4.6):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=step(.5,rune)*step(.6,noise(p*8.+v.y*9.))*step(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
   } else if(keep>.2){
     alb*=.52;
-    if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62; }
+    if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62*(1.-calm*.93)*smoothstep(.42,.6,noise(p*.16+12.)+smoothstep(-5.,0.,A.y)*.25); }
     if(kind==4){ float w=pow(.5+.5*sin(d*.7-uTime*1.1),8.)*.55+.05; add+=uGlow*w*step(v.x,seam*.55); }
   }
   if(kind==3){ float h=smoothstep(uWaterY+.10,uWaterY-.02,vP.y+.05*(noise(p*5.)-.5)); add+=uGlow*h*(.4+.6*step(.5,noise(p*6.)))*.32; alb*=1.-h*.5; }
+  if(kind>=3&&kind<5) alb*=.62+.6*smoothstep(.25,.75,noise(p*.11+50.)*.7+noise(p*.37)*.3);
   alb*=mix(1.,.5,wet); gloss=max(gloss,wet*.75);
   float ao=.72+.28*smoothstep(uWaterY-.3,.1,vP.y);
   vec3 goo=vec3(0); float th=0.;
-  vec2 su=p/uSplatSize+.5; float e=uSplatPx*1.5;
+  vec2 su=(p-uSplatOff)/uSplatSize+.5; float e=uSplatPx*1.5;
   if(su.x>0.&&su.y>0.&&su.x<1.&&su.y<1.){
     vec4 s=texture(uSplat,su); th=s.a;
     if(th>.32){
@@ -320,9 +339,9 @@ void main(){
 
 export const waterFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}${VORONOI}
-in vec3 vP; uniform sampler2D uRefl,uHeight; uniform float uWaterY,uHSize; uniform vec3 uSkyLo,uSkyHi,uWaterA,uWaterB,uGlow;
+in vec3 vP; uniform sampler2D uRefl; uniform float uWaterY; uniform vec3 uSkyLo,uSkyHi,uWaterA,uWaterB,uGlow;
 void main(){
-  vec2 p=vP.xz; vec2 hu=p/uHSize+.5; float dep=uWaterY-texture(uHeight,hu).r;
+  vec2 p=vP.xz; float dep=uWaterY-areaAt(p).x;
   if(dep<.004) discard;
   float t=uTime,dz=dith(); int kind=int(uKind.y+.5);
   if(kind==1){ // lava: drifting crust over a bright melt
