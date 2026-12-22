@@ -1,10 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORB } from '../fx/orbs';
 import { solidMat, solidUniforms, type SolidU } from '../engine/materials';
 import { LAYER } from '../engine/globals';
 import { clamp, part, rnd, seeded } from '../engine/util';
 import type { Enemy } from '../entities/enemy';
-import { pieceGeo } from '../entities/gear';
 import { DISC, SHAPE } from '../fx/fx';
 import { ABILITIES } from '../game/data';
 import type { ActEv } from '../game/events';
@@ -70,20 +70,42 @@ const sparks = (g: Game, p: THREE.Vector3, r: number, c: RGB, up = 1, shape: num
 
 // ------------------------------------------------------------------ solid things
 const GEO: Record<string, THREE.BufferGeometry> = {};
-const geo = (k: 'snow' | 'stone' | 'pole') =>
+const merged = (...p: THREE.BufferGeometry[]) => mergeGeometries(p)!;
+const geo = (k: 'snow' | 'stone' | 'pole' | 'blade' | 'cloth') =>
   (GEO[k] ??=
     k === 'snow'
       ? part(new THREE.IcosahedronGeometry(1, 2), '#dff2ff', { flat: true, emis: 0.12 })
       : k === 'stone'
         ? part(new THREE.CylinderGeometry(0.26, 0.42, 1.9, 6).translate(0, 0.95, 0), '#7d7a88', { flat: true })
-        : part(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 6).translate(0, 1.3, 0), '#8a6238', { flat: true }));
+        : k === 'blade'
+          ? // A sword of light, point up, about as long as a real one
+            merged(
+              part(new THREE.CylinderGeometry(0.012, 0.085, 0.24, 4).scale(1, 1, 0.4).translate(0, 1.0, 0), '#fff4cc', {
+                flat: true,
+                emis: 1.5,
+              }),
+              part(new THREE.CylinderGeometry(0.085, 0.07, 0.8, 4).scale(1, 1, 0.4).translate(0, 0.48, 0), '#ffd878', {
+                flat: true,
+                emis: 1.2,
+              }),
+              part(new THREE.BoxGeometry(0.36, 0.06, 0.09).translate(0, 0.06, 0), '#e8982a', { flat: true, emis: 0.9 }),
+              part(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 5).translate(0, -0.07, 0), '#8a4a1c', { flat: true, emis: 0.4 }),
+            )
+          : k === 'cloth'
+            ? merged(
+                part(new THREE.BoxGeometry(1.15, 0.78, 0.03).translate(0.6, 2.1, 0), '#b8202c', { emis: 0.15 }),
+                part(new THREE.BoxGeometry(1.17, 0.07, 0.04).translate(0.6, 2.46, 0), '#f0b84a', { emis: 0.3 }),
+                part(new THREE.BoxGeometry(1.17, 0.07, 0.04).translate(0.6, 1.74, 0), '#f0b84a', { emis: 0.3 }),
+                part(new THREE.OctahedronGeometry(0.2).scale(1, 1.2, 0.2).translate(0.62, 2.1, 0), '#ffd86a', { flat: true, emis: 0.5 }),
+              )
+            : part(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 6).translate(0, 1.3, 0), '#8a6238', { flat: true }));
 interface Thing {
   m: THREE.Mesh;
   u: SolidU;
   gone: () => void;
 }
 /** One mesh for the length of one cast. */
-const thing = (g: Game, q: THREE.BufferGeometry, own = false): Thing => {
+const thing = (g: Game, q: THREE.BufferGeometry): Thing => {
   const u = solidUniforms(),
     mat = solidMat(u),
     m = new THREE.Mesh(q, mat);
@@ -94,17 +116,12 @@ const thing = (g: Game, q: THREE.BufferGeometry, own = false): Thing => {
     u,
     gone: () => {
       m.removeFromParent();
-      if (own) q.dispose();
       mat.dispose();
     },
   };
 };
-const ghostBlade = (g: Game, h: Hero, c: RGB, k = 0.5): Thing => {
-  const o = thing(g, pieceGeo('sword', h.gear.sword, h.cls), true);
-  o.u.uFlashCol.value.setRGB(c[0] * 0.5, c[1] * 0.5, c[2] * 0.5);
-  o.u.uFlash.value = k;
-  return o;
-};
+/** A sword of light. All of them share one shape. */
+const ghostBlade = (g: Game): Thing => thing(g, geo('blade'));
 
 /** A crescent that flies: used by Ragnarok. */
 const bow = (g: Game, h: Hero, a: number, hit: Hit, c: RGB) => {
@@ -385,8 +402,9 @@ const banner: Move = function* (h, g) {
   const p = fwd(h, 0.9),
     R = 4.6,
     pole = thing(g, geo('pole')),
-    cloth = h.model.u.uCloth.value.clone();
+    cloth = thing(g, geo('cloth'));
   pole.m.position.copy(on(p.x, p.z));
+  cloth.m.position.copy(pole.m.position);
   g.snd.play('horn', 0.9, 1.1);
   g.snd.play('land', 0.8);
   g.combat.shake(p, 5);
@@ -404,30 +422,21 @@ const banner: Move = function* (h, g) {
         me.buff.haste = Math.max(me.buff.haste, 0.3);
         me.hp = Math.min(me.max, me.hp + me.max * 0.012 * dt);
       }
-      // The cloth is a row of flakes that waves in the wind
-      for (let i = 0; i < 5; i++)
-        g.fx.parts.add({
-          x: p.x + 0.16 + i * 0.2,
-          y: p.y + 2.2 + Math.sin(t * 7 - i * 0.9) * 0.07 * i,
-          z: p.z + Math.cos(t * 5 - i) * 0.05 * i,
-          life: 0.06,
-          s0: 0.42,
-          s1: 0.42,
-          add: 0,
-          r: cloth.r * (1 - i * 0.05),
-          g: cloth.g,
-          b: cloth.b,
-        });
+      cloth.m.scale.copy(pole.m.scale);
+      cloth.m.rotation.set(0, 0.5 + Math.sin(t * 2.6) * 0.3 + Math.sin(t * 6.1) * 0.1, Math.sin(t * 3.7) * 0.04);
       if (Math.random() < dt * 12) sparks(g, p, R, [2.2, 1.7, 0.6], 1);
       g.fx.light(v3(p.x, p.y + 1.8, p.z), 6, vec([1.6, 1.1, 0.4]), 14);
     },
-    pole.gone,
+    () => {
+      pole.gone();
+      cloth.gone();
+    },
   );
   yield* tail(h, 0.3);
 };
 /** Blades drop out of the air, tip first. */
 const rain = (g: Game, h: Hero, x: number, z: number, land: (p: THREE.Vector3) => void, k = 2.3) => {
-  const o = ghostBlade(g, h, [3, 2.4, 1.4], 0.6),
+  const o = ghostBlade(g),
     p = on(x, z),
     top = v3(0, 0, 0),
     streak = beat(0.05, () =>
@@ -600,7 +609,7 @@ const einherjar: Move = function* (h, g, a) {
   for (let i = 0; i < 8; i++)
     g.combat.later(i * 0.13, () => {
       const lane = ((i * 3) % 8) - 3.5,
-        m = ghostBlade(g, h, [3, 2.5, 1.5], 0.75),
+        m = ghostBlade(g),
         p = v3(o.x - S * 4 + C * lane * 1.5, 0, o.z - C * 4 - S * lane * 1.5),
         set = new Set<unknown>(),
         c = col([2.4, 1.9, 0.9], 0.5),
@@ -769,6 +778,8 @@ const comet: Move = function* (h, g, a) {
     set = new Set<unknown>(),
     ax = v3(Math.cos(a.f), 0, -Math.sin(a.f)),
     trail = beat(0.12, () => g.fx.disc(DISC.ICE, p, 0.8 + r() * 0.8, 1.4, col([0.6, 1.5, 2.4])));
+  o.u.uFlashCol.value.setRGB(0.5, 1.3, 2.2);
+  o.u.uFlash.value = 0.4;
   let t0 = 0;
   const r = () => (0.55 + t0 * 0.72) * K;
   during(
