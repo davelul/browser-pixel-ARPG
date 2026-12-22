@@ -68,16 +68,20 @@ export const PAT = {
   STEEL: 16,
   WINDOW: 17,
   HIDE: 18,
+  ICE: 19,
+  MARBLE: 20,
+  GLYPH: 21,
+  PINE: 22,
   /** Roof tiles. The geometry carries tile coordinates in place of metal and glow, see buildings.ts. */
-  TILES: 20,
+  TILES: 23,
   /** Leaded panes with someone at home. */
-  GLASS: 21,
+  GLASS: 24,
   /** Lantern glass: a bright heart that falls off towards the rim. */
-  LAMP: 22,
+  LAMP: 25,
   /** Clear water in a basin. */
-  POOL: 23,
+  POOL: 26,
   /** Turning light in the mission gate. Metal and glow carry the place on the disc, -1 to 1. */
-  PORTAL: 24,
+  PORTAL: 27,
   // Monster skins. Numbered from 30 to leave room for more scenery and gear.
   SKIN: 30,
   FUR: 31,
@@ -89,6 +93,13 @@ export const PAT = {
   SHROUD: 37,
   CAP: 38,
   MEMBRANE: 39,
+  RIME: 40,
+  SNOW: 41,
+  WRAP: 42,
+  GILD: 43,
+  FEATHER: 44,
+  STORM: 45,
+  STATUE: 46,
 } as const;
 
 /** Tag geometry with the per-vertex colour and material data that the uber shader reads. */

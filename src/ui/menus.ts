@@ -1,21 +1,7 @@
 import type { Cls } from '../entities/gear';
-import {
-  ABILITIES,
-  abilitiesOf,
-  branchSpent,
-  canRefund,
-  rankCost,
-  RANK_MAX,
-  spent,
-  SYNERGY,
-  talentLock,
-  TALENTS,
-  talentText,
-  TIERS,
-  ULT,
-  type AbilityDef,
-} from '../game/data';
+import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
+import { RISES } from '../game/host';
 import {
   BAG,
   BREW,
@@ -27,7 +13,7 @@ import {
   MAT_NAME,
   price,
   RARITY,
-  salvage,
+  sellPrice,
   score,
   SLOT_NAME,
   SLOTS,
@@ -44,9 +30,11 @@ import {
   type Slot,
   type Stat,
 } from '../game/items';
-import { cooldown, rankMul, sheet, STYLE } from '../game/stats';
+import { sheet, STYLE } from '../game/stats';
 import type { Net } from '../net';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
+import { ultOf } from '../game/spells';
+import { runesAct, runesPanel } from './runes';
 import type { SpotId } from '../world/town';
 import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
@@ -710,21 +698,16 @@ export class Menus {
       }
       case 'melt': {
         const it = item(a),
-          r = salvage(it);
+          r = sellPrice(it);
         v.bag.splice(v.bag.indexOf(it), 1);
-        v.gold += r.gold;
-        v.mats.gel += r.gel;
-        v.mats.core += r.core;
+        v.gold += r;
         this.sel = null;
         ok('steam');
         break;
       }
       case 'meltall': {
         for (const it of v.bag.filter((i) => i.rar <= +a && !this.better(i))) {
-          const r = salvage(it);
-          v.gold += r.gold;
-          v.mats.gel += r.gel;
-          v.mats.core += r.core;
+          v.gold += sellPrice(it);
           v.bag.splice(v.bag.indexOf(it), 1);
         }
         this.sel = null;
@@ -798,33 +781,15 @@ export class Menus {
         break;
       }
       // skills
-      case 'rank': {
-        const d = ABILITIES[a],
-          r = g.char.ranks[a] ?? 0,
-          p = rankCost(d, r);
-        if (v.gold < p || r >= RANK_MAX || g.char.lvl < d.lvl) {
-          ok('wrong');
-          return;
-        }
-        v.gold -= p;
-        g.char.ranks[a] = r + 1;
-        if (!r) {
-          const e = g.char.slots.indexOf('');
-          if (e >= 0) g.char.slots[e] = a;
-        }
-        g.recalc();
+      case 'rank':
+      case 'slot':
+      case 'form':
+      case 'ultpick':
+      case 'spell':
+      case 'sptab': {
+        const snd = runesAct(g, c, a, b);
         this.hud.keys();
-        ok(r ? 'anvil' : 'level');
-        break;
-      }
-      case 'slot': {
-        const i = +b,
-          sl = g.char.slots,
-          w = sl.indexOf(a);
-        if (w >= 0) sl[w] = sl[i];
-        sl[i] = a;
-        this.hud.keys();
-        ok('equipcloth');
+        ok(snd);
         break;
       }
       case 'talent': {
@@ -1011,7 +976,7 @@ export class Menus {
       .map((c) => {
         const ch = g.save.chars[c],
           on = this.cur === 'mirror' && c === g.save.cls;
-        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ULT[c])}</span></button>`;
+        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
       })
       .join(
         '',
@@ -1068,7 +1033,7 @@ export class Menus {
                 [K1('dash'), 'Byks. Du kan ikke skades midt i bykset'],
                 [['a0', 'a1', 'a2'].map(K1).join(', '), 'Evner'],
                 [K1('ult'), 'Den store evnen'],
-                [K1('potion'), 'Drikk. Bruker tre månegress'],
+                [K1('potion'), 'Drikk. Bruker tre månegress. Flasken rommer fire slurker per tur, og hver tente lykt gir én tilbake'],
                 [K1('use'), 'Bruk'],
                 [K1('wear'), 'Ta på det du nettopp fant'],
                 [K1('bag'), 'Utstyr'],
@@ -1143,7 +1108,7 @@ export class Menus {
       ? ''
       : worn
         ? btn(`unequip:${it.id}`, 'Ta av', { off: s.bag.length >= BAG })
-        : `${btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, s.cls) })}${btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`)}`;
+        : `${btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, s.cls) })}${btn(`melt:${it.id}`, `Selg ${cost({ gold: sellPrice(it) })}`)}`;
     for (const i of s.bag) if (i.isNew && i.id === this.sel) i.isNew = false;
     const col = (q: Slot[]) => `<div>${q.map((k) => this.cell(g.char.eq[k], k)).join('')}</div>`,
       try1 = it && !worn && fits(it, s.cls) ? it : undefined;
@@ -1181,7 +1146,7 @@ export class Menus {
   }
   private herbs() {
     const s = this.g.save;
-    return `<p class="say">«Tre månegress i en flaske. Resten er bare varmt vann og god tro.»</p><p class="dim">Hver drikk bruker tre månegress. Du har nok til ${Math.floor(s.mats.herb / 3)}.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} månegress ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brygg</h3><p class="dim">Du kan ha ett brygg i magen om gangen. Det varer til du er hjemme fra neste oppdrag.</p><div class="shop">${(
+    return `<p class="say">«Tre månegress i en flaske. Resten er bare varmt vann og god tro.»</p><p class="dim">Hver drikk bruker tre månegress. Du har nok til ${Math.floor(s.mats.herb / 3)}, og flasken rommer fire per tur.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} månegress ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brygg</h3><p class="dim">Du kan ha ett brygg i magen om gangen. Det varer til du er hjemme fra neste oppdrag.</p><div class="shop">${(
       Object.keys(BREW) as BrewId[]
     )
       .map((k) => {
@@ -1209,22 +1174,10 @@ export class Menus {
     const up = T === 'up',
       list = up ? all : s.bag,
       q = it && upCost(it);
-    return `${tabs}<p class="dim">${up ? 'Hvert steg gir 12 % mer av alt på gjenstanden. Opptil +10. Våpen lyser sterkere for hvert steg.' : 'Få igjen gull, gelé og kjerner for det du ikke trenger.'}</p>${it ? this.detail(it, up ? (it.up >= 10 ? '<p class="up">Den kan ikke bli bedre.</p>' : btn(`up:${it.id}`, `Forbedre til +${it.up + 1} ${cost(q!)}`, { c: 'main', off: !this.can(q!) })) : Object.values(g.char.eq).includes(it) ? '<p class="dim">Ta den av først.</p>' : btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`, { c: 'main' }), !up) : ''}<div class="grid">${list.map((i) => this.cell(i, null)).join('') || '<p class="dim">Sekken er tom.</p>'}</div>${up ? '' : `<div class="row">${btn('meltall:0', 'Smelt alt vanlig')}${btn('meltall:1', 'Smelt vanlig og magisk')}</div>`}<p class="dim">${Object.values(MAT_NAME).slice(0, 2).join(' og ').toLowerCase()} finner du på fiendene.</p>`;
+    return `${tabs}<p class="dim">${up ? 'Hvert steg gir 12 % mer av alt på gjenstanden. Opptil +10. Våpen lyser sterkere for hvert steg.' : 'Få igjen gull, gelé og kjerner for det du ikke trenger.'}</p>${it ? this.detail(it, up ? (it.up >= 10 ? '<p class="up">Den kan ikke bli bedre.</p>' : btn(`up:${it.id}`, `Forbedre til +${it.up + 1} ${cost(q!)}`, { c: 'main', off: !this.can(q!) })) : Object.values(g.char.eq).includes(it) ? '<p class="dim">Ta den av først.</p>' : btn(`melt:${it.id}`, `Selg ${cost({ gold: sellPrice(it) })}`, { c: 'main' }), !up) : ''}<div class="grid">${list.map((i) => this.cell(i, null)).join('') || '<p class="dim">Sekken er tom.</p>'}</div>${up ? '' : `<div class="row">${btn('meltall:0', 'Smelt alt vanlig')}${btn('meltall:1', 'Smelt vanlig og magisk')}</div>`}<p class="dim">${Object.values(MAT_NAME).slice(0, 2).join(' og ').toLowerCase()} finner du på fiendene.</p>`;
   }
   private runes() {
-    const g = this.g,
-      c = g.char,
-      s = g.save,
-      S = sheet(c, s.cls, s.brew),
-      row = (a: AbilityDef) => {
-        const r = c.ranks[a.id] ?? 0,
-          on = c.slots.indexOf(a.id),
-          p = rankCost(a, r),
-          low = c.lvl < a.lvl,
-          ult = a.cd === 0;
-        return `<li class="${on >= 0 || ult ? 'on' : ''} ${r || ult ? '' : 'no'}">${img(a.id)}<div><b>${a.name}</b>${ult ? '<small>Den store evnen</small>' : `<small>${num(cooldown(a.id, Math.max(1, r), S.s.cdr))} s nedkjøling${r ? `, ${Math.round(a.mul * rankMul(r) * 100)} % skade` : ''}</small>`}<p>${a.text}${a.combo ? ` <em>${a.combo}</em>` : ''}</p><span class="pips">${ult ? '' : Array.from({ length: RANK_MAX }, (_, i) => `<i class="${i < r ? 'f' : ''}"></i>`).join('')}</span></div><div class="act">${ult ? '' : `${r >= RANK_MAX ? '<small>Mestret</small>' : low ? `<small>Fra nivå ${a.lvl}</small>` : btn(`rank:${a.id}`, `${r ? 'Styrk' : 'Lær'} ${cost({ gold: p })}`, { off: s.gold < p, c: r ? '' : 'main' })}${r ? `<span class="slots">${[0, 1, 2].map((i) => btn(`slot:${a.id}:${i}`, `${i + 1}`, { c: on === i ? 'on' : '' })).join('')}</span>` : ''}`}</div></li>`;
-      };
-    return `<p class="dim">Velg hvilke tre evner du tar med ved å sette dem i plass 1, 2 og 3.</p><ul class="abil">${abilitiesOf(s.cls).map(row).join('')}${row(ABILITIES[ULT[s.cls]])}</ul>`;
+    return runesPanel(this.g);
   }
   private branch = 0;
   private mentor() {
@@ -1288,10 +1241,11 @@ export class Menus {
         ['Gull', `+${r.gold}`],
         ['Erfaring', `+${r.xp}${this.g.char.lvl > r.lvl0 ? `, nivå ${this.g.char.lvl}!` : ''}`],
       ];
-    return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${r.found.length ? `<div class="bar2"><b>Dette fant du</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, S.cls) }) + btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`)) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
+    return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${r.found.length ? `<div class="bar2"><b>Dette fant du</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, S.cls) }) + btn(`melt:${it.id}`, `Selg ${cost({ gold: sellPrice(it) })}`)) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
   }
   private lostBody() {
-    const g = this.g;
-    return `<p>${g.map.def.journey?.zones[g.quest.i]?.name ?? g.map.def.bossName} holdt stand. Prøv igjen herfra, eller ta med alt du fant hjem.</p>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? btn('retry', 'Prøv igjen', { c: 'main' }) + btn('home', 'Til Lyktheim') : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
+    const g = this.g,
+      left = RISES - (g.run?.falls ?? 0);
+    return `<p>${g.map.def.journey?.zones[g.quest.i]?.name ?? g.map.def.bossName} holdt stand.</p><ul class="toll">${g.lesson ? `<li class="up">Du lærte av kampen: +${g.lesson} erfaring</li>` : ''}<li>Erfaring og utstyr beholder du</li>${g.tollNow || g.tollGoods ? `<li class="dn">Du mister halvparten av det du samlet på turen: ${g.tollNow} gull${g.tollGoods ? ` og ${g.tollGoods} ting å selge` : ''}</li>` : ''}<li>${left ? `Lykten kan reise deg ${left === 1 ? 'én gang til' : `${left} ganger til`} på denne turen` : 'Lykten har ikke mer lys. Dra hjem, bli sterkere og kom tilbake'}</li></ul>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? (left > 0 ? btn('retry', 'Reis deg igjen', { c: 'main' }) : '') + btn('home', 'Til Lyktheim', { c: left > 0 ? '' : 'main' }) : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
   }
 }

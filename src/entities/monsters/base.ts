@@ -18,6 +18,8 @@ export interface Motion {
   air: number;
   /** Length of the wind-up in seconds. */
   wd: number;
+  /** Numbers a monster shares with every screen, see Enemy.x. */
+  x?: number[];
   /** Recoil from being struck, 1 fading to 0. Filled in by the body. */
   hurt?: number;
 }
@@ -61,6 +63,13 @@ export const BONE = '#e0d4b4',
   SH: PartOpts = { pat: PAT.SHROUD },
   CP: PartOpts = { pat: PAT.CAP, emis: 0.5 },
   MB: PartOpts = { pat: PAT.MEMBRANE },
+  IC: PartOpts = { pat: PAT.RIME },
+  SN: PartOpts = { pat: PAT.SNOW },
+  WR: PartOpts = { pat: PAT.WRAP },
+  GD: PartOpts = { pat: PAT.GILD, metal: 0.9 },
+  FE: PartOpts = { pat: PAT.FEATHER },
+  LT: PartOpts = { pat: PAT.STORM },
+  STN: PartOpts = { pat: PAT.STATUE },
   M: PartOpts = { metal: 1 },
   CL: PartOpts = { pat: PAT.CLOTH },
   GL = (e = 1.5): PartOpts => ({ emis: e });

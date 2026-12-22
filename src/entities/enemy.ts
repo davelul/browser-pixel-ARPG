@@ -81,7 +81,13 @@ export interface EnemyDef {
 const GRAV = 14,
   GATES = [0.75, 0.5, 0.25];
 let nextId = 1;
-export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive'];
+export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive', 'slam', 'sweep', 'fly', 'sleep', 'spin', 'thrust'];
+
+/**
+ * How hard the world hits back. The first map lets people learn, and from the second one on a hero who does not dodge,
+ * or has not used what the last trip gave, is likely to fall.
+ */
+const steep = (lvl: number, first: number, full: number) => first + (full - first) * Math.min(1, (lvl - 1) / 5);
 
 /** How much an affix makes a monster grow. */
 const BIG = 1.32;
@@ -174,7 +180,8 @@ export class Enemy {
     this.max = this.hp =
       d.hp *
       Math.pow(1.135, lvl - 1) *
-      (d.boss ? 1.3 * (1 + 0.75 * (n - 1)) : 1.2 * (1 + 0.3 * (n - 1)) * scale * scale) *
+      steep(lvl, 1.2, 1.8) *
+      (d.boss ? 1.95 * (1 + 0.75 * (n - 1)) : 1.2 * (1 + 0.3 * (n - 1)) * scale * scale) *
       (affix ? 3.4 : 1);
     this.pos.set(x, heightAt(x, z), z);
     this.last.copy(this.pos);
@@ -189,7 +196,7 @@ export class Enemy {
   get dmg() {
     // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
     const n = this.lvl - 1;
-    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * (this.affix ? 1.3 : 1);
+    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * steep(this.lvl, 1.5, 2.5) * (this.affix ? 1.3 : 1);
   }
   get fast() {
     return this.affix === 'rask' ? 1.5 : 1;
@@ -269,6 +276,10 @@ export class Enemy {
     if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'TÅKE'];
     if (this.kind === 'golem' && !this.combat && this.an !== 'stun' && dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35)
       return [0.35 * k, 'PANSER'];
+    const front = dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35;
+    if (this.kind === 'krabbe' && !this.combat && this.an !== 'stun' && front) return [0.35 * k, 'SKALL'];
+    if (this.kind === 'vindridder' && !this.combat && this.attacking <= 0 && front) return [0.25 * k, 'SKJOLD'];
+    if (this.kind === 'gargoyle' && this.an === 'sleep' && !this.combat) return [0.2 * k, 'STEIN'];
     if (this.kind === 'smith' && this.vuln <= 0) k *= 0.6;
     return [k, ''];
   }
@@ -309,6 +320,7 @@ export class Enemy {
         wd: this.wd,
         seed: this.seed,
         air: this.airK,
+        x: this.x,
       };
     const M = this.body.mesh;
     M.position.copy(p);
@@ -384,7 +396,7 @@ export class Enemy {
     const wx = p.x,
       wz = p.z;
     if (this.born > 1.2) {
-      if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw' && this.kind !== 'arm') w.map.collide(p, this.r * 0.8, this.r);
       else if (!this.def.boss) w.map.keep(p, this.r * 0.5);
       else {
         const L = Math.hypot(p.x, p.z),
@@ -1037,5 +1049,5 @@ export const ENEMIES: Record<string, EnemyDef> = {
     }
   }),
 };
-export { chase, hover, aim, air, lob, fw, D };
+export { chase, hover, aim, air, lob, fw, turn, D };
 export const gy = (x: number, z: number) => Math.max(heightAt(x, z), WATER_Y);
