@@ -7,6 +7,11 @@ export const NEST: Record<string, string> = {
   grav: 'nest_grav',
   gloed: 'nest_gloed',
   avgrunn: 'nest_avgrunn',
+  frost: 'nest_grav',
+  hav: 'nest_sopp',
+  sand: 'nest_grav',
+  storm: 'nest_avgrunn',
+  krone: 'nest_avgrunn',
 };
 export const isNest = (kind: string) => kind.startsWith('nest_');
 /** The referee decides when something crawls out. The nest itself only stands there. */

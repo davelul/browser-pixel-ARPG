@@ -68,6 +68,10 @@ export const PAT = {
   STEEL: 16,
   WINDOW: 17,
   HIDE: 18,
+  ICE: 19,
+  MARBLE: 20,
+  GLYPH: 21,
+  PINE: 22,
   // Monster skins. Numbered from 30 to leave room for more scenery and gear.
   SKIN: 30,
   FUR: 31,
