@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, part, PAT } from '../engine/util';
+import { merge, part, PAT, smooth } from '../engine/util';
 import {
   ball,
   box,
@@ -8,6 +8,7 @@ import {
   CLOTH,
   cyl,
   detail,
+  dusk,
   Frame,
   GOLD,
   GOODS,
@@ -384,6 +385,9 @@ export const PATHS: { x: number; z: number; to: number[] }[] = [
   { x: -9.8, z: -6.9, to: [14, 15] }, // 19 by the smithy
 ];
 /** Centre and half axes of the pond, lying across the view. */
+/** The streets behind the square lie three steps up. The rise dies out towards the market and the park. */
+export const terrace = (x: number, z: number) => TERRACE * smooth(-0.6, 3.6, -(x + z) * Math.SQRT1_2) * smooth(6.95, 8.05, Math.hypot(x, z));
+const TERRACE = 0.66;
 export const POND: [number, number, number, number] = [9.8, 16.4, 5.0, 2.7];
 export const HENS: [number, number] = [-17.2, 13.2];
 
@@ -710,6 +714,7 @@ export function buildTown(k: Kit, R: number) {
     P = PLANK,
     S = STONE;
   detail.fine = !k.mobile;
+  k.tone = dusk;
   const shop = (id: string, door: number, win: number, width: number, awning: [string, string], board: string) => ({
     door,
     win,
@@ -973,32 +978,11 @@ export function buildTown(k: Kit, R: number) {
       ]),
       true,
     );
-  // strings of lanterns cross the street from house to house
-  const PL: Q[] = [
-    [-7.6, -4.4],
-    [-4.4, -7.8],
-    [6.6, -7.8],
-    [9.4, 1.4],
-    [-7.9, 4.4],
-    [3.6, 7.9],
-  ];
-  PL.forEach(([x, z]) => pole(k, x, z, 3.5));
-  for (const [a, b] of [
-    [0, 4],
-    [1, 2],
-    [2, 3],
-    [3, 5],
-    [5, 4],
-  ])
-    lights(k, [PL[a][0], 3.4, PL[a][1]], [PL[b][0], 3.4, PL[b][1]], 0.95);
-  lights(k, [PL[0][0], 3.4, PL[0][1]], [-13.4, 4.1, -5.9], 0.7);
-  lights(k, [PL[4][0], 3.4, PL[4][1]], [-13.1, 4.2, 3.6], 0.7);
-  lights(k, [PL[1][0], 3.4, PL[1][1]], [-3.6, 4.4, -13.4], 0.7);
-  lights(k, [PL[2][0], 3.4, PL[2][1]], [5.8, 4.2, -13.2], 0.7);
-  lights(k, [PL[2][0], 3.4, PL[2][1]], [13.2, 4.0, -10.6], 0.8);
-  lights(k, [PL[3][0], 3.4, PL[3][1]], [17.4, 3.6, -7.4], 1.1);
+  steps(k);
+  // two strings of lanterns, over the market and the terrace
+  pole(k, 6.4, -2.6, 3.3);
   pole(k, 17.4, -7.4, 3.7);
-
+  lights(k, [6.4, 3.2, -2.6], [17.4, 3.6, -7.4], 1.1);
   // ---- the mirror
   mirror(k);
 
@@ -1274,9 +1258,42 @@ export function buildTown(k: Kit, R: number) {
       );
     k.add(merge(g), x, z, { ry: -a + Math.PI / 2 });
   }
+  // flames are deeper in colour than the sky, so each lamp makes its own pool
+  for (const l of k.lamps)
+    if (l.col.x > l.col.y && l.col.y > l.col.z) {
+      l.col.set(l.col.x * 1.1, l.col.x * 0.56, l.col.x * 0.17);
+      l.r *= 0.92;
+    }
 }
 
 // ------------------------------------------------------------------ landmarks
+/** Three worn steps in an arc between the square and the streets behind it. */
+function steps(k: Kit) {
+  const g: THREE.BufferGeometry[] = [],
+    cs = ['#7b7f88', '#6e737d', '#858890', '#747882'];
+  for (let i = 0; i < 3; i++) {
+    const r = 7.12 + i * 0.36,
+      n = 34 + i * 2;
+    for (let j = 0; j < n; j++) {
+      const a = 2.42 + ((j + 0.5) / n) * 3.02,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r,
+        top = (terrace(Math.cos(a) * 9, Math.sin(a) * 9) * (i + 1)) / 3;
+      if (top < 0.03 * (i + 1)) continue;
+      g.push(
+        part(
+          box((r * 3.02) / n - 0.02, 0.5, 0.42)
+            .translate(0, top - 0.25 + k.R() * 0.012, 0)
+            .rotateY(Math.PI / 2 - a)
+            .translate(x, 0, z),
+          k.pick(cs),
+          STONE,
+        ),
+      );
+    }
+  }
+  k.raw(merge(g), -5, -5);
+}
 function forge(k: Kit) {
   const f = new Frame(k, -15.2, -3.1, Math.PI / 2),
     g: THREE.BufferGeometry[] = [
@@ -1549,7 +1566,7 @@ function runeTower(k: Kit) {
   );
   k.add(merge(g), x, z);
   k.block(x, z, 2.1);
-  k.lamp(x, 2.4, z + 2.8, 5.5, [1.3, 0.75, 2.4], 0.1);
+  k.lamp(x, 2.4, z + 2.8, 4.2, [0.8, 0.5, 1.5], 0.1);
   k.crystals(-9.2, -15.0, '#b06aff', [1.2, 0.5, 2.3], 6, 0.9);
   // telescope and star chart outside
   k.add(
@@ -1727,7 +1744,7 @@ function gate(k: Kit) {
   f.block(0, 0, 2.2);
   f.block(2.85, 0.5, 0.6);
   f.block(-2.85, 0.5, 0.6);
-  f.lamp(0, 2.4, 1.8, 7.5, [0.35, 1.0, 1.9], 0.12);
+  f.lamp(0, 2.4, 1.8, 6.5, [0.22, 0.75, 1.5], 0.12);
   // banners and lamps line the avenue from the square
   for (const [d, col] of [
     [1.6, '#2f5a9a'],

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rig, type Bone } from '../engine/rig';
 import { angDiff, damp, merge, part, PAT, type PartOpts } from '../engine/util';
-import { ball, box, CLOTH, cyl, detail, GOLD, hang, IRON, lantern, lathe, PLANK, torus } from './buildings';
+import { ball, box, CLOTH, cyl, detail, GOLD, hang, IRON, lantern, lathe, PLANK, torus, dusk } from './buildings';
 
 type G = THREE.BufferGeometry;
 const HIDE: PartOpts = { pat: PAT.HIDE },
@@ -833,6 +833,7 @@ export class Person {
   private stroke = 0;
   constructor(readonly d: Dress) {
     this.rig = new Rig(bones(d));
+    dusk(this.rig.mesh.geometry);
     this.rig.mesh.scale.setScalar(d.size ?? 1);
   }
   place(x: number, y: number, z: number, face: number) {
