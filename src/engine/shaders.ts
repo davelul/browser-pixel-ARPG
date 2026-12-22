@@ -258,7 +258,7 @@ void main(){
     } else if(pat==41){ // snow and frozen fur, glittering
       float t=skin(vL*11.,w),z=skin(vL*47.,w); alb*=.82+.2*n+.12*t; h=n*.03+t*.02+z*.004*far; add=vec3(.7,.85,1.)*smoothstep(.8,.92,z)*(.4+.6*sin(uTime*2.+z*400.+vP.x*9.))*far*.6; alb*=1.-.3*max(-cv,0.);
     } else if(pat==42){ // linen wraps, wound around and stained
-      float q=vL.y*13.+sin(a*2.+floor(vL.y*3.))*.55+noise(vec2(a*1.5,vL.y*2.))*1.2,f=fract(q),id=floor(q),r=hash(vec2(id,3.)),e=fwidth(q),st=noise(vec2(a*9.,q*3.)); float lap=smoothstep(.0,.16+e,f)*smoothstep(1.,.93-e,f);
+      float q=vL.y*13.+sin(a+floor(vL.y*3.)*2.)*.3+noise(vec2(a*1.5,vL.y*2.))*.5,f=fract(q),id=floor(q),r=hash(vec2(id,3.)),e=fwidth(q),st=noise(vec2(a*9.,q*3.)); float lap=smoothstep(.0,.16+e,f)*smoothstep(1.,.93-e,f);
       alb*=(.6+.45*r)*(.35+.65*lap)*(.85+.3*st); alb=mix(alb,alb*vec3(.62,.5,.36),smoothstep(.5,.72,n)); h=lap*.018+f*.012+st*.004*far;
     } else if(pat==43){ // wrought gold, engraved with rows of signs
       vec2 u=vec2(a*3.2,vL.y*8.); vec2 id=floor(u),f=fract(u)-.5; float r=hash(id),z=skin(vL*21.,w); float g=r<.35?abs(length(f)-.24):r<.7?max(abs(abs(f.x)-.18),abs(f.y)-.3):min(abs(f.y-.12),abs(f.x+f.y*.6)); g=max(g,length(max(abs(f)-.36,0.))*4.); float e=length(fwidth(u)),k=(1.-smoothstep(.03,.06+e,g))*far*smoothstep(.55,.35,abs(vLN.y));

@@ -1,5 +1,6 @@
 import { isvette, jotun, nest_frost, rimling, yeti } from './monsters/frost';
 import { arm, dypling, krabbe, kraken, manet, nest_hav } from './monsters/sea';
+import { kobra, mumie, nest_sand, orm, skarabe } from './monsters/sand';
 import { maw, stalker, watcher } from './monsters/abyss';
 import type { Model } from './monsters/base';
 import { bell, eye, mother, smith } from './monsters/bosses';
@@ -40,9 +41,9 @@ Object.assign(MODELS, {
   krabbe,
   manet,
   dypling,
-  skarabe: hound,
-  mumie: caster,
-  kobra: frog,
+  skarabe,
+  mumie,
+  kobra,
   harpe: bat,
   vindridder: bones,
   gnist: watcher,
@@ -54,14 +55,14 @@ Object.assign(MODELS, {
   ekte: bones,
   nest_frost,
   nest_hav,
-  nest_sand: nest_gloed,
+  nest_sand,
   nest_storm: nest_grav,
   nest_krone: nest_avgrunn,
 });
 Object.assign(BOSSES, {
   jotun,
   kraken,
-  orm: mother,
+  orm,
   drage: eye,
   hulkonge: bell,
 });
