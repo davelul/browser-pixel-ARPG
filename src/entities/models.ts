@@ -33,10 +33,6 @@ export const MODELS: Record<string, Model> = {
   nest_grav,
   nest_gloed,
   nest_avgrunn,
-};
-export const BOSSES: Record<string, Model> = { mother, bell, smith, eye };
-// Stand-ins until the new ones are sculpted
-Object.assign(MODELS, {
   rimling,
   yeti,
   isvette,
@@ -60,14 +56,8 @@ Object.assign(MODELS, {
   nest_sand,
   nest_storm,
   nest_krone,
-});
-Object.assign(BOSSES, {
-  jotun,
-  kraken,
-  orm,
-  drage,
-  hulkonge,
-});
+};
+export const BOSSES: Record<string, Model> = { mother, bell, smith, eye, jotun, kraken, orm, drage, hulkonge };
 /** What some bosses call on in their riddles. */
 export const HELP: Record<string, string[]> = {
   kraken: ['arm'],
