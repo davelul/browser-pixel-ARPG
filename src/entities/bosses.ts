@@ -67,15 +67,15 @@ function* trial(
 ): Brain {
   e.shield = 99;
   w.trial(goal, T, e.fury);
-  let t = 0,
-    open: number | void = 0;
-  while (t < T) {
+  // By the clock on the wall, not the boss's own, which runs slow when he is chilled
+  const t0 = e.born;
+  let open: number | void = 0;
+  while (e.born - t0 < T) {
     const r = body.next();
     if (r.done) {
       open = r.value;
       break;
     }
-    t += r.value ?? e.dt;
     yield r.value;
   }
   clean?.();
