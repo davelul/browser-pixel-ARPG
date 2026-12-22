@@ -2101,6 +2101,21 @@ body.away #over {
   color: #241606;
   background: var(--gold);
 }
+@media (max-width: 720px) {
+  /* five kinds do not fit beside the hero on a small phone, so the row slides */
+  .bd .tabs.kinds {
+    grid-auto-columns: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .bd .tabs.kinds button {
+    padding-inline: 7px;
+    outline-offset: -3px;
+  }
+  .kinds i {
+    top: 0;
+  }
+}
 .doll {
   border-radius: 8px;
   display: flex;

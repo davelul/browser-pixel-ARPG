@@ -64,7 +64,7 @@ Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker
 | Stormtinden | Stormdragen | Lad lynstengene |
 | Den hule borgen | Den Hule Kongen | Slå den som bærer den brennende kronen |
 
-Hver boss er udødelig ved 75, 50 og 25 % liv til gåten er løst. Antall fiender, liv og gåter tilpasser seg antall spillere.
+Ved 75, 50 og 25 % liv gir hver boss en gåte med klokke, se `trial()` i `bosses.ts`. Bossen kan skades hele tiden, men dekker seg og tar halv skade. Løses gåten, ligger den åpen noen sekunder. Løses den ikke, mister alle 60 % av livet, og bossen får liv tilbake og slår hardere resten av kampen. For hver ekstra spiller får bossen 130 % mer liv og 15 % mer skade. Alle tallene står i `BOSS` i `enemy.ts`. Kart som er vunnet før, følger etter heltens nivå (`AHEAD` i `data.ts`).
 
 ## Samspill
 
