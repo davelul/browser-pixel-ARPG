@@ -14,6 +14,7 @@ export function reveal(g: Game, it: Item) {
   box.id = 'reveal';
   box.setAttribute('role', 'status');
   pic.alt = '';
+  pic.style.visibility = 'hidden';
   line('small', `Legendary ${SLOT_NAME[it.slot].toLowerCase()}. Grows with you.`);
   line('b', it.name);
   line('p', UNIQUE[it.uniq].text);
@@ -21,6 +22,9 @@ export function reveal(g: Game, it: Item) {
   box.addEventListener('animationend', () => box.remove());
   document.body.append(box);
   itemIconSoon(g.pipe, it, g.save.cls)
-    .then((u) => (pic.src = u))
+    .then((u) => {
+      pic.src = u;
+      pic.style.visibility = '';
+    })
     .catch(() => {});
 }

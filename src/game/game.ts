@@ -1469,6 +1469,8 @@ export class Game {
         ...o,
       };
     let it = rollItem(lvl, k, opts);
+    // Another go at something useful, but never at something rarer
+    opts.minRar = opts.maxRar = it.rar;
     for (let i = 0; i < 4; i++) {
       const w = eq[it.slot];
       if (!w || it.uniq || it.set || (it.pow && it.pow.id !== w.pow?.id) || score(it) > score(w)) break;

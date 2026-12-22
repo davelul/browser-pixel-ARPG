@@ -12,7 +12,7 @@ export { SLOT_NAME, SLOTS, UNIQUE, type Slot, type Unique } from './catalog';
 export const RARITY = [
   { name: 'Common', col: '#c9d0d4', w: 50 },
   { name: 'Magic', col: '#5aa2ff', w: 60 },
-  { name: 'Rare', col: '#ffd84a', w: 15 },
+  { name: 'Rare', col: '#ffd84a', w: 12 },
   { name: 'Epic', col: '#c66bff', w: 2 },
   { name: 'Legendary', col: '#ff8a2a', w: 0.1 },
 ] as const;
