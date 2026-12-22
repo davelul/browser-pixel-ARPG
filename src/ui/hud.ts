@@ -1,3 +1,4 @@
+import { perks, trade } from './perks';
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
@@ -6,7 +7,7 @@ import { ABILITIES } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
+import { RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
 import { heightAt } from '../world/terrain';
@@ -20,7 +21,8 @@ import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
-const FONT = 'Grenze, serif';
+/** The typeface of the menus, for text drawn on a canvas. */
+export const UI_FONT = "'Alegreya Sans', 'Segoe UI', sans-serif";
 
 /** Everything drawn on top of the fight. */
 export class Hud {
@@ -192,7 +194,11 @@ export class Hud {
     } else if (e === 'loot') {
       const it = d as Item;
       const row = this.feed(
-        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
+        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span><b style="color:${RARITY[it.rar].col}">${esc(it.name)}</b>${perks(
+          it,
+        )
+          .map((p) => `<small class="${p.deal ? 'deal' : ''}">${p.t}</small>`)
+          .join('')}</span>`,
       );
       this.picture(row, it);
       reveal(g, it);
@@ -203,7 +209,7 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Better ${SLOT_NAME[it.slot].toLowerCase()}. Wear</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b>${trade(it, g.char.eq[it.slot])}</span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
     } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
@@ -408,7 +414,7 @@ export class Hud {
       r = Math.min(devicePixelRatio || 1, 2);
     let s = this.stamps.get(key);
     if (!s) {
-      const font = `600 ${px}px ${FONT}`,
+      const font = `800 ${px}px ${UI_FONT}`,
         line = Math.max(3, px * 0.2),
         c = (s = document.createElement('canvas')).getContext('2d')!;
       this.x.font = font;
@@ -475,7 +481,7 @@ export class Hud {
         put(p.x, p.y + 0.75, p.z);
         const up = g.better(d.it),
           t = d.it.name;
-        x.font = `600 ${Math.round(S * 0.74)}px ${FONT}`;
+        x.font = `800 ${Math.round(S * 0.74)}px ${UI_FONT}`;
         const w = x.measureText(t).width + 12;
         x.fillStyle = '#0a0d12c8';
         x.fillRect(q.x - w / 2, q.y - S * 0.5, w, S);
@@ -518,7 +524,7 @@ export class Hud {
           continue;
         }
         put(h.pos.x, h.pos.y + 2.6, h.pos.z);
-        x.font = `600 ${Math.round(S * 0.85)}px ${FONT}`;
+        x.font = `800 ${Math.round(S * 0.85)}px ${UI_FONT}`;
         const w = x.measureText(b.txt).width + 18;
         x.fillStyle = '#f4ecd8';
         x.fillRect(q.x - w / 2, q.y - S * 0.7, w, S * 1.35);
@@ -564,7 +570,7 @@ export class Hud {
       if (named) q.y -= S * 3.4;
       else if (this.way.signsAt.some((s) => Math.abs(s.x - q.x) < S * 7 && Math.abs(s.y - q.y) < S * 2.2)) continue;
       x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
-      x.font = `600 ${Math.round(S * 0.8)}px ${FONT}`;
+      x.font = `800 ${Math.round(S * 0.8)}px ${UI_FONT}`;
       const w = x.measureText(b.txt).width + 20,
         X = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, q.x)),
         Y = q.y;

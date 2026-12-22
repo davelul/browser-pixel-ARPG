@@ -84,8 +84,7 @@
   position: relative;
   min-height: clamp(44px, 6.8vh, 58px);
   padding: 4px 18px 4px 0;
-  font-size: clamp(23px, 3.7vh, 32px);
-  line-height: 1;
+  font: 700 clamp(23px, 3.7vh, 32px) / 1 var(--title);
   text-align: left;
   color: #ddd6c6;
   text-shadow: 0 2px #05070c;
@@ -102,7 +101,7 @@
 .title nav small {
   display: block;
   margin-top: 3px;
-  font-size: clamp(17px, 2.5vh, 21px);
+  font: 500 clamp(17px, 2.5vh, 21px) / 1.15 var(--ui);
   color: #c9b98f;
 }
 /* The chosen line glows like something held up to the fire, with an ember beside it */
@@ -187,6 +186,7 @@
 .front .p-options,
 .front .p-help,
 .front .p-coop,
+.front .p-saves,
 .front .p-reset {
   justify-self: start;
   margin-left: clamp(0px, 4.6vw, 86px);
@@ -263,22 +263,24 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: 0;
+  box-shadow: inset 0 -1px var(--line);
 }
 .bd .tabs button {
-  min-height: 48px;
+  min-height: 46px;
   padding: 6px 4px;
-  font-size: 20px;
+  font-size: 19px;
   color: var(--dim);
   background: none;
-  box-shadow: inset 0 -3px 0 var(--line);
+  border-radius: 0;
+  box-shadow: none;
 }
 .bd .tabs button:hover {
   color: var(--ink);
 }
 .bd .tabs button.on {
   color: var(--gold);
-  background: linear-gradient(#d9a84e00, #d9a84e2e);
+  background: none;
   box-shadow: inset 0 -3px 0 var(--gold);
 }
 .opt {
@@ -291,7 +293,7 @@
   padding: 6px 0;
 }
 .opt + .opt {
-  box-shadow: inset 0 2px 0 #2a2536;
+  box-shadow: inset 0 1px 0 #2d303f;
 }
 .opt .nm {
   flex: 1 1 150px;
@@ -338,7 +340,8 @@ input[type='range'] {
   --k: calc(9px + var(--v, 0) * (100% - 18px));
 }
 input[type='range']::-webkit-slider-runnable-track {
-  height: 14px;
+  height: 10px;
+  border-radius: 5px;
   background: linear-gradient(90deg, #ffd86a, #e0922e) 0 / var(--k) 100% no-repeat var(--well);
   box-shadow:
     inset 0 0 0 2px #08070b,
@@ -346,7 +349,8 @@ input[type='range']::-webkit-slider-runnable-track {
     0 0 0 2px var(--line);
 }
 input[type='range']::-moz-range-track {
-  height: 14px;
+  height: 10px;
+  border-radius: 5px;
   background: linear-gradient(90deg, #ffd86a, #e0922e) 0 / var(--k) 100% no-repeat var(--well);
   box-shadow:
     inset 0 0 0 2px #08070b,
@@ -356,16 +360,17 @@ input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 18px;
   height: 30px;
-  margin-top: -8px;
-  background: linear-gradient(#fff3c4 0 30%, #f2b448 30% 78%, #a8621a 78%);
-  box-shadow: 0 0 0 3px #08070b;
+  margin-top: -10px;
+  background: linear-gradient(#f8d98c, #d99a3c);
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px #08070b;
 }
 input[type='range']::-moz-range-thumb {
   width: 18px;
   height: 30px;
   border: 0;
-  border-radius: 0;
-  background: linear-gradient(#fff3c4 0 30%, #f2b448 30% 78%, #a8621a 78%);
+  border-radius: 5px;
+  background: linear-gradient(#f8d98c, #d99a3c);
   box-shadow: 0 0 0 3px #08070b;
 }
 .bd .flip,
@@ -382,6 +387,7 @@ input[type='range']::-moz-range-thumb {
   position: relative;
   width: 58px;
   height: 28px;
+  border-radius: 14px;
   background: var(--well);
   box-shadow:
     inset 0 0 0 2px #08070b,
@@ -394,15 +400,16 @@ input[type='range']::-moz-range-thumb {
   top: 4px;
   width: 22px;
   height: 20px;
-  background: linear-gradient(#8a8498 0 60%, #4f4a5e 60%);
+  border-radius: 10px;
+  background: #8b8fa3;
   transition: transform 0.12s ease-out;
 }
 .flip.on i {
-  background: #5a3c14;
+  background: #5b4a28;
 }
 .flip.on i::before {
   transform: translateX(28px);
-  background: linear-gradient(#fff3c4 0 30%, #f2b448 30% 78%, #a8621a 78%);
+  background: linear-gradient(#f8d98c, #d99a3c);
 }
 .flip span {
   width: 28px;

@@ -5,7 +5,7 @@ import { Pipeline } from './engine/pipeline';
 import { Game } from './game/game';
 import { store } from './game/items';
 import { Net } from './net';
-import { $, Hud } from './ui/hud';
+import { $, Hud, UI_FONT } from './ui/hud';
 import { makeInput } from './ui/input';
 import { Menus } from './ui/menus';
 import type { MapDef } from './world/maps';
@@ -193,6 +193,8 @@ stage.addEventListener('webglcontextlost', () => {
   }, 4000);
 });
 if (import.meta.env.DEV || query.has('debug')) Object.assign(window, { dbg: { game, pipe, input, hud, net, menus, frame } });
+// The canvas asks for its typeface too late to be waited for
+void document.fonts.load(`800 20px ${UI_FONT}`).catch(() => []);
 void document.fonts.ready.then(() => {
   hud.resize();
   $('#fade').className = '';

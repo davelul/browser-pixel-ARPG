@@ -269,7 +269,7 @@ export class Combat {
       if (hit.hv) g.snd.play('stagger', crush ? 0.55 : 0.3, 0.8, e.pos);
       if (hit.el === 'phys' && !note) g.snd.play(weapon(h).poise > 1.3 ? 'cleave' : 'slash', 0.7, 1, e.pos);
       if (crush) {
-        g.pop(at.clone().setY(at.y + 0.7), 'KNUST!', '#ff8a3a', 1.35);
+        g.pop(at.clone().setY(at.y + 0.7), 'CRUSH!', '#ff8a3a', 1.35);
         g.snd.play('execute', 1, 1, e.pos);
         g.fx.disc(DISC.CRACK, e.pos, e.r * 2.6, 1.6, new THREE.Color(2.4, 1.2, 0.4));
         g.fx.chunks.burst(e.pos, 7, 4, 6);

@@ -4,9 +4,12 @@ import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
 import {
   BAG,
+  begin,
   BREW,
   fillShelf,
   fits,
+  forget,
+  fresh,
   gearOf,
   GOODS,
   goodsWorth,
@@ -15,9 +18,10 @@ import {
   liftCost,
   loreOf,
   MAT_NAME,
-  powerText,
   price,
   RARITY,
+  resting,
+  resume,
   score,
   sellPrice,
   setCount,
@@ -27,12 +31,13 @@ import {
   statOf,
   STAT_NAME,
   store,
-  UNIQUE,
   upCost,
+  wipe,
   xpNeed,
   type BrewId,
   type Item,
   type Mat,
+  type Save,
   type ShopId,
   type Slot,
   type Stat,
@@ -50,12 +55,15 @@ import { heroSrc, icon, img, itemIcon, itemSrc, portrait, prepare, pump } from '
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
 import { patch } from './patch';
+import { gains, perkLines, perks } from './perks';
 import { chipHelp, settings } from './settings';
 
 type Panel =
   | ''
   | 'title'
   | 'pick'
+  | 'saves'
+  | 'fresh'
   | 'coop'
   | 'options'
   | 'help'
@@ -78,6 +86,8 @@ type Panel =
   | 'reset'
   | 'chip';
 const TITLES: Partial<Record<Panel, string>> = {
+  saves: 'Characters',
+  fresh: 'New character',
   coop: 'Co-op',
   tavern: 'Co-op',
   options: 'Settings',
@@ -99,6 +109,18 @@ const TITLES: Partial<Record<Panel, string>> = {
   lost: 'The darkness won this time',
   reset: 'Delete everything?',
   chip: 'Is the game slow?',
+};
+/** Who keeps each shop, small beside its title. */
+const KEEPER: Partial<Record<Panel, string>> = {
+  smith: 'Brage',
+  armor: 'Sigrun',
+  tailor: 'Liv',
+  staves: 'Eir',
+  jewel: 'Alva',
+  herbs: 'Marit',
+  trader: 'Falk',
+  runes: 'Ylva',
+  mentor: 'Tor',
 };
 /** Most talents have an icon of their own name. These borrow one. */
 const TALENT_ICON: Record<string, string> = {
@@ -134,6 +156,7 @@ const GREET: Record<ShopId, string> = {
 const SHOPS = Object.keys(GREET) as ShopId[];
 /** Panels with a list on one side and the chosen thing on the other. */
 const WIDE: Panel[] = [...SHOPS, 'runes', 'bag'];
+const BLANK = fresh();
 const num = (v: number) => (Math.round(v * 10) / 10).toString(),
   time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
@@ -184,6 +207,10 @@ export class Menus {
   private entering = false;
   private stab = 'lyd';
   private grab = '';
+  /** Something that went wrong, shown on the page about characters. */
+  private note = '';
+  /** Standing with the rune master, who teaches. */
+  private master = false;
   /** Title entry to return to when a page closes. */
   private last = '';
   constructor(
@@ -290,6 +317,9 @@ export class Menus {
 
   // ---- opening and closing
   open(p: Panel, push = false) {
+    this.note = '';
+    // Seen from the bag or the pause menu, abilities can only be read and moved about
+    if (p === 'runes') this.master = !push;
     this.grabKey('');
     if (push && this.cur) this.back.push(this.cur);
     else if (!push) this.back = [];
@@ -434,6 +464,7 @@ export class Menus {
       this.tier = Math.min(this.g.save.tiers[this.map] ?? 0, 0);
     }
     this.tab = 'buy';
+    if (SHOPS.includes(id as ShopId)) this.tidy(id as ShopId);
     this.g.snd.play(
       id === 'runes' || id === 'mentor' ? 'page' : id === 'tavern' ? 'door' : id === 'mirror' || id === 'portal' ? 'open' : 'shopbell',
       0.7,
@@ -591,6 +622,29 @@ export class Menus {
         }
         break;
       }
+      case 'start':
+      case 'resume': {
+        const s =
+          c === 'start'
+            ? begin(v, this.el.querySelector<HTMLInputElement>('#newname')?.value.trim().slice(0, 12) || 'Adventurer', a as Cls)
+            : resume(v, a);
+        if (!s) {
+          g.snd.play('wrong');
+          this.note = 'There is no room left to save on this device. Delete a character first.';
+          this.draw();
+          return;
+        }
+        g.become(s);
+        this.hud.keys();
+        g.snd.play('summon', 0.7, 1.2);
+        this.enter();
+        return;
+      }
+      case 'forget':
+        forget(a);
+        this.sel = null;
+        ok('tick');
+        break;
       case 'mission':
         this.map = a as MapId;
         this.tier = Math.min(this.tier, v.tiers[this.map] ?? 0);
@@ -688,12 +742,7 @@ export class Menus {
         ok();
         break;
       case 'wipe':
-        try {
-          localStorage.removeItem('slimskogen.v2');
-          localStorage.removeItem('slimskogen.v1');
-        } catch {
-          /* nothing saved */
-        }
+        wipe();
         location.reload();
         return;
       // gear
@@ -819,6 +868,7 @@ export class Menus {
         }
         v.gold -= p;
         delete v.stock[this.shelf(this.cur as ShopId)];
+        this.tidy(this.cur as ShopId);
         this.sel = null;
         ok('buy');
         break;
@@ -1011,7 +1061,7 @@ export class Menus {
     }
     const v = this.g.save;
     if (from !== p) this.still = !!from && from !== 'title';
-    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}</h2>${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
+    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}${KEEPER[p] && !(p === 'runes' && !this.master) ? `<small>${KEEPER[p]}</small>` : ''}</h2>${p === 'bag' ? btn('open:runes', 'Abilities', { c: 'hop' }) : ''}${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => `<span class="mat">${img(m)}${v.mats[m]}</span>`).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
     if (from !== p) {
       e.innerHTML = html;
       return;
@@ -1037,6 +1087,10 @@ export class Menus {
       case 'pick':
       case 'mirror':
         return this.heroes();
+      case 'saves':
+        return this.saves();
+      case 'fresh':
+        return this.fresh();
       case 'coop':
       case 'tavern':
         return this.room();
@@ -1071,32 +1125,55 @@ export class Menus {
       case 'lost':
         return this.lostBody();
       case 'reset':
-        return `<p>Every hero, all equipment and all progress on this device will be gone. This can't be undone.</p><div class="row">${btn('wipe', 'Yes, delete everything', { c: 'bad' })}${btn('close', 'Keep my game', { c: 'main' })}</div>`;
+        return `<p>Every character, all equipment and all progress on this device will be gone. This can't be undone.</p><div class="row">${btn('wipe', 'Yes, delete everything', { c: 'bad' })}${btn('close', 'Keep my game', { c: 'main' })}</div>`;
       default:
         return '';
     }
   }
+  private saves() {
+    const v = this.g.save,
+      row = (s: Save, on: boolean) => {
+        const c = s.chars[s.cls],
+          ask = this.sel === s.id;
+        return `<li class="${on ? 'on' : ''}"><img ${heroSrc(this.g.pipe, ...this.dressed(s.cls, undefined, s))} alt=""><div><b>${esc(s.name)}</b><span>${CLASS[s.cls].n}, level ${c.lvl}</span><small>${s.unlocked ? `${Math.min(s.unlocked, MISSIONS.length)} of ${MISSIONS.length} maps cleared` : 'No maps cleared yet'}, ${s.gold} gold</small>${ask ? `<p class="dn">Delete ${esc(s.name)} for good?</p>` : ''}</div><div class="row">${
+          on
+            ? `${btn('play', 'Continue', { c: 'main' })}${btn('change', 'Change class')}`
+            : ask
+              ? `${btn(`forget:${s.id}`, 'Delete', { c: 'bad' })}${btn(`sel:${s.id}`, 'Keep')}`
+              : `${btn(`resume:${s.id}`, 'Play', { c: 'main' })}${btn(`sel:${s.id}`, 'Delete')}`
+        }</div></li>`;
+      };
+    return `<ul class="saves">${v.seen.hero ? row(v, true) : ''}${resting()
+      .map((s) => row(s, false))
+      .join(
+        '',
+      )}</ul>${btn('open:fresh', '+ New character', { c: 'plus' })}<p class="dim">Each character has their own gold, bag, levels and maps. Nothing is lost when you start a new one.</p>${this.note ? `<p class="err">${this.note}</p>` : ''}`;
+  }
+  private fresh() {
+    return `<label class="fld">Name<input id="newname" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Adventurer"></label><h3>Choose a class to begin</h3>${this.note ? `<p class="err">${this.note}</p>` : ''}${this.heroes(true)}`;
+  }
   private title() {
     const s = this.g.save,
       c = s.chars[s.cls];
-    return `<div class="title ${this.intro ? 'intro' : ''}"><p class="press">${this.g.input.mode === 'touch' ? 'Tap to begin' : 'Press any key to begin'}</p><nav aria-label="Main menu">${btn('play', s.seen.hero ? `<b>Continue</b><small>${CLASS[s.cls].n}, level ${c.lvl}</small>` : '<b>New game</b><small>Choose your hero</small>', { c: 'main' })}${btn('open:coop', 'Co-op')}${s.seen.hero ? btn('change', 'Change hero') : ''}${btn('open:options', 'Settings')}${btn('open:help', 'How to Play')}</nav></div>`;
+    return `<div class="title ${this.intro ? 'intro' : ''}"><p class="press">${this.g.input.mode === 'touch' ? 'Tap to begin' : 'Press any key to begin'}</p><nav aria-label="Main menu">${btn('play', s.seen.hero ? `<b>Continue</b><small>${CLASS[s.cls].n}, level ${c.lvl}</small>` : '<b>New game</b><small>Choose your hero</small>', { c: 'main' })}${btn('open:coop', 'Co-op')}${s.seen.hero ? btn('open:saves', 'Characters<small>Start a new one or switch</small>') : ''}${btn('open:options', 'Settings')}${btn('open:help', 'How to Play')}</nav></div>`;
   }
-  private heroes() {
+  /** The four classes. As a character of its own, each starts from nothing. */
+  private heroes(anew = false) {
     const g = this.g;
     return `<div class="heroes">${CLASSES.map((c) => {
-      const ch = g.save.chars[c],
+      const ch = (anew ? BLANK : g.save).chars[c],
         on = this.cur === 'mirror' && c === g.save.cls;
-      return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img ${this.pic(c)} alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Level ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
+      return `<button data-do="${anew ? 'start' : 'hero'}:${c}" class="hero ${on ? 'on' : ''}"><img ${anew ? heroSrc(g.pipe, ...this.dressed(c, undefined, BLANK)) : this.pic(c)} alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Level ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
     }).join(
       '',
-    )}</div><p class="dim">${this.cur === 'mirror' ? 'Gold, materials and bag are shared between your heroes. Level, abilities and talents belong to each.' : 'You can change hero at any time by the Mirror in town.'}</p>`;
+    )}</div><p class="dim">${anew ? 'Everyone starts at level 1 with nothing on but their underwear.' : this.cur === 'mirror' ? 'Gold, materials and bag are shared between your heroes. Level, abilities and talents belong to each.' : 'You can change hero at any time by the Mirror in town.'}</p>`;
   }
   /** The hero as dressed, or as they would look with `on` as well. As attributes of an <img>. */
   private pic(c: Cls, on?: Item) {
     return heroSrc(this.g.pipe, ...this.dressed(c, on));
   }
-  private dressed(c: Cls, on?: Item): [Cls, Gear, string] {
-    const eq = { ...this.g.save.chars[c].eq, ...(on ? { [on.slot]: on } : {}) };
+  private dressed(c: Cls, on?: Item, s = this.g.save): [Cls, Gear, string] {
+    const eq = { ...s.chars[c].eq, ...(on ? { [on.slot]: on } : {}) };
     return [c, gearOf(eq, c), `p${c}${SLOTS.map((s) => `${eq[s]?.id ?? 0}+${eq[s]?.up ?? 0}`).join()}`];
   }
   /** Get the pictures of the menus ahead of time. The first of each kind is made at once, since its shader takes long. */
@@ -1183,7 +1260,7 @@ export class Menus {
       run = g.mode === 'run',
       guest = !g.isHost,
       room = n.state === 'open' || n.state === 'joined';
-    return `${room ? `<div class="invite"><div><small>Room code</small><b>${n.code}</b></div>${this.shareBtn()}</div>` : ''}<nav class="col">${btn('close', 'Continue', { c: 'main' })}${btn('open:bag', 'Equipment')}${run ? '' : btn('open:coop', room ? 'The room and your friends' : 'Co-op')}${btn('open:options', 'Settings')}${btn('open:help', 'How to Play')}${run ? (guest ? btn('leave', 'Leave the team') : btn('home', 'Give up and go home')) : btn('title', 'Main menu')}</nav>${run && g.coop ? '<p class="dim">The fight goes on while you look at this.</p>' : ''}`;
+    return `${room ? `<div class="invite"><div><small>Room code</small><b>${n.code}</b></div>${this.shareBtn()}</div>` : ''}<nav class="col">${btn('close', 'Continue', { c: 'main' })}${btn('open:bag', 'Equipment')}${btn('open:runes', 'Abilities')}${run ? '' : btn('open:coop', room ? 'The room and your friends' : 'Co-op')}${btn('open:options', 'Settings')}${btn('open:help', 'How to Play')}${run ? (guest ? btn('leave', 'Leave the team') : btn('home', 'Give up and go home')) : btn('title', 'Main menu')}</nav>${run && g.coop ? '<p class="dim">The fight goes on while you look at this.</p>' : ''}`;
   }
   private shareBtn(c = '') {
     return btn('share', this.copied ? 'Link copied' : this.g.input.mode === 'touch' ? 'Share the link' : 'Copy the link', { c });
@@ -1222,7 +1299,6 @@ export class Menus {
       e = worn || other || next ? undefined : own[it.slot],
       up = next && it.up < 10 ? { ...it, up: it.up + 1 } : undefined,
       keys = [...new Set([...Object.keys(it.stats), ...Object.keys(e?.stats ?? {})])] as Stat[],
-      pow = it.pow ? powerText(it.pow) : '',
       set = it.set ? SETS[it.set] : undefined,
       n = it.set ? setCount(own, it.set) : 0,
       // The set box below already names the set
@@ -1234,22 +1310,23 @@ export class Menus {
           : next
             ? ''
             : !own[it.slot]
-              ? '<span class="tag up">You have nothing here</span>'
+              ? `<span class="tag up">You wear no ${SLOT_NAME[it.slot].toLowerCase()} yet</span>`
               : this.better(it)
                 ? '<span class="tag up">Better than yours</span>'
                 : '<span class="tag dn">Weaker than yours</span>';
-    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" ${me} alt="">` : ''}<img ${itemSrc(g.pipe, it, g.save.cls)} alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}. Nivå ${it.lvl}</small>${say}</div></div><table>${keys
+    const loss = e ? perks(e) : [];
+    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" ${me} alt="">` : ''}<img ${itemSrc(g.pipe, it, g.save.cls)} alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}, level ${it.lvl}</small>${say}</div></div>${perkLines(it)}${loss.map((p) => `<p class="perk off">You give up: ${p.t}</p>`).join('')}<table><tr><th>${SLOT_NAME[it.slot]}</th><td>${up ? 'Now' : 'This'}</td><td>${up ? `+${it.up + 1}` : e ? 'Change' : ''}</td></tr>${keys
       .map((k) => {
         const a = statOf(it, k),
           d = up ? statOf(up, k) - a : e ? a - statOf(e, k) : 0,
-          pc = STAT_NAME[k].startsWith('% ') ? ' %' : '';
-        return `<tr class="${a ? '' : 'gone'}"><th>${cap(STAT_NAME[k].replace('% ', ''))}</th><td>${a ? `+${num(a)}${pc}` : 'ingen'}</td><td class="${d > 0 ? 'up' : 'dn'}">${Math.abs(d) > 0.05 ? `${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}` : ''}</td></tr>`;
+          pc = STAT_NAME[k].startsWith('% ') ? '%' : '';
+        return `<tr class="${a ? '' : 'gone'}"><th>${cap(STAT_NAME[k].replace('% ', ''))}</th><td>${a ? `+${num(a)}${pc}` : 'none'}</td><td class="${d > 0 ? 'up' : 'dn'}">${Math.abs(d) > 0.05 ? `${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}` : ''}</td></tr>`;
       })
-      .join('')}</table>${it.uniq ? `<p class="uniq">${UNIQUE[it.uniq].text}</p>` : ''}${pow ? `<p class="uniq">${pow}</p>` : ''}${
+      .join('')}</table>${
       set
         ? `<div class="set" style="--c:${set.col}"><b>${set.name}</b> <span>${n} of ${set.slots.length} on you</span><p>${set.slots.map((k) => `<i class="${own[k]?.set === it.set ? 'lit' : ''}">${SLOT_NAME[k]}</i>`).join(' ')}</p>${set.bonus.map((b) => `<p class="${n >= b.n ? 'lit' : ''}">${b.n} pieces: ${b.text}</p>`).join('')}</div>`
         : ''
-    }${e ? `<p class="dim vs">The arrows show the difference from ${esc(e.name)}${e.up ? ` +${e.up}` : ''}, which you are wearing.${e.uniq ? ` It also has: ${UNIQUE[e.uniq].text}` : ''}</p>` : ''}${lore ? `<p class="lore">${lore}</p>` : ''}<div class="row">${acts}</div></div>`;
+    }${e ? `<p class="dim vs">Compared with ${esc(e.name)}${e.up ? ` +${e.up}` : ''}, which you are wearing.</p>` : ''}${lore ? `<p class="lore">${lore}</p>` : ''}<div class="row">${acts}</div></div>`;
   }
   /** A price that shows what is missing in red. */
   private bill(q: { gold: number; gel: number; core: number }) {
@@ -1319,6 +1396,31 @@ export class Menus {
         : `<div class="bar2"><span>${s.bag.length} of ${BAG} slots used</span>${btn('best', 'Wear the best', { off: !s.bag.some((i) => this.better(i)) })}</div>${this.bagCells(list, this.kind === 'all' ? 16 : 0)}${list.length ? '' : '<p class="dim">None of this in your bag.</p>'}`
     }</div><aside class="side">${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, act) : sum}</aside></div>`;
   }
+  /** One line of a shop: what it is, what it would change, and what it costs. */
+  private ware(i: Item) {
+    const g = this.g,
+      mine = fits(i, g.save.cls),
+      worn = g.char.eq[i.slot],
+      p = this.cost(i),
+      say = !mine
+        ? `<em>Only for the ${CLASS[i.cls!].n.toLowerCase()}</em>`
+        : `${gains(i, worn)
+            .map((q) => `<em class="${q.up ? 'up' : 'dn'}">${q.t}</em>`)
+            .join('')}`;
+    return `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${mine ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img ${itemSrc(g.pipe, i, g.save.cls)} alt=""><span><b>${esc(i.name)}</b><small>${kindOf(i)}, level ${i.lvl}</small><span class="gain">${say}</span>${perks(
+      i,
+    )
+      .map((q) => `<small class="perk ${q.deal ? 'deal' : ''}">${q.t}</small>`)
+      .join(
+        '',
+      )}</span><span class="buy">${mine ? (this.better(i) ? '<i class="up">Better</i>' : '<i>Weaker</i>') : ''}<span class="cost ${g.save.gold < p ? 'dn' : ''}">${img('coin')}${p}</span></span></button></li>`;
+  }
+  /** What the hero can use and is better comes first. Only on the way in, so nothing moves while you look. */
+  private tidy(id: ShopId) {
+    const q = this.stock(id),
+      v = (i: Item | null) => (!i ? 0 : !fits(i, this.g.save.cls) ? 1 : this.better(i) ? 3 : 2);
+    q.sort((a, b) => v(b) - v(a) || (a && b ? score(b) - score(a) : 0));
+  }
   /** Shelves with real things on them. Tap one to see it on. */
   private shop(id: ShopId) {
     const g = this.g,
@@ -1339,13 +1441,9 @@ export class Menus {
         : !st.includes(it)
           ? ''
           : `${mine ? btn(`buy:${it.id}:wear`, `Buy and wear ${cost({ gold: this.cost(it) })}`, { c: 'main', off: poor || full }) : ''}${btn(`buy:${it.id}`, mine ? 'Put in bag' : `Buy ${cost({ gold: this.cost(it) })}`, { off: poor || full })}${full ? '<p class="err">Your bag is full.</p>' : poor ? `<p class="dn">You are missing ${this.cost(it) - s.gold} gold.</p>` : ''}`,
-      say = `<p class="say">«${GREET[id]}»</p>`;
+      say = `<p class="say">“${GREET[id]}”</p>`;
     return `${tabs}<div class="split ${it ? '' : 'none'}"><div class="list">${say}<ul class="wares">${st
-      .map((i) =>
-        i
-          ? `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${fits(i, s.cls) ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img ${itemSrc(g.pipe, i, s.cls)} alt=""><span><b>${esc(i.name)}</b><small>${SLOT_NAME[i.slot]}. ${RARITY[i.rar].name}</small>${fits(i, s.cls) ? (this.better(i) ? '<em class="up">▲ Better than yours</em>' : '<em>Weaker than yours</em>') : `<em>For the ${CLASS[i.cls!].n.toLowerCase()}</em>`}</span><span class="cost ${s.gold < this.cost(i) ? 'dn' : ''}">${img('coin')}${this.cost(i)}</span></button></li>`
-          : '<li class="sold">Sold</li>',
-      )
+      .map((i) => (i ? this.ware(i) : '<li class="sold">Sold</li>'))
       .join(
         '',
       )}</ul>${id === 'trader' ? '' : `<div class="bar2"><span>New goods arrive after every mission.</span>${btn('restock', `Restock now ${cost({ gold: this.restock })}`, { off: s.gold < this.restock })}</div>`}</div><aside class="side"><figure class="try"><img ${this.pic(s.cls, mine ? it : undefined)} alt="">${it ? '' : '<figcaption>Tap an item to see it on you.</figcaption>'}</figure>${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, acts, false, mine ? this.pic(s.cls, it) : '') : ''}</aside></div>`;
@@ -1377,7 +1475,7 @@ export class Menus {
   }
   private herbs() {
     const s = this.g.save;
-    return `<p class="say">"Three moongrass in a bottle. The rest is just warm water and good faith."</p><p class="dim">Each drink uses three moongrass. You have enough for ${Math.floor(s.mats.herb / 3)}, and the flask holds four per trip.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} moongrass ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brews</h3><p class="dim">You can have one brew in you at a time. It lasts until you are home from your next mission.</p><ul class="wares">${(
+    return `<p class="say">“Three moongrass in a bottle. The rest is just warm water and good faith.”</p><p class="dim">Each drink uses three moongrass. You have enough for ${Math.floor(s.mats.herb / 3)}, and the flask holds four per trip.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} moongrass ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brews</h3><p class="dim">You can have one brew in you at a time. It lasts until you are home from your next mission.</p><ul class="wares">${(
       Object.keys(BREW) as BrewId[]
     )
       .map((k) => {
@@ -1389,7 +1487,7 @@ export class Menus {
       .join('')}</ul>`;
   }
   private runes() {
-    return runesPanel(this.g);
+    return runesPanel(this.g, this.master);
   }
   private branch = 0;
   private mentor() {
@@ -1422,7 +1520,7 @@ export class Menus {
         .map((n, j) => {
           const r = t[n.id] ?? 0,
             lock = r ? '' : talentLock(b, n, t);
-          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(n.id === 'edge' ? CLASS[g.save.cls].hit : (TALENT_ICON[n.id] ?? n.id))}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
+          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} of ${n.max}">${img(n.id === 'edge' ? CLASS[g.save.cls].hit : (TALENT_ICON[n.id] ?? n.id))}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
         })
         .join('')}</div></section>`;
     };

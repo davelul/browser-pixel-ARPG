@@ -984,6 +984,10 @@ export class Pipeline {
     g.add(mesh);
     g.position.copy(at);
     s.add(g);
+    // Seen from where the hero is always seen from, also on the title screen with its low camera
+    const { yaw, pitch } = this;
+    this.yaw = Math.PI / 4;
+    this.pitch = PITCH;
     this.axes();
     c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.right, this.up, this.view));
     c.position.copy(at).addScaledVector(this.view, 10);
@@ -999,9 +1003,19 @@ export class Pipeline {
       u.setRGB(...v);
       return old;
     });
+    // Nor is this a place where walls open around the hero, or where a mirror cuts the world off
+    const see = G.uHeroPx.value.z,
+      clip = G.uClipY.value;
+    G.uHeroPx.value.z = -1;
+    G.uClipY.value = -99;
     r.render(s, c);
+    G.uHeroPx.value.z = see;
+    G.uClipY.value = clip;
     STUDIO.forEach(([k], i) => (G[k].value as THREE.Color).copy(was[i]));
     r.setRenderTarget(null);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.axes();
     return t;
   }
 }
