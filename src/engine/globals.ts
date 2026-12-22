@@ -5,6 +5,8 @@ export const MAX_LIGHTS = 12;
 /** How many of the lights throw shadows. They always sit first in the list. */
 export const MAX_CASTERS = 4;
 export const MAX_PUSH = 12;
+/** Everyone who gets a soft shade under their feet. */
+export const MAX_FEET = 24;
 export const MAX_RIPPLES = 14;
 
 const v4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, -99, 0, 0.001));
@@ -42,7 +44,8 @@ const plain = (r: number, g: number, b: number, a: number) => {
 };
 export const NO_BOUNCE = plain(0, 0, 0, 1),
   NO_SHADE = plain(1, 1, 1, 1),
-  NO_SOFT = plain(0, 0, 0, 1);
+  /** Less than nothing covered: use the sharp shadow map alone. */
+  NO_SOFT = plain(-1, 0, 0, 1);
 
 export const G = {
   uTime: { value: 0 },
@@ -91,6 +94,8 @@ export const G = {
   uLS: { value: new THREE.Vector4() },
   uLP: { value: v4s(MAX_LIGHTS) },
   uLC: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
+  /** x, height of the ground, z and radius of each. A radius of 0 ends the list. */
+  uFeet: { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector4()) },
   uPush: { value: v4s(MAX_PUSH) },
   uRip: { value: v4s(MAX_RIPPLES) },
   uClipY: { value: -100 },

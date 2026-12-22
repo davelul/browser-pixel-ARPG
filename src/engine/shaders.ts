@@ -48,24 +48,23 @@ float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.
 float shadowAt(vec3 p){
   vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0008;
   if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) return 1.;
+  // Most of a picture is either in the open or in the wide shade of something far away. Both are settled by one lookup.
+  vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r>=0.&&m.r<.0004) return 1.;
+  float far=1.,w=0.;
+  if(m.r>.01){ float z=m.g/m.r,d=(c.z-.5)*89.-z;
+    if(d>.05){ float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d); far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.)); w=smoothstep(.7,3.4,(v+d*d)/d); if(w>.99) return far; } }
   float o=uShadowPx*.75;
   float near=(texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
-  vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r<.01) return near;
-  float z=m.g/m.r,d=(c.z-.5)*89.-z; if(d<=.05) return near;
-  float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d),far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.));
-  return mix(near,far,smoothstep(.7,3.4,(v+d*d)/d));
+  return mix(near,far,w);
 }
-/** Light that reaches a place by way of other surfaces, and in w how open it is to the sky. Found on the last picture. */
-vec4 bounceAt(vec3 P){
-  if(uGIOn<.5||uClipY>-50.) return vec4(0,0,0,1);
+/**
+ * Light that reaches a place by way of other surfaces, and in w how open it is to the sky. lv tells how much of each of the
+ * first lamps gets here past whatever stands in the way. Both were found on the last picture.
+ */
+vec4 bounceAt(vec3 P,out vec4 lv){
+  lv=vec4(1); if(uGIOn<.5||uClipY>-50.) return vec4(0,0,0,1);
   vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(0,0,0,1);
-  return textureLod(uGI,u,0.);
-}
-/** How much of each of the first lamps gets here past whatever stands in the way. */
-vec4 lampsAt(vec3 P){
-  if(uGIOn<.5||uClipY>-50.) return vec4(1);
-  vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(1);
-  return mix(vec4(1),textureLod(uLV,u,0.),uLS);
+  lv=mix(lv,textureLod(uLV,u,0.),uLS); return textureLod(uGI,u,0.);
 }
 vec3 envCol(vec3 R){
   float tree=noise(vec2(atan(R.z,R.x)*5.,R.y*3.))*.45;
@@ -75,7 +74,7 @@ vec3 envCol(vec3 R){
 }
 /** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
 void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
-  vec4 gi=bounceAt(P),lv=lampsAt(P); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
+  vec4 lv,gi=bounceAt(P,lv); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
   base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
@@ -86,17 +85,19 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   float sh=shadowAt(P+N*.05);
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=max(k,trans)*sh*cloudAt(P.xz);
-  vec4 gi=bounceAt(P),lv=lampsAt(P); ao*=gi.a;
-  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k;
-  vec3 pl=vec3(0),glint=vec3(0);
+  vec4 lv,gi=bounceAt(P,lv); ao*=gi.a;
+  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k*(.6+.4*gi.a);
+  vec3 pl=vec3(0),all=vec3(0),glint=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
     vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r));
     if(a<=0.) continue;
-    d=normalize(d); a*=a; if(i<${MAX_CASTERS}) a*=lv[i];
-    pl+=uLC[i]*max(0.,a*(dot(N,d)*.6+.4));
-    if(gloss>.04) glint+=uLC[i]*a*pow(max(dot(N,normalize(d+uView)),0.),mix(20.,120.,gloss));
+    d=normalize(d); a*=a;
+    vec3 q=uLC[i]*max(0.,a*(dot(N,d)*.6+.4)); all+=q; if(i<${MAX_CASTERS}){ q*=lv[i]; a*=lv[i]; } pl+=q;
+    if(i>=${MAX_CASTERS}) continue; // only real lamps leave a glint, not the light that follows a hero
+    if(gloss>.04) glint+=uLS[i]*uLC[i]*a*pow(max(dot(N,normalize(d+uView)),0.),mix(20.,120.,gloss));
   }
-  pl*=(.65+.35*gi.a)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
+  // Where many lamps meet the sum is held back. What the shadows take away must not count, or they would fill up again.
+  pl*=(.15+.85*gi.a)*1.35/max(1.35,max(all.r,max(all.g,all.b)));
   vec3 c=alb*(lit+pl);
   vec3 H=normalize(uSunDir+uView);
   float s=pow(max(dot(N,H),0.),mix(14.,80.,gloss));
@@ -529,7 +530,8 @@ void main(){
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
   if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
     float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
-    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; g5+=uLC[i]*a*pow(max(0.,dot(M,normalize(normalize(l)+uView))),42.); }
+    vec4 l5,g6=bounceAt(vP,l5);
+    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; a*=g6.a; if(i<${MAX_CASTERS}) a*=l5[i]; g5+=uLC[i]*a*pow(max(0.,dot(M,normalize(normalize(l)+uView))),42.); }
     c+=min(g5,vec3(1.6))*damp*.42*step(seam,v.x); }
   if(th>.32) c+=goo*goo*.045;
   if(wet>.05){
@@ -617,7 +619,7 @@ void main(){
   float body=ndv*.9;
   vec3 c=mix(uCol*1.15,uDeep,body*.72);
   float k=smoothstep(-.3,.9,dot(N,uSunDir));
-  vec4 gi=bounceAt(vP); vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5*gi.a+gi.rgb+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
+  vec4 lv,gi=bounceAt(vP,lv); vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5*gi.a+gi.rgb+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
   for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
   c*=min(lit,vec3(3.4));
   if(vCut>.5){
@@ -792,7 +794,7 @@ void main(){
     float ring=abs(r-.34-.1*(noise(vec2(an*3.,uSeed))-.5)); float br=cut(ring,.012)*cut(.45,noise(vec2(an*4.,uSeed+5.)))*smoothstep(0.,.1,uK); float in1=max(cut(s,w),br); float h=1.-smoothstep(.05,.85,uK),fade=1.-smoothstep(.72,1.,uK); float glow=smoothstep(w+.09,w,s)*step(r,len)*h*.4;
     c=mix(vec3(.018,.013,.01),ramp(uCol,(.25+.62*smoothstep(w,w*.2,s))*(1.15-r*.6)),h*h*(.35+.65*smoothstep(w,.0,s))); a=in1*fade; c=c*a+ramp(uCol,.35)*glow*(1.-in1)*fade; a=max(a,glow*.25*fade); if(a<.01) discard; o=vec4(c,a); return; }
   else if(kind==2){ // danger circle, or a cone when uArc is below pi
-    float w=abs(atan(vUv.x,vUv.y)); if(w>uArc) discard; float e=cut(1.-px*2.5,r); if(uArc<3.1) e=max(e,cut((uArc-w)*r,px*2.)); float f=cut(r,uK); a=max(e*.95,f*.34+(1.-f)*.12*cut(.5,fract((vUv.x+vUv.y)*uRad*1.6-uTime*.6))); a=max(a,cut(abs(r-uK),px*2.)*.8); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; }
+    float w=abs(atan(vUv.x,vUv.y)); if(w>uArc) discard; float e=cut(1.-px*2.5,r); if(uArc<3.1) e=max(e,cut((uArc-w)*r,px*2.)); float f=cut(r,uK); a=max(e*.95,f*.34+(1.-f)*.12*cut(.5,fract((vUv.x+vUv.y)*uRad*1.6-uTime*.6))); a=max(a,cut(abs(r-uK),px*2.)*.8); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; c*=1.3/max(1.3,max(c.r,max(c.g,c.b))); }
   else if(kind==3){ // a drawn circle of power
     float t=uTime*.35,b=an+t; float n=floor(clamp(uRad*8.,14.,34.)),q=(b/6.28318+.5)*n,id=floor(q); float cw=6.28318*.885/n; vec2 g=vec2((fract(q)-.5)*cw,r-.885)/.052;
     a=line(r-.972,.009)+line(r-.80,.006)+glyph(g,id+floor(uSeed))*(.75+.35*sin(uTime*5.+id*2.4))*cut(abs(r-.885),.075); float in1=cut(r,.80);
@@ -811,7 +813,7 @@ void main(){
   else if(kind==8){ // travelling ring, uK is the radius
     vec2 d=vUv/max(r,.001); float n=noise(d*9.+uSeed),m=noise(d*23.+uSeed); float q=uK-r; a=smoothstep(.026,.0,abs(q))*1.1+smoothstep(.22,0.,q)*step(0.,q)*(.15+.75*m); a*=(.7+.5*n)*(1.-uK*uK*.6); c=ramp(uCol,a*.95); a=min(a,1.); }
   else if(kind==9){ // danger strip: x -1..1, y 0..1
-    if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(cut(.94,abs(vUv.x)),cut(.985,vUv.y)); float f=cut(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*cut(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; }
+    if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(cut(.94,abs(vUv.x)),cut(.985,vUv.y)); float f=cut(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*cut(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; c*=1.3/max(1.3,max(c.r,max(c.g,c.b))); }
   else if(kind==11){ // scorched ground that glows in the cracks while it cools
     float n=fbm(vUv*3.4+uSeed); vec3 v=cells(vUv*uRad*1.5+uSeed+n); float e=1.-smoothstep(.45,.98,r+n*.55-.22); float cool=1.-smoothstep(.0,.62,uK); float w=.16*cool+.01; float hot=cool*smoothstep(w,0.,v.y)*smoothstep(.85,.25,r+n*.3); float af=(e*(1.-smoothstep(.6,1.,uK)))*.74; if(af<=.004) discard; vec3 dk=vec3(.014,.011,.012)*(.7+n); o=vec4(mix(dk*af,ramp(uCol*1.1,hot*1.1),min(1.,hot*1.3)*smoothstep(.1,.4,af)),af); return; }
   else if(kind==12){ // everything runs towards the middle

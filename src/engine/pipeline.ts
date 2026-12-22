@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { G, LAYER, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
+import { G, LAYER, MAX_FEET, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
 import { NOISE } from './shaders';
+import { clamp } from './util';
 
 const QUAD_VS = `out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 
@@ -34,7 +35,7 @@ void main(){ vec3 c=vec3(0); float w=0.;
  * they send back. Then it walks towards the nearest lamps to see if something stands in between.
  */
 const GI_FS = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oG; layout(location=1) out vec4 oS;
-uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec4 uLS;
+uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}],uFeet[${MAX_FEET}]; uniform vec4 uLS;
 float D(vec2 u){ return textureLod(uDepth,u,0.).r; }
 void main(){
   float z=D(vUv); if(z>.9999){ oG=vec4(0,0,0,1); oS=vec4(1); return; }
@@ -47,7 +48,9 @@ void main(){
     occ+=c*max(0.,1.-l/(1.7*1.7))*(1.5-t*.5);
     lit+=textureLod(uLit,u,log2(1.+r*uLod)).rgb*c*min(1.,4.*r*sqrt(t)*R/(uTaps*(l+.04)));
   }
-  float open=clamp(1.-occ*3.2/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),open*open*(3.-2.*open)*.9+.1);
+  // Legs are too thin for the samples above to notice, so whoever stands here gets a round shade of their own
+  float feet=1.; if(N.y>.3) for(int i=0;i<${MAX_FEET};i++){ vec4 f=uFeet[i]; if(f.w<=0.) break; vec3 q=P-f.xyz; float e=dot(q.xz,q.xz)/(f.w*f.w); if(e<1.&&abs(q.y)<.35){ e=1.-e; feet*=1.-.92*smoothstep(0.,.85,e); } }
+  float open=clamp(1.-occ*4.4/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),(open*open*(3.-2.*open)*.9+.1)*feet);
   vec4 s=vec4(1);
   for(int k=0;k<4;k++){ if(float(k)>=uLamps) break; vec3 L=uLP[k].xyz-P; float len=length(L); if(uLS[k]<=0.||len>uLP[k].w) continue;
     float far=min(len-.42,3.6),hid=0.; if(far<.1) continue; L/=len; vec2 du=vec2(dot(L,uBR),dot(L,uBU))/uSpan; float dz=dot(L,uView);
@@ -73,7 +76,7 @@ void main(){ vec3 c=vec3(0); float s=0.;
   o=vec4(c/s,1.); }`;
 
 const COMP_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uCol,uNrm,uFx,uVol,uB1,uB2,uB3; uniform highp sampler2D uDepth; uniform vec2 uRes; uniform vec3 uShaft,uLoTint,uHiTint; uniform float uRange,uHurt,uTime,uLow,uFade,uExp,uSat,uVig,uFlashW,uPPM; uniform vec4 uShock; ${NOISE}
+uniform sampler2D uCol,uNrm,uFx,uVol,uB1,uB2,uB3; uniform highp sampler2D uDepth; uniform vec2 uRes; uniform vec3 uShaft,uLoTint,uHiTint; uniform float uRange,uHurt,uTime,uLow,uFade,uExp,uSat,uVig,uCon,uFlashW,uPPM; uniform vec4 uShock; ${NOISE}
 float D(vec2 u){ return texture(uDepth,u).r*uRange; }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void main(){
@@ -91,7 +94,7 @@ void main(){
   float v=smoothstep(.42,1.05,texture(uVol,uv).r);
   c=c*(1.-v*.16)+uShaft*v;
   c+=texture(uB1,uv).rgb*.22+texture(uB2,uv).rgb*.22+texture(uB3,uv).rgb*.24;
-  c=aces(c*.92*uExp);
+  c=aces(c*.92*uExp); vec3 g=sqrt(c); c=mix(c,pow(g*g*(3.-2.*g),vec3(2.)),uCon);
   float l=dot(c,vec3(.3,.59,.11));
   c=mix(c,c*uLoTint,(1.-smoothstep(.0,.35,l))*.7); c=mix(c,c*uHiTint,smoothstep(.4,.9,l));
   c=mix(vec3(l),c,uSat-uLow*.75);
@@ -134,6 +137,8 @@ export interface Grade {
   exp: number;
   sat: number;
   vig: number;
+  /** Extra contrast, 0 to 1. */
+  con?: number;
 }
 export const PITCH = THREE.MathUtils.degToRad(36),
   YAW = Math.PI / 4;
@@ -257,7 +262,7 @@ export class Pipeline {
       uShadowMat: G.uShadowMat,
       uView: G.uView,
       uTime: G.uTime,
-      uSteps: { value: mobile ? 14 : 22 },
+      uSteps: { value: mobile ? 10 : 16 },
       uNoise: G.uNoise,
     });
     this.mBlur = q(BLUR_FS, { uT: { value: null }, uD: { value: new THREE.Vector2() } });
@@ -280,6 +285,7 @@ export class Pipeline {
       uWalk: { value: 10 },
       uLod: { value: 1 },
       uLP: G.uLP,
+      uFeet: G.uFeet,
       uLS: G.uLS,
     });
     this.mGib = q(GIB_FS, {
@@ -325,6 +331,7 @@ export class Pipeline {
       uExp: { value: 1 },
       uSat: { value: 1.16 },
       uVig: { value: 0.42 },
+      uCon: { value: 0 },
       uFlashW: { value: 0 },
       uShock: { value: this.shock },
     });
@@ -367,6 +374,7 @@ export class Pipeline {
     this.exp = g.exp;
     u.uSat.value = g.sat;
     u.uVig.value = g.vig;
+    u.uCon.value = g.con ?? 0;
   }
 
   resize() {
@@ -463,6 +471,14 @@ export class Pipeline {
   private placeSun() {
     const s = this.sun,
       dir = G.uSunDir.value;
+    // No wider than the picture needs: finer shadows, and fewer things to draw into them. A low camera sees further.
+    const far = Math.abs(this.pitch - PITCH) > 0.05 || this.zoom < 0.84,
+      R = far ? 20 : clamp(Math.ceil(Math.hypot(this.lowW / 2, this.lowH / 2 / Math.sin(PITCH)) / this.basePpm / 0.84 + 0.5), 12, 20);
+    if (s.right !== R) {
+      s.right = s.top = R;
+      s.left = s.bottom = -R;
+      s.updateProjectionMatrix();
+    }
     s.position.copy(dir).multiplyScalar(45);
     s.up.set(0, 1, 0);
     s.lookAt(0, 0, 0);
@@ -527,6 +543,8 @@ export class Pipeline {
       G.uGIOn.value = 0;
       return;
     }
+    // The bounce is soft and remembers where the camera was, so on phones each one serves two pictures
+    if (this.mobile && G.uGIOn.value && this.frame % 2) return;
     const [a, b] = this.gi,
       L = this.mLit.uniforms,
       U = this.mGi.uniforms,
@@ -750,10 +768,10 @@ export class Pipeline {
   setQuality(q: number) {
     this.quality = q;
     this.resize();
-    this.mVol.uniforms.uSteps.value = [8, 12, this.mobile ? 14 : 22][q];
-    this.mGi.uniforms.uTaps.value = this.mobile || q < 2 ? 9 : 14;
+    this.mVol.uniforms.uSteps.value = [8, 10, this.mobile ? 10 : 16][q];
+    this.mGi.uniforms.uTaps.value = this.mobile || q < 2 ? 9 : 12;
     this.mGi.uniforms.uLamps.value = this.mobile || q < 2 ? 2 : 4;
-    this.mGi.uniforms.uWalk.value = this.mobile || q < 2 ? 7 : 12;
+    this.mGi.uniforms.uWalk.value = this.mobile || q < 2 ? 7 : 9;
     const n = [1024, 1536, this.mobile ? 1536 : 3072][q];
     if (n !== this.shadow.width) {
       this.makeShadow(n);

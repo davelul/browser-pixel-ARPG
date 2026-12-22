@@ -9,7 +9,7 @@ import '../combat/archer';
 import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
-import { G, MAX_PUSH, WATER_Y } from '../engine/globals';
+import { G, MAX_FEET, MAX_PUSH, WATER_Y } from '../engine/globals';
 import type { Pipeline } from '../engine/pipeline';
 import { clamp, damp, pick, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
@@ -2313,6 +2313,16 @@ export class Game {
     for (const h of this.heroes.values()) push.push(new THREE.Vector4(h.pos.x, h.pos.y + h.model.lift, h.pos.z, 0.62));
     for (const e of this.enemies) if (e.y < 0.6 && !e.hidden) push.push(new THREE.Vector4(e.pos.x, e.pos.y, e.pos.z, e.r * 1.25));
     G.uPush.value.forEach((v, i) => (i < Math.min(MAX_PUSH, push.length) ? v.copy(push[i]) : v.set(0, -99, 0, 0.001)));
+    let n = 0;
+    const T = G.uFeet.value,
+      foot = (p: THREE.Vector3, r: number, up = 0) => {
+        if (n < MAX_FEET && r > 0 && up < 1.5 && Math.hypot(p.x - t.x, p.z - t.z) < 16)
+          T[n++].set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y), p.z, r * (1 - up * 0.4));
+      };
+    for (const h of this.heroes.values()) if (h.alive) foot(h.pos, 0.85, h.model.lift);
+    for (const e of this.enemies) if (!e.hidden) foot(e.pos, e.r * 1.8, e.y);
+    for (const p of this.life?.feet() ?? []) foot(p, 0.8);
+    for (; n < MAX_FEET; n++) T[n].w = 0;
     for (const s of this.map.smokes)
       if (Math.random() < 0.06)
         this.fx.parts.add({
