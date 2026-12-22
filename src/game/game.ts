@@ -78,6 +78,9 @@ import { isUlt, newAt, taughtBy } from './spells';
 import { sheet, styleOf } from './stats';
 import { fuseCast } from '../combat/fuse';
 import { spellCast } from '../combat/spells';
+import { Portal } from '../fx/portal';
+import type { Rift } from '../fx/rift/rift';
+import { Passage } from './passage';
 import { Timeline } from './track';
 
 export interface Pop {
@@ -160,6 +163,9 @@ export class Game {
   pieces: Pieces;
   control: Control;
   cine: Cine;
+  passage: Passage;
+  /** Counts the journeys of the team, so nobody mixes up two of them. */
+  trip = 0;
   save: Save = load();
   me!: Hero;
   heroes = new Map<number, Hero>();
@@ -216,7 +222,7 @@ export class Game {
   private kickV = new THREE.Vector2();
   private punch = 0;
   private punched = 0;
-  private pending: { id: MapId; tier: number; n: number; re?: boolean } | null = null;
+  private pending: { id: MapId; tier: number; re?: boolean } | null = null;
   private backlog: Ev[] = [];
   private keepT = 10;
   streak = 0;
@@ -234,6 +240,7 @@ export class Game {
     public input: Input,
     public snd: Sound,
     public mobile: boolean,
+    rift: Rift,
   ) {
     this.fx = new Fx(mobile);
     this.combat = new Combat(this);
@@ -242,6 +249,7 @@ export class Game {
     this.host = new Host(this);
     this.control = new Control(this);
     this.cine = new Cine(pipe, (on) => this.onEvent('cine', on));
+    this.passage = new Passage(this, rift);
     this.haz = new Hazards(
       this.fx,
       () => (this.me.alive && this.mode === 'run' ? [this.me] : []),
@@ -263,6 +271,7 @@ export class Game {
     };
     this.makeMe(0);
     this.loadMap('title', 0);
+    this.warmNow();
     this.settings();
   }
   get char() {
@@ -450,6 +459,7 @@ export class Game {
   }
   apply(e: Ev) {
     if (this.pending && e.t !== 'map' && e.t !== 'look' && e.t !== 'leave') {
+      if (e.t === 'here' && e.n === this.trip) this.passage.ahead(e.p);
       this.backlog.push(e);
       return;
     }
@@ -491,9 +501,11 @@ export class Game {
           n.lvl = e.lvl;
           n.hp = n.max = e.hp;
           n.place(at.x, at.z);
+          // Whoever joins a trip has to load the place first
+          n.away = h ? h.away : this.mode === 'run' && !this.busy;
           this.heroes.set(e.p, n);
           if (!h) {
-            this.puffAt(n.pos, [1.6, 1.4, 1]);
+            if (!n.away) this.puffAt(n.pos, [1.6, 1.4, 1]);
             this.snd.play('summon', 0.6, 1.4);
             this.onEvent('toast', { t: `${e.name} joined!`, c: '#a5f56a' });
           }
@@ -643,13 +655,28 @@ export class Game {
         break;
       }
       case 'map': {
-        this.pending = { id: e.id, tier: e.tier, n: 0, re: e.re };
+        this.trip = e.trip;
+        // What was waiting belonged to a place we never got to
+        this.backlog = [];
+        this.pending = { id: e.id, tier: e.tier, re: e.re };
         this.onEvent('loading', MAPS[e.id]);
+        this.passage.start(MAPS[e.id].colour);
+        break;
+      }
+      case 'here': {
+        const h = hero(e.p);
+        if (!h?.away || e.n !== this.trip) break;
+        h.away = false;
+        h.place(e.x, e.z);
+        if (this.passage.hidden) this.passage.ahead(e.p);
+        else this.passage.emerge(h);
+        this.onEvent('party');
         break;
       }
       case 'put': {
         const h = hero(e.p);
         this.cine.stop();
+        if (h === this.me) this.placed = true;
         if (this.run) this.run.t = Math.max(this.run.t, e.s);
         if (h) {
           h.place(e.x, e.z);
@@ -794,34 +821,38 @@ export class Game {
     this.link?.send(this.lookEv());
     // A host may already have sent the party somewhere else
     if (this.pending) return;
-    this.pending = { id: 'town', tier: 0, n: 0 };
+    // Whoever is in our team stands there already
+    this.pending = { id: 'town', tier: 0, re: true };
     this.onEvent('loading', MAPS.town);
+    this.passage.start(MAPS.town.colour);
   }
   toTitle() {
     this.run = null;
     this.mode = 'title';
+    this.passage.clear();
     this.loadMap('title', 0);
+    this.warmNow();
     if (this.front) this.front.view = 'menu';
     this.pipe.fade = 1;
   }
   travel(id: MapId, tier = 0) {
-    if (this.isHost && !this.pending) this.emit({ t: 'map', id, tier, seed: 1 });
+    if (this.isHost && !this.busy) this.emit({ t: 'map', id, tier, trip: this.trip + 1 });
   }
   /** On the way to another place. */
   get busy() {
-    return !!this.pending;
+    return !!this.pending || this.passage.hidden;
   }
   /** Where the team is, for someone who joins now. */
   whereabouts(): Extract<Ev, { t: 'map' }> {
     const q = this.pending;
-    if (q) return { t: 'map', id: q.id, tier: q.tier, seed: 1 };
+    if (q) return { t: 'map', id: q.id, tier: q.tier, trip: this.trip };
     return this.mode === 'run'
-      ? { t: 'map', id: this.map.def.id, tier: this.tier, seed: 1, re: true }
-      : { t: 'map', id: 'town', tier: 0, seed: 1 };
+      ? { t: 'map', id: this.map.def.id, tier: this.tier, trip: this.trip, re: true }
+      : { t: 'map', id: 'town', tier: 0, trip: this.trip };
   }
   /** A free spot next to someone who is standing, for a hero who joins along the way. */
   beside() {
-    const h = [...this.heroes.values()].find((o) => o.alive) ?? this.me;
+    const h = [...this.heroes.values()].find((o) => o.alive && !o.away) ?? this.me;
     return this.map.freeSpot(0.6, 1, 2.5, h.pos.x, h.pos.z);
   }
   /** What has happened on this trip so far, told again to a hero who joins along the way. */
@@ -936,7 +967,8 @@ export class Game {
     else TitleScene.reset(this.pipe);
     this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
-    [...this.heroes.values()].forEach((h, i) => {
+    // The same order on every machine, so nobody comes out on top of somebody else
+    [...this.heroes.values()].sort((a, b) => a.id - b.id).forEach((h, i) => {
       const a = i * 1.57;
       h.end();
       h.alive = true;
@@ -985,13 +1017,71 @@ export class Game {
       };
       if (!kept) powerReset();
       if (this.isHost) this.host.start(tier);
-      this.arrive();
     }
-    this.warm();
-    this.onEvent('map', MAPS[id]);
   }
-  /** Everything this map can throw at the player, drawn once behind the loading screen. */
-  private warm() {
+  /** Behind the curtain: leave the old place for good and build the next. */
+  enter() {
+    const q = this.pending;
+    if (!q) return;
+    this.pending = null;
+    this.passage.clear();
+    this.loadMap(q.id, q.tier, q.re);
+    // The rest of the team is somewhere in the tunnel until they say otherwise. Those we join are here already.
+    for (const h of this.heroes.values()) h.away = h === this.me || !q.re;
+    this.placed = false;
+    const b = this.backlog;
+    this.backlog = [];
+    b.forEach((e) => this.apply(e));
+  }
+  /** Everything is built. The curtain is still closed. */
+  settled() {
+    this.onEvent('map', this.map.def);
+  }
+  /** The curtain opens. Returns true if the team was already on its way and we were put down beside them. */
+  arrive() {
+    const me = this.me,
+      d = this.map.def;
+    let joined = this.placed;
+    // While we were under way the others moved on
+    for (const h of this.heroes.values()) if (h !== me && !h.away) h.place(h.heard.x, h.heard.z);
+    if (this.mode === 'run' && !joined) {
+      const near = [...this.heroes.values()]
+        .filter((h) => h !== me && h.alive && !h.away)
+        .sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+      if (near && near.pos.distanceTo(me.pos) > 14) {
+        const p = this.map.freeSpot(0.6, 1, 2.5, near.pos.x, near.pos.z);
+        me.place(p.x, p.z);
+        joined = true;
+      }
+    }
+    this.camAt.copy(me.pos).setY(me.pos.y * 0.5 + 0.75);
+    this.pipe.target.copy(this.camAt);
+    this.link?.send({ t: 'here', p: me.id, x: me.pos.x, z: me.pos.z, n: this.trip });
+    if (this.mode === 'run' && !this.quick) {
+      if (!joined) this.overture();
+      else this.onEvent('card', { t: d.name, s: d.sub, k: 'map', c: d.colour, n: TIER_NAME(this.tier) });
+    }
+    return joined;
+  }
+  /** Everything stops where it is, on the way out of a place. */
+  halt() {
+    this.cine.stop();
+    this.slow = this.stop = 0;
+    if (this.near) {
+      this.near = null;
+      this.onEvent('near', null);
+    }
+    for (const h of this.heroes.values()) h.end();
+    if (!this.front) this.cineZoom(this.mode === 'town' ? 0.98 : 1.12, 1.2);
+  }
+  /** Put down in the middle of a trip by the host, so there is no way in to show. */
+  private placed = false;
+  private warmNow() {
+    for (const _ of this.warm(false));
+    this.settled();
+  }
+  /** Everything this map can throw at the player, drawn once behind the curtain. Goes on when the shaders are ready. */
+  *warm(wait = true): Generator<void, void, void> {
     const d = this.map.def,
       at = this.me.pos.clone(),
       box = new THREE.Group(),
@@ -1000,13 +1090,24 @@ export class Game {
         .filter((k) => ENEMIES[k])
         .map((k) => new Enemy(k, at.x, at.z, 1, 1)),
       done = this.fx.samples(at);
-    box.add(trail.mesh, ...mobs.map((m) => m.body.mesh));
+    const door = Portal.sample(new THREE.Color(1, 1, 1));
+    door.position.copy(at);
+    box.add(trail.mesh, door, ...mobs.map((m) => m.body.mesh));
     this.fx.splat.flush(this.pipe.renderer, 1);
-    this.pipe.warm(this.scene, box);
-    done();
-    mobs.forEach((m) => m.dispose());
-    trail.mesh.geometry.dispose();
-    (trail.mesh.material as THREE.Material).dispose();
+    try {
+      if (wait) {
+        this.pipe.request(this.scene, box);
+        // Drawing with a shader that is not ready stops the whole graphics chip, and the curtain with it
+        for (let i = 0; i < 600 && !this.pipe.ready; i++) yield;
+      }
+      this.pipe.warm(this.scene, box);
+    } finally {
+      done();
+      door.material.dispose();
+      mobs.forEach((m) => m.dispose());
+      trail.mesh.geometry.dispose();
+      (trail.mesh.material as THREE.Material).dispose();
+    }
   }
   /** Where the heroes stand when place i begins: at its start, or at the way in after a defeat. */
   private entry(i: number) {
@@ -1092,7 +1193,8 @@ export class Game {
       return false;
     });
   }
-  private arrive() {
+  /** The camera takes in the way ahead and comes back to the heroes. */
+  private overture() {
     const d = this.map.def,
       me = this.me,
       z0 = d.journey?.zones[1] ?? {
@@ -1101,9 +1203,8 @@ export class Game {
       },
       far = V(z0.x - me.pos.x, 0, z0.z - me.pos.z),
       land = V(me.pos.x, 1.4, me.pos.z).add(far.setLength(Math.min(15, far.length()))),
-      here = V(me.pos.x, 0.9, me.pos.z);
-    this.pipe.fade = 1;
-    if (this.quick) return;
+      here = V(me.pos.x, me.pos.y * 0.5 + 0.9, me.pos.z),
+      some = here.clone().lerp(land, 0.72);
     this.onEvent('card', {
       t: d.name,
       s: d.sub,
@@ -1113,40 +1214,9 @@ export class Game {
     });
     this.cine.play(
       [
-        {
-          T: 2.1,
-          from: land,
-          to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
-          zoom: [1.25, 1.05],
-          pitch: [0.36, 0.5],
-          yaw: [0.95, 0.85],
-        },
-        {
-          T: 1.5,
-          from: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
-          to: here,
-          zoom: [1.05, 1.18],
-          pitch: [0.5, 0.6283],
-          yaw: [0.85, 0.785],
-          at: () => {
-            for (const h of this.heroes.values()) {
-              this.fx.disc(DISC.RUNE, h.pos, 1.6, 1.6, new THREE.Color(...TINT(d.colour)));
-              const b = this.fx.beam(new THREE.Color(d.colour));
-              b.position.copy(h.pos);
-              let t = 0;
-              this.jobs.push((dt) => {
-                t += dt;
-                b.scale.set(1.4 * (1 - t / 1.4), 14, 1);
-                b.material.uniforms.uK.value = Math.max(0, 1 - t / 1.4);
-                if (t < 1.4) return true;
-                this.fx.drop({ m: b });
-                return false;
-              });
-              this.puffAt(h.pos, TINT(d.colour));
-            }
-            this.snd.play('summon', 0.8, 1.3);
-          },
-        },
+        { T: 1.15, from: here, to: here, zoom: [1.3, 1.16], pitch: [0.55, 0.52], yaw: [0.785, 0.8] },
+        { T: 1.6, from: here, to: some, zoom: [1.16, 1.1], pitch: [0.52, 0.44], yaw: [0.8, 0.9] },
+        { T: 1.1, from: some, to: here, zoom: [1.1, 1.05], pitch: [0.44, 0.6283], yaw: [0.9, 0.785] },
       ],
       () => this.onEvent('say', { t: d.story, c: '#e8dfc8' }),
     );
@@ -1989,7 +2059,7 @@ export class Game {
   // ------------------------------------------------------------------ using things
   use() {
     const n = this.near;
-    if (!n) return;
+    if (!n || this.passage.leaving) return;
     if (n.kind === 'spot') {
       this.snd.play('ui');
       this.onEvent('spot', n.spot!.id);
@@ -2091,21 +2161,13 @@ export class Game {
     this.clock += real;
     this.link?.begin(real);
     this.input.poll();
-    if (this.pending) {
-      this.pipe.fade = Math.min(1, this.pipe.fade + frame * 6);
-      if (++this.pending.n > 2 && this.pipe.fade >= 1) {
-        const q = this.pending;
-        this.pending = null;
-        this.loadMap(q.id, q.tier, q.re);
-        const b = this.backlog;
-        this.backlog = [];
-        b.forEach((e) => this.apply(e));
-      }
+    if (this.passage.update(frame, real)) {
       this.link?.tick(real);
       return;
     }
+    const going = this.passage.leaving;
     this.pipe.fade = Math.max(0, this.pipe.fade - frame * 1.6);
-    if (this.paused && !this.coop) return;
+    if (this.paused && !this.coop && !going) return;
     let ts = 1;
     if (this.stop > 0) {
       this.stop -= frame;
@@ -2122,12 +2184,12 @@ export class Game {
     if (this.cine.on && this.input.any > 0 && this.cine.age > 0.7) this.cine.stop();
     this.input.any = 0;
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
-    if (this.isHost && this.mode === 'run') this.host.update(dt);
-    this.control.update(dt, locked);
+    if (this.isHost && this.mode === 'run' && !going) this.host.update(dt);
+    if (!me.led) this.control.update(dt, locked || going);
     for (const h of this.heroes.values()) h.update(dt);
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
-      if (!e.dead) {
+      if (!e.dead && !going) {
         this.host.source = e;
         e.update(dt, this.host, this.line.t);
         if (e === this.bossE && this.bossY > 0) {
@@ -2145,7 +2207,7 @@ export class Game {
       }
     this.combat.update(dt);
     this.crescents(dt);
-    this.haz.update(dt);
+    if (!going) this.haz.update(dt);
     // A job that ends may start another, so the new ones are gathered on the side.
     const jobs = this.jobs;
     this.jobs = [];
@@ -2175,7 +2237,7 @@ export class Game {
       store(this.save);
     }
     this.passives(dt);
-    this.look();
+    if (!going) this.look();
     this.light();
     if (this.ring?.manual) {
       const u = this.ring.m.material.uniforms,
@@ -2201,6 +2263,7 @@ export class Game {
     }
     this.pops = this.pops.filter((p) => p.t < p.life);
     this.camera(frame, real);
+    this.passage.aim();
     this.link?.tick(real);
   }
   private passives(dt: number) {
@@ -2241,7 +2304,7 @@ export class Game {
     }
     // A friend standing close lifts the fallen
     if (!me.alive && this.coop) {
-      const by = [...this.heroes.values()].find((h) => h !== me && h.alive && h.pos.distanceTo(me.pos) < 1.9);
+      const by = [...this.heroes.values()].find((h) => h !== me && h.alive && !h.away && h.pos.distanceTo(me.pos) < 1.9);
       me.revive = by ? me.revive + dt / 2.6 : Math.max(0, me.revive - dt * 0.4);
       if (me.revive >= 1) {
         me.hp = Math.round(me.max * 0.45);
@@ -2325,7 +2388,7 @@ export class Game {
         if (n < MAX_FEET && r > 0 && up < 1.5 && Math.hypot(p.x - t.x, p.z - t.z) < 16)
           T[n++].set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y), p.z, r * (1 - up * 0.4));
       };
-    for (const h of this.heroes.values()) if (h.alive) foot(h.pos, 0.85, h.model.lift);
+    for (const h of this.heroes.values()) if (h.alive && !h.away) foot(h.pos, 0.85, h.model.lift);
     for (const e of this.enemies) if (!e.hidden) foot(e.pos, e.r * 1.8, e.y);
     for (const p of this.life?.feet() ?? []) foot(p, 0.8);
     for (; n < MAX_FEET; n++) T[n].w = 0;
@@ -2407,7 +2470,14 @@ export class Game {
     this.remoteLeft = w[0];
   }
   readHeroes(s: HeroSnap[], at: number) {
-    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, at, this.line);
+    for (const q of s) {
+      const h = this.heroes.get(q[0]);
+      if (!h || h === this.me) continue;
+      h.read(q, at, this.line);
+      // The host sees them, so their arrival must have been before our time
+      if (h.away && !(q[8] & 16) && !this.busy && this.passage.since > 2)
+        this.apply({ t: 'here', p: h.id, x: q[1], z: q[2], n: this.trip });
+    }
   }
   readEnemies(s: number[][], at: number) {
     for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, at);
@@ -2422,7 +2492,7 @@ export class Game {
   get hold(): { x: number; z: number; in: boolean; me: boolean } | null {
     const z = this.map.def.journey?.zones[this.quest.i];
     if (this.mode !== 'run' || z?.goal !== 'hold' || this.quest.s !== 'do' || this.bossE || this.won) return null;
-    const at = (h: Hero) => h.alive && Math.hypot(h.pos.x - z.x, h.pos.z - z.z) < HOLD_R;
+    const at = (h: Hero) => h.alive && !h.away && Math.hypot(h.pos.x - z.x, h.pos.z - z.z) < HOLD_R;
     return { x: z.x, z: z.z, in: [...this.heroes.values()].some(at), me: at(this.me) };
   }
   get nests() {

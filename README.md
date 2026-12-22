@@ -151,9 +151,20 @@ Lys og skygger på «Enkel» skal gå på en PC med innebygd grafikk. Da er `Pip
 
 `engine/chip.ts` leser hvilket grafikkort nettleseren bruker. Går spillet tregt på et innebygd kort, eller helt uten, får spilleren hjelp til å bytte én gang. Hjelpen ligger også under Innstillinger, Bilde.
 
+## Reisen mellom to steder
+
+Det finnes ingen lasteskjerm. `game/passage.ts` styrer reisen: heltene går inn i en portal (`fx/portal.ts`), løper gjennom en tunnel av lys mens neste sted bygges, og går ut av en portal der.
+
+- Tunnelen tegnes av en worker på sitt eget lerret (`fx/rift/`), så den beveger seg selv om siden står stille mens kartet bygges. Uten støtte for det tegner siden den selv.
+- `Game.warm()` ber om alle shadere først og venter til de er klare før noe tegnes. Å tegne med en uferdig shader stanser hele grafikkbrikken, også tunnelen.
+- I co-op laster hver maskin i sitt eget tempo. Den som er klar, sender `here` og går ut. Andre ser da helten komme ut av portalen. Fram til det er `hero.away` sann: helten er usynlig, og fiender lar den være. Portalen står åpen så lenge noen mangler (høyst ett minutt).
+- Er laget kommet mer enn 14 meter av gårde, kommer den siste ut ved siden av dem.
+- `trip` teller reisene, så en sen `here` fra forrige reise ikke gjelder den neste.
+- Tester som bare vil fram: vent til `!dbg.game.busy`, eller sett `game.quick`.
+
 ## Jevn bildeflyt
 
-- `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
+- `Pipeline.warm()` tegner én av alt et kart kan vise mens tunnelen dekker skjermen, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
 - Kostnaden følger antall piksler. Lys på blader og gress regnes ut per hjørne (`matt()` i `shaders.ts`), støy slås opp i en ferdig tekstur (`noise()`), og bakken tegnes sist av det som er tett. Bruk `cut()` i stedet for `step()` i mønstre, så blir kantene glatte.
 - Fire prøver per piksel (MSAA) brukes bare på PC med fullt lys. Skjermer med mange piksler og mobiler klarer seg med kantutjevningen.
 - Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.

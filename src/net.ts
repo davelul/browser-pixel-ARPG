@@ -3,13 +3,13 @@ import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
 import { Timeline } from './game/track';
 
-const PROTO = 6,
+const PROTO = 7,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;
 export type NetState = 'off' | 'opening' | 'open' | 'joining' | 'joined' | 'error';
 /** What a guest may tell the referee. Everything else is decided by the host. */
-const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'home']);
+const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'home', 'here']);
 const WHY: Record<string, string> = {
   'peer-unavailable': 'No room found with that code.',
   network: "Can't reach the room service. Check your connection and try again.",
@@ -367,6 +367,7 @@ export class Net implements Link {
             g.heroes.delete(g.me.id);
             g.me.id = m.p;
             g.heroes.set(m.p, g.me);
+            g.trip = m.map.trip;
             for (const l of m.looks) g.apply(l);
             // In town everybody is already in the right place
             if (m.map.id !== 'town' || g.mode === 'run') g.apply(m.map);
