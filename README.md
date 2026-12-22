@@ -45,6 +45,11 @@ Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker
 | Klokkegravlunden | Klokkeren | Stå bak en gravstein når klokken slår |
 | Glødegruva | Smeltesmeden | Lokk ham inn i vannkarene |
 | Avgrunnen | Det Som Ser | Lokk blikket inn i krystallene |
+| Rimfjellet | Rimjotunen | Tenn alle fyrfatene samtidig |
+| Det druknede tempelet | Krakenen | Hogg ned armene |
+| Solgravene | Sandormen | Lok den opp i kruttønnene |
+| Stormtinden | Stormdragen | Lad lynstengene |
+| Den hule borgen | Den Hule Kongen | Slå den som bærer den brennende kronen |
 
 Hver boss er udødelig ved 75, 50 og 25 % liv til gåten er løst. Antall fiender, liv og gåter tilpasser seg antall spillere.
 
@@ -89,7 +94,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes med like mange piksler som skjermen har, eller en andel av dem (`RES` i `pipeline.ts`, innstillingen «Skarphet»). Kameraet låses til hele piksler så ingenting flimrer. Så kommer konturer, lysstråler gjennom skyggekartet, bloom, fargegradering og til slutt kantutjevning. Lysstråler, bloom og speilinger er myke og tegnes derfor mindre.
-- `src/world`: de fem kartene og tingene bossgåtene bruker. `zones.ts` sier hvordan et kart henger sammen: fire områder med hvert sitt mål (bølger, reir, vokte lykten eller felle vokteren), stiene mellom dem, en valgfri avstikker og bossarenaen i midten. `wilds.ts` bygger kartene, `sites.ts` har landemerkene, og `terrain.ts` regner ut bakken og hvor man kan gå. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
+- `src/world`: de ti kartene og tingene bossgåtene bruker. `zones.ts` sier hvordan et kart henger sammen: fire områder med hvert sitt mål (bølger, reir, vokte lykten eller felle vokteren), stiene mellom dem, en valgfri avstikker og bossarenaen i midten. `wilds.ts` bygger kartene, `sites.ts` har landemerkene, og `terrain.ts` regner ut bakken og hvor man kan gå. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der. De fem første bygges i `wilds.ts` med landemerker fra `sites.ts`, de fem siste i `farlands.ts` med landemerker fra `farsites.ts`. `Look.ground` og `Look.fluid` velger bakke og væske i shaderne: 6 is og snø, 7 havbunn, 8 sand, 9 fjelltopp, 10 slottsgulv med rød løper langs veien, og væske 4 skyer og 5 frossen is.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.

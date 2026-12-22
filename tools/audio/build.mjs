@@ -109,7 +109,7 @@ if (process.argv[2] === '--job') {
   console.log(JSON.stringify(await JOBS[kind](id)));
 } else {
   mkdirSync(OUT, { recursive: true });
-  const songs = ['avgrunn', 'grav', 'sopp', 'gloed', 'sol', 'title', 'town'],
+  const songs = ['frost', 'hav', 'sand', 'storm', 'krone', 'avgrunn', 'grav', 'sopp', 'gloed', 'sol', 'title', 'town'],
     want = process.argv.slice(2),
     jobs = [...songs.map((s) => 'song:' + s), 'sfx:', ...songs.map((s) => 'amb:' + s)].filter(
       (j) => !want.length || want.some((w) => j === w || j.split(':').includes(w)),

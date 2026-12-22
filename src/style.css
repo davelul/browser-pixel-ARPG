@@ -1373,6 +1373,21 @@ img {
 .v-avgrunn {
   background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-avgrunn.webp');
 }
+.v-frost {
+  background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-frost.webp');
+}
+.v-hav {
+  background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-hav.webp');
+}
+.v-sand {
+  background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-sand.webp');
+}
+.v-storm {
+  background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-storm.webp');
+}
+.v-krone {
+  background-image: linear-gradient(#0000 45%, #07080cd0), url('./assets/map-krone.webp');
+}
 .stat {
   display: flex;
   flex-wrap: wrap;

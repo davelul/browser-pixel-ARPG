@@ -318,6 +318,138 @@ export const AMBIENCE = {
     B.each(4, (t) => B.put(t, I.anvil(B.r.in(380, 620), 0, 0.6, B.r), 0.07, B.r.in(-0.9, 0.9), 2.4));
     return B.done(-31, { t60: 3.4, damp: 2600 });
   },
+  frost() {
+    const B = new Bed('frost');
+    B.air(0.75, 520, {
+      q: 2.4,
+      swell: [
+        [2, 0.4],
+        [3, 0.3],
+      ],
+      depth: 0.5,
+    });
+    B.air(0.2, 2600, {
+      q: 2,
+      swell: [
+        [1, 0.4],
+        [5, 0.25],
+      ],
+      depth: 0.4,
+    });
+    B.each(5, (t) => B.put(t, I.burst(1, B.r, { f: B.r.in(500, 1100), q: 9, dec: 0.09 }), 0.14, B.r.in(-0.8, 0.8), 1.6));
+    B.each(14, (t) => B.put(t, I.celesta(B.r.pick([1976, 2349, 2637, 3136]), 0, 0.4, B.r), 0.025, B.r.in(-0.9, 0.9), 2));
+    B.put(11, owl(B.r), 0.08, -0.6, 2);
+    return B.done(-32, { t60: 4.2, damp: 5200 });
+  },
+  hav() {
+    const B = new Bed('hav');
+    B.air(1.2, 150, {
+      type: 'lp',
+      colour: 0.8,
+      swell: [
+        [4, 0.4],
+        [7, 0.25],
+      ],
+    });
+    B.air(0.25, 640, {
+      q: 1.4,
+      swell: [
+        [4, 0.4],
+        [5, 0.3],
+      ],
+    });
+    B.each(22, (t) => {
+      const n = 3 + Math.floor(B.r() * 7),
+        f = B.r.in(240, 700),
+        p = B.r.in(-0.8, 0.8);
+      for (let k = 0; k < n; k++) B.put(t + k * B.r.in(0.05, 0.1), drip(B.r, f * (1 + k * 0.09)), B.r.in(0.08, 0.2), p, 0.8);
+    });
+    B.each(3, (t) => B.put(t, I.glass(B.r.pick([220, 262, 330]), 2.5, 0.5, B.r, { att: 1, rel: 2 }), 0.05, B.r.in(-0.7, 0.7), 2.4));
+    return B.done(-32, { t60: 4.6, damp: 2200 });
+  },
+  sand() {
+    const B = new Bed('sand');
+    B.air(0.7, 900, {
+      q: 1.3,
+      swell: [
+        [1, 0.45],
+        [3, 0.35],
+      ],
+      depth: 0.5,
+    });
+    B.air(0.3, 4600, {
+      swell: [
+        [1, 0.5],
+        [4, 0.3],
+      ],
+    });
+    crickets(B, 10, 0.025, 4900);
+    B.put(6, crow(B.r), 0.07, 0.8, 1.2);
+    B.put(19, crow(B.r), 0.05, -0.7, 1.4);
+    return B.done(-33, { t60: 1.8, damp: 4200 });
+  },
+  storm() {
+    const B = new Bed('storm');
+    B.air(1.1, 420, {
+      q: 1.8,
+      swell: [
+        [2, 0.45],
+        [5, 0.35],
+      ],
+      depth: 0.5,
+      colour: 0.3,
+    });
+    B.air(0.4, 1500, {
+      q: 3.2,
+      swell: [
+        [3, 0.4],
+        [4, 0.3],
+      ],
+      depth: 0.5,
+    });
+    for (const [t, p] of [
+      [3.5, -0.6],
+      [12, 0.5],
+      [20.5, 0.1],
+    ])
+      for (let k = 0; k < 9; k++)
+        B.put(
+          t + k * B.r.in(0.12, 0.3),
+          I.skin(B.r.in(34, 60), 0.6, B.r, { len: 1.8, slap: 0.02, drop: 0.2 }),
+          0.5 * (1 - k / 11),
+          p + B.r.in(-0.2, 0.2),
+          1.4,
+        );
+    B.each(9, (t) => B.put(t, I.jingle(0.4, B.r), 0.03, B.r.in(-0.8, 0.8), 1));
+    return B.done(-31, { t60: 3.6, damp: 3200 });
+  },
+  krone() {
+    const B = new Bed('krone');
+    B.air(0.8, 130, {
+      type: 'lp',
+      colour: 0.7,
+      swell: [
+        [1, 0.35],
+        [2, 0.3],
+      ],
+    });
+    B.air(0.25, 620, {
+      q: 4.5,
+      swell: [
+        [2, 0.4],
+        [3, 0.3],
+      ],
+      depth: 0.4,
+    });
+    crackle(B, 90, 0.35, 0.5);
+    B.each(4, (t) => {
+      // steps in armour, somewhere above
+      const p = B.r.in(-0.8, 0.8);
+      for (let k = 0; k < 4; k++) B.put(t + k * 0.62, I.anvil(B.r.in(260, 330), 0, 0.25, B.r), 0.03, p + k * 0.08, 3);
+    });
+    B.put(9, I.tower(98, 4, 0.5, B.r), 0.06, 0.4, 2.5);
+    return B.done(-32, { t60: 5, damp: 3000 });
+  },
   avgrunn() {
     const B = new Bed('avgrunn');
     B.air(1, 80, {
