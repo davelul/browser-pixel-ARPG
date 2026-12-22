@@ -382,6 +382,7 @@ img {
   max-width: min(60vw, 340px);
 }
 #feed div {
+  border-radius: 7px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -453,6 +454,7 @@ img {
   }
 }
 #say {
+  border-radius: 7px;
   position: absolute;
   left: 50%;
   bottom: calc(var(--s) + 42px);
@@ -491,6 +493,7 @@ img {
   box-shadow: 0 0 0 3px #08070b;
 }
 #quick {
+  border-radius: 7px;
   /* Above titles and notes: it is a button, and it does not stay long. */
   z-index: 1;
   position: absolute;
@@ -2735,8 +2738,9 @@ img {
 }
 .sp-belt i {
   position: absolute;
-  left: 7px;
-  width: 21px;
+  left: 6px;
+  min-width: 22px;
+  padding: 0 3px;
   line-height: 21px;
   text-align: center;
   font-size: 16px;

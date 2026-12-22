@@ -24,6 +24,7 @@ import {
 import { cooldown, rankMul } from '../game/stats';
 import { MAPS, MISSIONS } from '../world/maps';
 import { img } from './icons';
+import { keyName } from './input';
 
 /** The rune master's screen: what you carry and what you can learn on the left, all about the chosen one on the right. */
 const st = { tab: 'evner', sel: '' };
@@ -50,6 +51,13 @@ function tile(g: Game, a: AbilityDef, learning = false) {
           : `<small>Level ${r}</small>`
   }</button>`;
 }
+/** What the button of a slot is called where you play: a key, a button of the gamepad, or its number on a touch screen. */
+const slotKey = (g: Game, i: number) =>
+  g.input.mode === 'pad'
+    ? ['RB', 'B', 'Y', 'RT'][i]
+    : g.input.mode === 'touch'
+      ? ['1', '2', '3', '★'][i]
+      : keyName(g.input.code(['a0', 'a1', 'a2', 'ult'][i]));
 /** The four buttons of the fight, as they are filled now. */
 function belt(g: Game) {
   const c = g.char,
@@ -57,7 +65,7 @@ function belt(g: Game) {
       id
         ? `<button data-do="spell:${id}" class="${st.sel === id ? 'sel' : ''}"><i>${n}</i>${img(id)}<span><b>${ABILITIES[id].name}</b><small>${isUlt(id) ? 'Ultimate' : `Level ${c.ranks[id] ?? 1}`}</small></span></button>`
         : `<p><i>${n}</i><span>Empty</span></p>`;
-  return `<div class="sp-belt">${c.slots.map((id, i) => key(`${i + 1}`, id)).join('')}${key('★', ultOf(c, g.save.cls))}</div>`;
+  return `<div class="sp-belt">${c.slots.map((id, i) => key(slotKey(g, i), id)).join('')}${key(slotKey(g, 3), ultOf(c, g.save.cls))}</div>`;
 }
 /** The sum behind the damage, with the hero's own numbers, so it shows what makes the ability stronger. */
 function maths(g: Game, a: AbilityDef, part: number) {
@@ -84,7 +92,7 @@ function detail(g: Game, a: AbilityDef, master: boolean) {
     tag = lock
       ? `<em class="dn">${lock}</em>`
       : at >= 0
-        ? `<em class="up">${at === 3 ? 'Your ultimate' : `In slot ${at + 1}`}</em>`
+        ? `<em class="up">${at === 3 ? 'Your ultimate' : `In use on ${slotKey(g, at)}`}</em>`
         : r || ult
           ? '<em>Learned, not in use</em>'
           : `<em>${master ? 'Ready to learn' : 'Ylva in Lanternheim can teach you this'}</em>`;
@@ -109,7 +117,7 @@ function detail(g: Game, a: AbilityDef, master: boolean) {
   const steps = `<div class="sp-steps" aria-label="Level ${r} of ${RANK_MAX}">${Array.from({ length: RANK_MAX }, (_, n) => `<i class="${n < r ? 'f' : ''} ${n + 1 === FORM_RANK || n + 1 === RANK_MAX ? 'k' : ''}">${n + 1}</i>`).join('')}</div>`;
   const slots =
     r && town
-      ? `<div class="sp-row"><span>Put in slot</span>${[0, 1, 2].map((i) => btn(`slot:${a.id}:${i}`, `${i + 1}`, c.slots[i] === a.id ? 'on' : '')).join('')}</div>`
+      ? `<div class="sp-row"><span>Use it on</span>${[0, 1, 2].map((i) => btn(`slot:${a.id}:${i}`, slotKey(g, i), c.slots[i] === a.id ? 'on' : '')).join('')}</div>`
       : '';
   const buy =
     lock || !master
@@ -151,7 +159,7 @@ export function runesPanel(g: Game, master = true): string {
     open = A.filter((a) => !c.ranks[a.id] && !shut(a)),
     later = A.filter((a) => !c.ranks[a.id] && shut(a)).sort((a, b) => (a.boss ?? -1) - (b.boss ?? -1) || a.lvl - b.lvl),
     ults = U.filter((a) => ultOf(c, cls) !== a.id);
-  return `${tabs}<div class="sp-split"><div class="sp-list"><h4>In use</h4>${belt(g)}${part('Learned', 'Tap one and choose a slot', spare)}${part('Ready to learn', master ? 'Yours for gold' : 'Ylva in Lanternheim teaches these', open, true)}${part('Other ultimates', 'You carry one at a time', ults)}${part('Later', 'By level, or from the boss of a map', later)}</div><aside class="sp-side">${detail(g, ABILITIES[st.sel], master)}</aside></div>`;
+  return `${tabs}<div class="sp-split"><div class="sp-list"><h4>In use</h4>${belt(g)}${part('Learned', 'Pick one and choose a button for it', spare)}${part('Ready to learn', master ? 'Yours for gold' : 'Ylva in Lanternheim teaches these', open, true)}${part('Other ultimates', 'You carry one at a time', ults)}${part('Later', 'By level, or from the boss of a map', later)}</div><aside class="sp-side">${detail(g, ABILITIES[st.sel], master)}</aside></div>`;
 }
 /** Handles a press on this screen. Returns the sound to play, or nothing when the press belongs elsewhere. */
 export function runesAct(g: Game, c: string, a: string, b: string): string {

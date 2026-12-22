@@ -1310,7 +1310,7 @@ export class Menus {
           : next
             ? ''
             : !own[it.slot]
-              ? `<span class="tag up">You wear no ${SLOT_NAME[it.slot].toLowerCase()} yet</span>`
+              ? '<span class="tag up">You have nothing here yet</span>'
               : this.better(it)
                 ? '<span class="tag up">Better than yours</span>'
                 : '<span class="tag dn">Weaker than yours</span>';
