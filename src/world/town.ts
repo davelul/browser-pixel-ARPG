@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, part, PAT } from '../engine/util';
+import { merge, part, PAT, smooth } from '../engine/util';
 import {
   ball,
   box,
@@ -8,6 +8,7 @@ import {
   CLOTH,
   cyl,
   detail,
+  dusk,
   Frame,
   GOLD,
   GOODS,
@@ -24,6 +25,7 @@ import {
 } from './buildings';
 import {
   banner,
+  arcBed,
   barrel,
   bed,
   bench,
@@ -384,6 +386,10 @@ export const PATHS: { x: number; z: number; to: number[] }[] = [
   { x: -9.8, z: -6.9, to: [14, 15] }, // 19 by the smithy
 ];
 /** Centre and half axes of the pond, lying across the view. */
+/** The streets behind the square lie three steps up. The rise dies out towards the market and the park. */
+export const terrace = (x: number, z: number) =>
+  TERRACE * smooth(-0.6, 3.6, -(x + z) * Math.SQRT1_2) * smooth(6.95, 8.05, Math.hypot(x, z));
+const TERRACE = 0.66;
 export const POND: [number, number, number, number] = [9.8, 16.4, 5.0, 2.7];
 export const HENS: [number, number] = [-17.2, 13.2];
 
@@ -710,6 +716,7 @@ export function buildTown(k: Kit, R: number) {
     P = PLANK,
     S = STONE;
   detail.fine = !k.mobile;
+  k.tone = dusk;
   const shop = (id: string, door: number, win: number, width: number, awning: [string, string], board: string) => ({
     door,
     win,
@@ -952,53 +959,18 @@ export function buildTown(k: Kit, R: number) {
     grandLamp(k, x, z, a);
   const sq = new Frame(k, 0, 0, 0);
   bench(sq, -5.05, 4.15, 1.98);
-  bench(sq, -4.2, -4.6, 0.785);
+  bench(sq, -4.75, -4.75, 0.785);
   bench(sq, -1.9, 5.5, 2.9);
-  for (const [x, z, a] of [
-    [-6.0, 2.9, 1.57],
-    [-6.0, -2.9, 1.57],
-    [3.1, -6.0, 0],
-    [-3.1, -6.0, 0],
-  ])
-    bed(
-      new Frame(k, x, z, a),
-      0,
-      0,
-      2.0,
-      0.8,
-      k.pick([
-        ['#e85a7a', '#f0e0e0'],
-        ['#e8b040', '#e87a3a'],
-        ['#8a6ad0', '#d8c8f0'],
-      ]),
-      true,
-    );
-  // strings of lanterns cross the street from house to house
-  const PL: Q[] = [
-    [-7.6, -4.4],
-    [-4.4, -7.8],
-    [6.6, -7.8],
-    [9.4, 1.4],
-    [-7.9, 4.4],
-    [3.6, 7.9],
-  ];
-  PL.forEach(([x, z]) => pole(k, x, z, 3.5));
-  for (const [a, b] of [
-    [0, 4],
-    [1, 2],
-    [2, 3],
-    [3, 5],
-    [5, 4],
-  ])
-    lights(k, [PL[a][0], 3.4, PL[a][1]], [PL[b][0], 3.4, PL[b][1]], 0.95);
-  lights(k, [PL[0][0], 3.4, PL[0][1]], [-13.4, 4.1, -5.9], 0.7);
-  lights(k, [PL[4][0], 3.4, PL[4][1]], [-13.1, 4.2, 3.6], 0.7);
-  lights(k, [PL[1][0], 3.4, PL[1][1]], [-3.6, 4.4, -13.4], 0.7);
-  lights(k, [PL[2][0], 3.4, PL[2][1]], [5.8, 4.2, -13.2], 0.7);
-  lights(k, [PL[2][0], 3.4, PL[2][1]], [13.2, 4.0, -10.6], 0.8);
-  lights(k, [PL[3][0], 3.4, PL[3][1]], [17.4, 3.6, -7.4], 1.1);
+  // planting against the foot of the steps, with openings towards the gate and both streets
+  arcBed(k, 6.35, 2.62, 3.0, ['#b8a8d8', '#8a78c0']);
+  arcBed(k, 6.35, 3.26, 3.68, ['#e8d8d0', '#c87a8a']);
+  arcBed(k, 6.35, 4.18, 4.6, ['#c87a8a', '#e8d8d0']);
+  arcBed(k, 6.35, 4.86, 5.24, ['#8a78c0', '#b8a8d8']);
+  steps(k);
+  // two strings of lanterns, over the market and the terrace
+  pole(k, 6.4, -2.6, 3.3);
   pole(k, 17.4, -7.4, 3.7);
-
+  lights(k, [6.4, 3.2, -2.6], [17.4, 3.6, -7.4], 1.1);
   // ---- the mirror
   mirror(k);
 
@@ -1231,6 +1203,41 @@ export function buildTown(k: Kit, R: number) {
     (x, z) => k.tree(x, z, k.rnd(0.7, 1)),
     (x, z) => front(Math.atan2(z, x)) && x + z < 34,
   );
+  // shrubs soften the foot of the walls, ferns and flowers the edge of the lawns
+  for (const [x, z, q] of [
+    [-13.3, -9.6, 0.7],
+    [-13.1, -0.7, 0.75],
+    [-13.1, 4.6, 0.6],
+    [-12.7, 9.9, 0.8],
+    [-10.9, 13.4, 0.6],
+    [-9.4, -14.6, 0.8],
+    [-4.6, -13.6, 0.7],
+    [1.2, -13.7, 0.75],
+    [6.6, -13.6, 0.7],
+    [12.0, -13.2, 0.7],
+    [19.2, -10.4, 0.9],
+    [19.6, -4.4, 0.8],
+    [19.2, 0.6, 0.8],
+  ])
+    k.bush(x, z, k.pick(['#2f5a38', '#3c6b3a', '#28503c']), q);
+  for (const [u, v, r, t] of k.lawns)
+    if (t === 1)
+      for (let i = 0; i < r * 5; i++) {
+        const a = k.R() * 6.283,
+          q = r * k.rnd(0.86, 1.0),
+          x = u + Math.cos(a) * q,
+          z = v + Math.sin(a) * q;
+        if (Math.hypot(x, z) > R || k.lawns.some(([p, o, w, c]) => c === 1 && Math.hypot(x - p, z - o) < w * 0.84)) continue;
+        if (PATHS.some((p) => Math.hypot(p.x - x, p.z - z) < 1.6)) continue;
+        if (i % 3) k.fern(x, z, k.pick(['#3c6b3a', '#4a7a3c', '#2f5a40']), k.rnd(0.5, 0.9));
+        else k.leaves.blob(new THREE.Vector3(x, 0.28, z), 0.26, 18, 0.16, k.pick(['#b8a8d8', '#e8d8d0', '#c87a8a', '#d8b060']), 0.8);
+      }
+  // old trees stand between the roofs
+  for (let i = 0; i < (k.mobile ? 0 : 9); i++) {
+    const a = 2.5 + i * 0.345;
+    if (Math.abs(a - 3.927) < 0.2) continue;
+    k.tree(Math.cos(a) * 25.9, Math.sin(a) * 25.9, k.rnd(1.15, 1.4), ['#2f5a38', '#3c6b3a', '#5a6a34', '#8a5a2a'], 0);
+  }
   // rows of homes climb away behind the shops
   const roofs = ['#9a5442', '#8a4c42', '#5a6c86', '#7a5a48', '#6c5c80', '#4f726c'],
     walls = ['#d8c8a4', '#cbb890', '#c8a884', '#b8b09a', '#d0b8a8', '#b8c0b8'];
@@ -1274,9 +1281,42 @@ export function buildTown(k: Kit, R: number) {
       );
     k.add(merge(g), x, z, { ry: -a + Math.PI / 2 });
   }
+  // flames are deeper in colour than the sky, so each lamp makes its own pool
+  for (const l of k.lamps)
+    if (l.col.x > l.col.y && l.col.y > l.col.z) {
+      l.col.set(l.col.x * 1.1, l.col.x * 0.56, l.col.x * 0.17);
+      l.r *= 0.92;
+    }
 }
 
 // ------------------------------------------------------------------ landmarks
+/** Three worn steps in an arc between the square and the streets behind it. */
+function steps(k: Kit) {
+  const g: THREE.BufferGeometry[] = [],
+    cs = ['#7b7f88', '#6e737d', '#858890', '#747882'];
+  for (let i = 0; i < 3; i++) {
+    const r = 7.12 + i * 0.36,
+      n = 34 + i * 2;
+    for (let j = 0; j < n; j++) {
+      const a = 2.42 + ((j + 0.5) / n) * 3.02,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r,
+        top = (terrace(Math.cos(a) * 9, Math.sin(a) * 9) * (i + 1)) / 3;
+      if (top < 0.03 * (i + 1)) continue;
+      g.push(
+        part(
+          box((r * 3.02) / n - 0.02, 0.5, 0.42)
+            .translate(0, top - 0.25 + k.R() * 0.012, 0)
+            .rotateY(Math.PI / 2 - a)
+            .translate(x, 0, z),
+          k.pick(cs),
+          STONE,
+        ),
+      );
+    }
+  }
+  k.raw(merge(g), -5, -5);
+}
 function forge(k: Kit) {
   const f = new Frame(k, -15.2, -3.1, Math.PI / 2),
     g: THREE.BufferGeometry[] = [
@@ -1549,7 +1589,7 @@ function runeTower(k: Kit) {
   );
   k.add(merge(g), x, z);
   k.block(x, z, 2.1);
-  k.lamp(x, 2.4, z + 2.8, 5.5, [1.3, 0.75, 2.4], 0.1);
+  k.lamp(x, 2.4, z + 2.8, 4.2, [0.8, 0.5, 1.5], 0.1);
   k.crystals(-9.2, -15.0, '#b06aff', [1.2, 0.5, 2.3], 6, 0.9);
   // telescope and star chart outside
   k.add(
@@ -1727,7 +1767,7 @@ function gate(k: Kit) {
   f.block(0, 0, 2.2);
   f.block(2.85, 0.5, 0.6);
   f.block(-2.85, 0.5, 0.6);
-  f.lamp(0, 2.4, 1.8, 7.5, [0.35, 1.0, 1.9], 0.12);
+  f.lamp(0, 2.4, 1.8, 6.5, [0.22, 0.75, 1.5], 0.12);
   // banners and lamps line the avenue from the square
   for (const [d, col] of [
     [1.6, '#2f5a9a'],

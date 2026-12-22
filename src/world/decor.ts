@@ -172,6 +172,61 @@ export function bed(fr: Frame, lx: number, lz: number, w: number, d: number, col
     }
   fr.wall(lx, lz, w / 2 + 0.05, d / 2 + 0.05);
 }
+/** Raised bed in an arc round the origin: a low wall of dressed stone with shrubs behind and flowers in front. */
+export function arcBed(k: Kit, r: number, a0: number, a1: number, cols: string[]) {
+  const g: G[] = [],
+    w = 0.95,
+    len = (a1 - a0) * r,
+    y = heightAt(Math.cos((a0 + a1) / 2) * r, Math.sin((a0 + a1) / 2) * r),
+    cs = ['#7b7f88', '#6e737d', '#858890'],
+    at = (a: number, q: number) => [Math.cos(a) * q, Math.sin(a) * q] as const;
+  for (const [q, n] of [
+    [r - w / 2, Math.round(len / 0.52)],
+    [r + w / 2, Math.round(len / 0.58)],
+  ])
+    for (let i = 0; i < n; i++) {
+      const a = a0 + ((i + 0.5) / n) * (a1 - a0),
+        [x, z] = at(a, q);
+      g.push(
+        part(
+          box((q * (a1 - a0)) / n - 0.015, 0.5 + k.R() * 0.02, 0.2)
+            .rotateY(Math.PI / 2 - a)
+            .translate(x, y + 0.2, z),
+          k.pick(cs),
+          STONE,
+        ),
+      );
+    }
+  for (const a of [a0, a1])
+    g.push(
+      part(
+        box(0.24, 0.62, w + 0.24)
+          .rotateY(Math.PI / 2 - a)
+          .translate(at(a, r)[0], y + 0.26, at(a, r)[1]),
+        cs[2],
+        STONE,
+      ),
+    );
+  g.push(
+    part(
+      new THREE.RingGeometry(r - w / 2, r + w / 2, 14, 1, -a1, a1 - a0).rotateX(-Math.PI / 2).translate(0, y + 0.36, 0),
+      '#2a211c',
+      HIDE,
+    ),
+  );
+  k.raw(merge(g), ...at((a0 + a1) / 2, r));
+  const n = Math.round(len / 0.34);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + ((i + 0.6) / (n + 0.2)) * (a1 - a0),
+      [x, z] = at(a, r + 0.18),
+      [u, v] = at(a, r - 0.24),
+      h = 0.5 + 0.5 * k.R();
+    k.leaves.blob(V(x, y + 0.42 + h * 0.3, z), 0.34 + h * 0.14, k.mobile ? 16 : 30, 0.34, k.pick(['#2f5a38', '#3c6b3a', '#28503c']), 1.15);
+    k.leaves.blob(V(u, y + 0.5, v), 0.2, 9, 0.17, k.pick(['#3f7040', '#356038']), 1);
+    k.leaves.blob(V(u, y + 0.6, v), 0.17, 8, 0.13, cols[i % cols.length], 1);
+    if (i % 2 === 0) k.block(...at(a, r), 0.5);
+  }
+}
 export function bench(fr: Frame, lx: number, lz: number, ry = 0) {
   const g: G[] = [0, 1, 2].map((i) => part(box(1.5, 0.06, 0.13, [0, 0.45, -0.14 + i * 0.15]), WOOD, PLANK));
   for (let i = 0; i < 2; i++) g.push(part(box(1.5, 0.12, 0.05, [0, 0.66 + i * 0.18, -0.25 - i * 0.03], [-0.15, 0, 0]), WOOD, PLANK));
@@ -860,7 +915,7 @@ export function fountain(k: Kit) {
     k.leaves.blob(p.clone().setY(p.y + 0.08), 0.23, 18, 0.13, k.pick(['#e0607a', '#f0c050', '#d8d0ff']));
   }
   k.block(0, 0, 3.05);
-  k.lamp(0.5, 4.0, 0.1, 10, [2.8, 1.8, 0.75], 0.05);
+  k.lamp(0.5, 4.0, 0.1, 8.5, [1.9, 1.2, 0.5], 0.05);
 }
 /** Half-timbered goods wagon with a cloth roof, a counter and lanterns. */
 export function wagon(fr: Frame) {

@@ -31,6 +31,8 @@ export interface TerrainDef {
   sheet?: number;
   /** Side of the square the map fills. Left out, the map is one round arena as big as WORLD. */
   size?: number;
+  /** Extra height, for terraces. */
+  lift?: (x: number, z: number) => number;
   clearings?: Clearing[];
   paths?: Path[];
 }
@@ -106,6 +108,7 @@ function raw(x: number, z: number, d: number) {
       h = h * (1 - f) + (WATER_Y - dep) * f;
     }
   }
+  if (cur.lift) h += cur.lift(x, z);
   if (cur.drop !== undefined) h -= Math.max(0, cur.drop - z) * 0.9;
   return h;
 }
