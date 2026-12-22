@@ -195,6 +195,7 @@ export class HeroModel {
   private planted = [V(), V()];
   private step = [0, 0];
   private seen = false;
+  private bored = 0;
 
   constructor(
     public cls: Cls,
@@ -303,7 +304,9 @@ export class HeroModel {
       tgt.hy -= Math.abs(w) * 0.006 * still;
       tgt.head += (Math.sin(this.time * 0.41) + Math.sin(this.time * 0.97 + 2) * 0.5) * 7 * still;
       tgt.sa += Math.sin(this.time * 0.8) * 2.5 * still;
-    }
+      this.bored = mv < 0.05 ? this.bored + dt : 0;
+      this.fidget(tgt);
+    } else this.bored = 0;
     if (!this.clip && mv > 0.02) {
       const sw = Math.sin(this.phase * 6.283);
       tgt.tp = lerp(tgt.tp, 7 + 14 * dz + Math.cos(this.phase * 12.566) * 2.2, mv);
@@ -342,6 +345,7 @@ export class HeroModel {
     tgt.head -= this.turn * 2.6 * free;
     const a = damp(k, dt),
       m = this.mom;
+    if (Math.abs(tgt.sp - p.sp) > 500) p.sp += Math.sign(tgt.sp - p.sp) * 720;
     if (this.clip) {
       for (const ch of CH) {
         const d = (tgt[ch] - p[ch]) * a;
@@ -635,6 +639,31 @@ export class HeroModel {
       );
       this.foot[i].copy(wp);
     });
+  }
+  /** Something to do with the hands after a while without orders. */
+  private fidget(p: Pose) {
+    const t = (this.bored % 11) - 7.4,
+      S = (a: number, b: number) => {
+        const q = clamp((t - a) / (b - a), 0, 1);
+        return q * q * (3 - 2 * q);
+      },
+      on = S(0, 0.5) * (1 - S(2.7, 3.4));
+    if (on <= 0) return;
+    const to = (q: Partial<Pose>) => {
+      for (const c in q) p[c as keyof Pose] = lerp(p[c as keyof Pose], q[c as keyof Pose]!, on);
+    };
+    if (this.kind === 'sword') to({ ty: 6, head: 16, ha: 42, hr: 0.36, hh: 1.1, sa: 150, sp: 48, la: -78, lr: 0.29, lh: 0.92 });
+    else if (this.kind === 'dagger') {
+      // tossed, turned once in the air and caught
+      to({ ha: 30, hr: 0.44, hh: 1.12, sp: 60, head: -26 });
+      p.sp += 360 * (S(0.9, 1.35) + S(1.75, 2.2));
+      p.hh += Math.sin(S(0.9, 1.35) * 3.14) * 0.1 + Math.sin(S(1.75, 2.2) * 3.14) * 0.1;
+      if (t > 2.6) p.sp -= 720;
+    } else if (this.kind === 'bow') to({ ty: 58, la: -6, lr: 0.62, lh: 1.24, oa: 88, op: 70, dr: 0.45 * S(0.8, 1.6), head: -30 });
+    else if (this.kind === 'staff') {
+      to({ head: 12, la: -30, lh: 1.24, lr: 0.4 });
+      p.hh += (Math.sin(S(0.7, 1.1) * 3.14) + Math.sin(S(1.4, 1.8) * 3.14)) * 0.1;
+    } else to({ ty: 2, tp: -3, head: 14, la: -60, lr: 0.34, lh: 1.16 });
   }
   private reach(a: THREE.Vector3, b: THREE.Vector3, max: number) {
     const d = b.clone().sub(a),
