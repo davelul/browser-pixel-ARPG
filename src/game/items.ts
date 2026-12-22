@@ -1,17 +1,9 @@
 import { hashStr, pick, rnd, seeded } from '../engine/util';
-import type { Cls, Gear, Look } from '../entities/gear';
+import type { Cls, Gear, Look, WeaponKind } from '../entities/gear';
 import type { MapId } from '../world/maps';
+import { ARMOR, COMMON, FAMILY, FIRST, LAST, LORE, PLACE, SHARED, SLOTS, UNIQUE, WEAPON, type Slot, type Unique } from './catalog';
 
-export const SLOTS = ['sword', 'helm', 'chest', 'gloves', 'boots', 'amulet'] as const;
-export type Slot = (typeof SLOTS)[number];
-export const SLOT_NAME: Record<Slot, string> = {
-  sword: 'Våpen',
-  helm: 'Hode',
-  chest: 'Kropp',
-  gloves: 'Hender',
-  boots: 'Føtter',
-  amulet: 'Amulett',
-};
+export { SLOT_NAME, SLOTS, UNIQUE, type Slot, type Unique } from './catalog';
 export const RARITY = [
   { name: 'Vanlig', col: '#c9d0d4', w: 50 },
   { name: 'Magisk', col: '#5aa2ff', w: 30 },
@@ -19,25 +11,6 @@ export const RARITY = [
   { name: 'Episk', col: '#c66bff', w: 4.6 },
   { name: 'Legendarisk', col: '#ff8a2a', w: 1.2 },
 ] as const;
-const NOUN: Record<Slot, [string, 0 | 1 | 2]> = {
-  sword: ['våpen', 1],
-  helm: ['hjelm', 0],
-  chest: ['rustning', 0],
-  gloves: ['hansker', 2],
-  boots: ['støvler', 2],
-  amulet: ['amulett', 0],
-};
-/** "Magisk hjelm", "Sjeldent våpen", "Episke hansker". */
-export const kindOf = (it: { rar: number; slot: Slot }) => {
-  const [n, g] = NOUN[it.slot],
-    a = RARITY[it.rar].name;
-  return (
-    `${a}${g === 2 ? (a === 'Sjelden' ? '' : 'e') : g === 1 && a === 'Sjelden' ? 't' : ''}`.replace(
-      /^Sjelden$/,
-      g === 2 ? 'Sjeldne' : 'Sjelden',
-    ) + ` ${n}`
-  );
-};
 export type Stat = 'dmg' | 'hp' | 'armor' | 'crit' | 'critDmg' | 'speed' | 'move' | 'leech' | 'gold' | 'power' | 'cdr' | 'syn';
 export const STAT_NAME: Record<Stat, string> = {
   dmg: 'skade',
@@ -53,241 +26,142 @@ export const STAT_NAME: Record<Stat, string> = {
   cdr: '% kortere nedkjøling',
   syn: '% synergiskade',
 };
-
-export type Unique =
-  | 'fire'
-  | 'storm'
-  | 'moon'
-  | 'tongue'
-  | 'winter'
-  | 'volcano'
-  | 'eye'
-  | 'crown'
-  | 'spore'
-  | 'grip'
-  | 'ember'
-  | 'wind'
-  | 'phoenix'
-  | 'hang'
-  | 'berserk'
-  | 'bond';
-interface UDef {
-  slot: Slot;
-  cls?: Cls;
-  name: string;
-  mage?: string;
-  text: string;
-  look: Partial<Look>;
-  boss?: MapId;
-}
-/** Legendary gear: a rule change and its own silhouette, never only bigger numbers. */
-export const UNIQUE: Record<Unique, UDef> = {
-  fire: {
-    slot: 'sword',
-    name: 'Morgenbrann',
-    mage: 'Brannhjertet',
-    text: 'Fiender du dreper eksploderer i flammer.',
-    look: { metal: '#4a1a12', trim: '#e08a2a', glow: '#ff7a1a' },
-  },
-  storm: {
-    slot: 'sword',
-    cls: 'knight',
-    name: 'Tordentann',
-    text: 'Hvert treff har 25 % sjanse for kjedelyn.',
-    look: { metal: '#aab6e8', trim: '#5a68b8', glow: '#7a8cff' },
-  },
-  moon: {
-    slot: 'sword',
-    cls: 'knight',
-    name: 'Månefall',
-    text: 'Siste slag i komboen kaster en månebue.',
-    look: { metal: '#dff2ff', trim: '#7ab8c8', glow: '#5ff0ff' },
-  },
-  tongue: {
-    slot: 'sword',
-    cls: 'mage',
-    name: 'Stormtunge',
-    text: 'Grunnangrepene hopper videre til to fiender til.',
-    look: { metal: '#3a3f5a', trim: '#8a94c8', glow: '#8a9cff' },
-  },
-  winter: {
-    slot: 'sword',
-    cls: 'mage',
-    name: 'Vinterøye',
-    text: 'Treff på frosne fiender sprer isskår i alle retninger.',
-    look: { metal: '#bfe0f0', trim: '#7ac0e0', glow: '#a8ecff' },
-  },
-  volcano: {
-    slot: 'sword',
-    name: 'Vulkanhjerte',
-    mage: 'Vulkanstav',
-    text: 'Hvert åttende treff får bakken til å bryte ut i lava.',
-    look: { metal: '#3a2622', trim: '#6a3a22', glow: '#ff5a1a' },
-  },
-  eye: {
-    slot: 'sword',
-    name: 'Blikket',
-    mage: 'Det tredje øyet',
-    text: 'Våpenet ser selv. Hvert tredje sekund skyter det en stråle.',
-    look: { metal: '#2a1e40', trim: '#8a3ac8', glow: '#ff2a6a' },
-    boss: 'avgrunn',
-  },
-  crown: {
-    slot: 'helm',
-    name: 'Slimkongens krone',
-    text: 'Drap kan sende en liten slim hoppende mot neste fiende.',
-    look: { metal: '#c8ced8', trim: '#ffc83c', glow: '#8fff4a' },
-    boss: 'sol',
-  },
-  spore: {
-    slot: 'helm',
-    name: 'Sporehatten',
-    text: 'Blir du truffet, slipper du en giftsky rundt deg.',
-    look: { metal: '#8a7a9a', trim: '#e58bff', glow: '#7fffe0', cloth: '#7a2a6a' },
-    boss: 'sopp',
-  },
-  grip: {
-    slot: 'gloves',
-    name: 'Klokkerens grep',
-    text: 'Kritiske treff stjeler 2 % av livet ditt tilbake.',
-    look: { metal: '#4a5162', trim: '#d8ccae', glow: '#7fb2ff' },
-    boss: 'grav',
-  },
-  ember: {
-    slot: 'boots',
-    name: 'Glødesko',
-    text: 'Bykset ditt legger igjen et spor av ild.',
-    look: { metal: '#3a2622', trim: '#c8601a', glow: '#ff6a1a' },
-    boss: 'gloed',
-  },
-  wind: {
-    slot: 'boots',
-    name: 'Vindløperne',
-    text: 'Du får ett ekstra byks.',
-    look: { metal: '#dfe8ee', trim: '#8ac8d8', glow: '#c8f4ff' },
-  },
-  phoenix: {
-    slot: 'chest',
-    name: 'Fønikshjertet',
-    text: 'Første gang du faller på et oppdrag, reiser du deg i flammer.',
-    look: { metal: '#8a2a1a', trim: '#ffb03a', glow: '#ff7a2a', cloth: '#a8281a' },
-  },
-  hang: {
-    slot: 'gloves',
-    name: 'Bødlens hansker',
-    text: '60 % mer skade på fiender under en tredel liv.',
-    look: { metal: '#2a2a30', trim: '#8a1a2a', glow: '#ff3a4a' },
-  },
-  berserk: {
-    slot: 'helm',
-    name: 'Raseriet',
-    text: 'Jo mindre liv du har, jo hardere slår du. Opptil 60 %.',
-    look: { metal: '#7a2a2a', trim: '#e0d4b8', glow: '#ff3a2a' },
-  },
-  bond: {
-    slot: 'amulet',
-    name: 'Båndet',
-    text: 'Synergier gjør 50 % mer skade og leger alle i nærheten.',
-    look: { metal: '#e8dcc0', trim: '#ffd84a', glow: '#ff7ad0' },
-  },
-};
 export interface Item {
   id: number;
   slot: Slot;
   cls?: Cls;
   name: string;
+  /** What kind of thing it is, when the name does not say it: "Ulvebitt" is a "Langsverd". */
+  base: string;
   rar: number;
   lvl: number;
   up: number;
+  /** Family, 0..6. See catalog.ts. */
   v: number;
+  k?: WeaponKind;
   tint: number;
   stats: Partial<Record<Stat, number>>;
   uniq?: Unique;
   isNew?: boolean;
 }
+/** "Sjelden, Langsverd". The base is left out when the name already is the base. */
+export const kindOf = (it: Item) => `${RARITY[it.rar].name}${it.base !== it.name ? `, ${it.base.toLowerCase()}` : ''}`;
+export const loreOf = (it: Item) =>
+  it.uniq ? UNIQUE[it.uniq].lore : (LORE[it.base] ?? (SHARED.includes(it.slot) ? '' : FAMILY[it.cls ?? 'knight'][it.v].lore));
 export type Mat = 'gel' | 'core' | 'herb';
 export const MAT_NAME: Record<Mat, string> = { gel: 'Slimgelé', core: 'Kjerne', herb: 'Månegress' };
 
-const BASE: Record<Slot, { names: string[]; mage?: string[]; main: Stat; v: number }> = {
-  sword: {
-    names: ['Kortsverd', 'Langsverd', 'Riddersverd', 'Bredsverd', 'Runeklinge'],
-    mage: ['Vandrestav', 'Krystallstav', 'Ringstav', 'Treforken', 'Månestav'],
-    main: 'dmg',
-    v: 5,
-  },
-  helm: {
-    names: ['Skinnhette', 'Jernhjelm', 'Visirhjelm', 'Kronhjelm', 'Hornhjelm'],
-    mage: ['Hette', 'Spisshatt', 'Bredhatt', 'Pannebånd', 'Stjernehatt'],
-    main: 'armor',
-    v: 3,
-  },
-  chest: {
-    names: ['Skinnvams', 'Ringbrynje', 'Platebrynje', 'Ulvebrynje'],
-    mage: ['Linkappe', 'Pelskappe', 'Kampkappe', 'Tårnkappe'],
-    main: 'armor',
-    v: 5,
-  },
-  gloves: { names: ['Skinnhansker', 'Stålhansker', 'Klohansker'], mage: ['Linhansker', 'Runehansker', 'Klohansker'], main: 'armor', v: 2 },
-  boots: { names: ['Støvler', 'Jernstøvler', 'Vandrerstøvler'], main: 'armor', v: 2 },
-  amulet: { names: ['Amulett', 'Talisman', 'Runestein'], main: 'hp', v: 12 },
+const MAIN: Record<Slot, [Stat, number]> = {
+  sword: ['dmg', 5],
+  helm: ['armor', 2.4],
+  shoulder: ['armor', 2],
+  chest: ['armor', 4],
+  gloves: ['armor', 1.6],
+  legs: ['armor', 2.6],
+  boots: ['armor', 1.6],
+  cape: ['hp', 8],
+  amulet: ['hp', 10],
+  ring: ['dmg', 1.1],
+};
+/** What each kind of weapon is good at. How it swings is up to combat. */
+const EDGE: Record<WeaponKind, [Stat, number]> = {
+  sword: ['crit', 3],
+  axe: ['critDmg', 12],
+  hammer: ['dmg', 1.2],
+  staff: ['power', 6],
+  scythe: ['speed', 5],
 };
 const AFF: [Stat, number, string][] = [
-  ['dmg', 2.2, 'Styrkens'],
-  ['hp', 9, 'Bjørnens'],
-  ['armor', 2, 'Eikens'],
-  ['crit', 3, 'Falkens'],
-  ['critDmg', 10, 'Ulvens'],
-  ['speed', 4, 'Vindens'],
-  ['move', 3, 'Hjortens'],
-  ['leech', 0.7, 'Iglens'],
-  ['gold', 10, 'Skjærens'],
-  ['power', 7, 'Månens'],
-  ['cdr', 3, 'Timens'],
-  ['syn', 9, 'Vennskapets'],
+  ['dmg', 1.5, 'Styrkens'],
+  ['hp', 6.5, 'Bjørnens'],
+  ['armor', 1.5, 'Eikens'],
+  ['crit', 2, 'Falkens'],
+  ['critDmg', 7, 'Ulvens'],
+  ['speed', 2.7, 'Vindens'],
+  ['move', 2, 'Hjortens'],
+  ['leech', 0.45, 'Iglens'],
+  ['gold', 7, 'Skjærens'],
+  ['power', 4.8, 'Månens'],
+  ['cdr', 2, 'Timens'],
+  ['syn', 6, 'Vennskapets'],
 ];
 const FLAT: Stat[] = ['dmg', 'hp', 'armor', 'leech'];
 let uid = Date.now() % 1e9;
 const grow = (lvl: number) => 1 + (lvl - 1) * 0.15;
+/** Best family that drops at a level. */
+export const familyAt = (lvl: number) => FAMILY.knight.reduce((a, f, i) => (lvl >= f.lvl ? i : a), 0);
+const baseName = (slot: Slot, cls: Cls, v: number, k?: WeaponKind) =>
+  slot === 'sword'
+    ? WEAPON[k ?? 'sword'].names[v]
+    : slot === 'cape' || slot === 'amulet' || slot === 'ring'
+      ? COMMON[slot][v]
+      : ARMOR[slot][cls][v];
+
+/** "Gammelt teppe" becomes "Falkens gamle teppe". */
+const DEF: Record<string, string> = { rusten: 'rustne', gammelt: 'gamle', bredbremmet: 'bredbremmede', strikket: 'strikkede' };
+const definite = (n: string) => n.toLowerCase().replace(/^\S+/, (w) => DEF[w] ?? w);
 
 export interface RollOpts {
   minRar?: number;
+  maxRar?: number;
   slot?: Slot;
+  /** Slots to choose from when `slot` is left out. Repeat one to make it more likely. */
+  slots?: readonly Slot[];
   cls: Cls;
+  k?: WeaponKind;
   boss?: MapId;
   uniq?: Unique;
 }
 export function rollItem(lvl: number, luck: number, o: RollOpts): Item {
   const min = o.uniq ? 4 : (o.minRar ?? 0),
-    w = RARITY.map((r, i) => (i < min ? 0 : r.w * (i ? 1 + luck * i * 0.6 : 1)));
+    max = Math.max(min, o.maxRar ?? 4),
+    w = RARITY.map((r, i) => (i < min || i > max ? 0 : r.w * (i ? 1 + luck * i * 0.6 : 1)));
   let x = rnd(w.reduce((a, b) => a + b, 0)),
-    rar = 0;
-  while (rar < 4 && x > w[rar]) x -= w[rar++];
+    rar = min;
+  while (rar < max && x > w[rar]) x -= w[rar++];
   let uniq = o.uniq;
+  const slot0 = o.slot ?? (o.slots ? pick(o.slots) : undefined);
   if (rar === 4 && !uniq) {
     const pool = (Object.keys(UNIQUE) as Unique[]).filter((u) => {
       const d = UNIQUE[u];
-      return (!d.cls || d.cls === o.cls) && (!d.boss || d.boss === o.boss) && (!o.slot || d.slot === o.slot);
+      return (!d.cls || d.cls === o.cls) && (!d.boss || d.boss === o.boss) && (!(o.slot || o.k) || d.slot === (o.slot ?? 'sword'));
     });
     if (pool.length) uniq = pick(pool);
     else rar = 3;
   }
-  const slot = uniq ? UNIQUE[uniq].slot : (o.slot ?? pick([...SLOTS, 'sword'] as const)),
-    b = BASE[slot],
-    g = grow(lvl),
-    names = (o.cls === 'mage' && b.mage) || b.names,
-    top = Math.min(names.length - 1, Math.floor(rnd(0, 2.2) + rar * 0.7 + lvl * 0.08)),
-    v = Math.floor(rnd(0, top + 1));
-  const stats: Item['stats'] = { [b.main]: Math.round(b.v * g * rnd(0.92, 1.18) * (1 + rar * 0.2)) },
-    pool = [...AFF].sort(() => Math.random() - 0.5).slice(0, rar);
-  for (const [s, q] of pool)
-    stats[s] = Math.round(((stats[s] ?? 0) + q * (FLAT.includes(s) ? g : 1 + lvl * 0.025) * rnd(0.75, 1.25)) * 10) / 10;
-  const it: Item = { id: uid++, slot, name: names[v], rar, lvl, up: 0, v, tint: Math.floor(rnd(1e6)), stats };
-  if (slot === 'sword') it.cls = o.cls;
+  const slot = uniq ? UNIQUE[uniq].slot : (slot0 ?? pick([...SLOTS, 'sword'] as const)),
+    top = familyAt(lvl),
+    q = Math.random() + rar * 0.12,
+    v = Math.max(0, Math.min(6, rar >= 3 && q > 1 ? top + 1 : q > 0.5 ? top : q > 0.16 ? top - 1 : top - 2)),
+    g = grow(lvl) * (1 + (v - top) * 0.05),
+    k: WeaponKind | undefined =
+      slot !== 'sword'
+        ? undefined
+        : uniq
+          ? o.cls === 'mage'
+            ? 'staff'
+            : 'sword'
+          : (o.k ?? pick(o.cls === 'mage' ? (['staff', 'staff', 'scythe'] as const) : (['sword', 'sword', 'axe', 'hammer'] as const))),
+    [main, mv] = MAIN[slot],
+    stats: Item['stats'] = {},
+    add = (s: Stat, n: number) => (stats[s] = Math.round(((stats[s] ?? 0) + n) * 10) / 10);
+  add(main, Math.max(1, Math.round(mv * g * rnd(0.92, 1.18) * (1 + rar * 0.2))));
+  if (k) add(EDGE[k][0], EDGE[k][1] * (EDGE[k][0] === 'dmg' ? g : 1 + lvl * 0.02));
+  const pool = [...AFF].sort(() => Math.random() - 0.5).slice(0, rar);
+  for (const [s, n] of pool) add(s, n * (FLAT.includes(s) ? g : 1 + lvl * 0.025) * rnd(0.75, 1.25));
+  const base = baseName(slot, o.cls, v, k),
+    it: Item = { id: uid++, slot, name: base, base, rar, lvl, up: 0, v, tint: Math.floor(rnd(1e6)), stats };
+  if (k) it.k = k;
+  if (!SHARED.includes(slot)) it.cls = o.cls;
   if (uniq) {
     const d = UNIQUE[uniq];
     it.uniq = uniq;
     it.name = (o.cls === 'mage' && d.mage) || d.name;
-  } else if (pool.length) it.name = `${pool[0][2]} ${names[v].toLowerCase()}`;
+  } else if (rar === 1) it.name = `${pool[0][2]} ${definite(base)}`;
+  else if (rar >= 2) {
+    const own = pick(FIRST) + pick(LAST[k ?? (slot as Exclude<Slot, 'sword'>)]);
+    it.name = rar === 3 ? `${own} ${pick(PLACE)}` : own;
+  }
   return it;
 }
 export const statOf = (it: Item, s: Stat) => (it.stats[s] ?? 0) * (1 + it.up * 0.12);
@@ -310,6 +184,7 @@ export const score = (it: Item) => {
   for (const q in it.stats) s += statOf(it, q as Stat) * WORTH[q as Stat];
   return s;
 };
+export const fits = (it: Item, cls: Cls) => !it.cls || it.cls === cls;
 export const upCost = (it: Item) => ({
   gold: Math.round((25 + it.lvl * 9) * (1 + it.up * 0.8) * (1 + it.rar * 0.5)),
   gel: 2 + it.up * 2 + it.rar,
@@ -318,41 +193,98 @@ export const upCost = (it: Item) => ({
 export const salvage = (it: Item) => ({
   gel: 1 + it.rar,
   core: it.rar >= 2 ? it.rar - 1 : 0,
-  gold: Math.round(4 + it.lvl * 2 * (it.rar + 1)),
+  gold: Math.round(3 + it.lvl * 1.4 * (it.rar + 1)),
 });
-export const price = (it: Item) => Math.round((30 + it.lvl * 16) * [1, 2.2, 5, 11, 26][it.rar]);
+/** Runs pay well, and there are ten slots to fill, so prices climb faster than levels. */
+export const price = (it: Item) =>
+  Math.round(
+    (8 + it.lvl * 12 + it.lvl * it.lvl * 0.7) *
+      [1, 2.4, 5.5, 13, 32][it.rar] *
+      (it.slot === 'sword' ? 1.6 : it.slot === 'chest' ? 1.3 : 0.9),
+  );
 
 // ------------------------------------------------------------------ appearance
-const METALS = ['#8f98a4', '#a8b6c8', '#c2ccd8', '#8e94ac', '#d2d8e4'],
-  CLOTHS = {
-    knight: ['#a02030', '#1f4f9a', '#2a7a4a', '#7a2a8a', '#b0641c'],
-    mage: ['#3a3f9a', '#5a2a8a', '#1f6a7a', '#8a2a4a', '#2a5a3a', '#4a4a5a'],
-  };
-const TRIMS = ['#8a7050', '#7aa8e8', '#e8b83c', '#b880ff', '#ff9a3a'];
+/** Light that belongs to the family itself, whatever the rarity. */
+const EMBER: Record<Cls, string[]> = {
+  knight: ['#c9d0d4', '#c9d0d4', '#c9d0d4', '#bfe0ff', '#8fc4ff', '#ff6a1a', '#ffd86a'],
+  mage: ['#c9d0d4', '#ffe0a0', '#8fe0a0', '#8aa8ff', '#a8ecff', '#ff7a2a', '#c8a8ff'],
+};
+const NAKED: Look = { v: -1, metal: '#8f98a4', trim: '#8a7050', cloth: '#f0ece4', glow: '#9fc4e0', ember: '#c9d0d4', rar: 0 };
 export function look(it: Item | undefined, cls: Cls, slot: Slot): Look {
-  const def = cls === 'mage' ? '#46508a' : '#a02030';
-  if (!it)
-    return { v: cls === 'knight' && slot !== 'sword' ? 1 : 0, metal: '#a3adba', trim: '#a8834a', cloth: def, glow: '#9fc4e0', rar: 0 };
-  const R = seeded(it.tint),
+  if (!it) return { ...NAKED, ...(slot === 'sword' ? { k: cls === 'mage' ? ('staff' as const) : ('sword' as const) } : {}) };
+  const f = FAMILY[it.cls ?? cls][it.v],
+    R = seeded(it.tint),
     L: Look = {
       v: it.v,
-      metal: it.rar === 3 ? '#5a5a78' : METALS[Math.floor(R() * METALS.length)],
-      trim: TRIMS[it.rar],
-      cloth: it.rar ? CLOTHS[cls][Math.floor(R() * CLOTHS[cls].length)] : def,
+      metal: f.metal,
+      trim: f.trim,
+      cloth: f.cloth[Math.floor(R() * f.cloth.length)],
       glow: RARITY[it.rar].col,
+      ember: EMBER[it.cls ?? cls][it.v],
       rar: it.rar,
+      up: it.up,
     };
-  if (it.rar === 0) L.metal = '#8f98a4';
-  if (it.uniq) Object.assign(L, UNIQUE[it.uniq].look, { uniq: it.uniq, v: slot === 'chest' ? 3 : 2 });
+  if (it.k) L.k = it.k;
+  if (it.uniq) Object.assign(L, UNIQUE[it.uniq].look, { uniq: it.uniq, v: Math.max(3, it.v) });
   return L;
 }
-export const gearOf = (eq: Partial<Record<Slot, Item>>, cls: Cls): Gear => ({
-  sword: look(eq.sword, cls, 'sword'),
-  helm: look(eq.helm, cls, 'helm'),
-  chest: look(eq.chest, cls, 'chest'),
-  gloves: look(eq.gloves, cls, 'gloves'),
-  boots: look(eq.boots, cls, 'boots'),
-});
+export const WORN = ['sword', 'helm', 'shoulder', 'chest', 'gloves', 'legs', 'boots', 'cape', 'amulet', 'ring'] as const;
+export const gearOf = (eq: Partial<Record<Slot, Item>>, cls: Cls): Gear =>
+  Object.fromEntries(WORN.map((s) => [s, look(eq[s], cls, s)])) as Gear;
+/** A full set of clothes from one family, for townsfolk and mannequins. */
+export const outfit = (cls: Cls, v: number, o: Partial<Look> = {}): Gear => {
+  const f = FAMILY[cls][v],
+    L: Look = { v, metal: f.metal, trim: f.trim, cloth: f.cloth[0], glow: '#ffd08a', ember: EMBER[cls][v], rar: 0, ...o };
+  return Object.fromEntries(
+    WORN.map((s) => [s, s === 'cape' ? { ...L, v: -1 } : s === 'sword' ? { ...L, k: cls === 'mage' ? 'staff' : 'sword' } : L]),
+  ) as Gear;
+};
+
+// ------------------------------------------------------------------ shops
+export type ShopId = 'smith' | 'armor' | 'tailor' | 'staves' | 'jewel' | 'trader';
+const S = (slot: Slot, cls?: Cls, k?: WeaponKind) => ({ slot, cls, k });
+type Ware = ReturnType<typeof S>;
+/** What stands on the shelves. The class decides the cut where both could shop. */
+const SHELF: Record<ShopId, (c: Cls) => Ware[]> = {
+  smith: () => (['sword', 'sword', 'axe', 'axe', 'hammer', 'hammer'] as const).map((k) => S('sword', 'knight', k)),
+  staves: () => (['staff', 'staff', 'staff', 'scythe', 'scythe', 'scythe'] as const).map((k) => S('sword', 'mage', k)),
+  armor: () => (['helm', 'shoulder', 'chest', 'gloves', 'legs', 'boots'] as const).map((s) => S(s, 'knight')),
+  tailor: () => [
+    S('cape'),
+    S('cape'),
+    S('cape'),
+    ...(['helm', 'shoulder', 'chest', 'gloves', 'legs', 'boots'] as const).map((s) => S(s, 'mage')),
+  ],
+  jewel: () => (['ring', 'ring', 'ring', 'amulet', 'amulet', 'amulet'] as const).map((s) => S(s)),
+  trader: (c) => [0, 1, 2].map(() => S(pick(SLOTS), c)),
+};
+export interface Stock {
+  lvl: number;
+  cls: Cls;
+  items: (Item | null)[];
+}
+export function fillShelf(id: ShopId, lvl: number, cls: Cls): Stock {
+  const rich = Math.floor(rnd(6));
+  return {
+    lvl,
+    cls,
+    items: SHELF[id](cls).map((w, i) => {
+      const o: RollOpts = { cls: w.cls ?? cls, slot: w.slot, k: w.k };
+      if (id === 'trader') Object.assign(o, { minRar: i === 0 && Math.random() < 0.4 ? 4 : i === 1 ? 3 : 2 });
+      else if (i === rich) o.minRar = 2;
+      else Object.assign(o, { minRar: i % 2 && lvl > 1 ? 1 : 0, maxRar: 2 });
+      return rollItem(lvl + (i === rich ? 1 : 0), 0.4, o);
+    }),
+  };
+}
+export type BrewId = 'bear' | 'fire' | 'hare' | 'magpie';
+/** One brew works at a time, and lasts until the next mission is over. */
+export const BREW: Record<BrewId, { name: string; text: string; col: string; cost: number }> = {
+  bear: { name: 'Bjørnebrygg', text: '20 % mer liv', col: '#c8803a', cost: 40 },
+  fire: { name: 'Ildvann', text: '12 % mer skade', col: '#ff6a3a', cost: 55 },
+  hare: { name: 'Harens te', text: '10 % raskere til beins', col: '#7ae08a', cost: 30 },
+  magpie: { name: 'Skjærens snaps', text: '35 % mer gull', col: '#ffd84a', cost: 35 },
+};
 
 // ------------------------------------------------------------------ save game
 export interface Char {
@@ -374,7 +306,7 @@ export interface Opts {
   auto: boolean;
 }
 export interface Save {
-  v: 2;
+  v: 3;
   name: string;
   cls: Cls;
   chars: Record<Cls, Char>;
@@ -386,12 +318,13 @@ export interface Save {
   best: Partial<Record<string, { t: number; g: string }>>;
   opts: Opts;
   seen: Record<string, boolean>;
-  shop: { seed: number; items: Item[] };
+  stock: Partial<Record<ShopId, Stock>>;
+  brew: BrewId | '';
   kills: number;
 }
 const KEY = 'slimskogen.v2',
   OLD = 'slimskogen.v1';
-export const BAG = 40;
+export const BAG = 60;
 const NAMES = ['Ask', 'Embla', 'Brage', 'Idun', 'Torvald', 'Sunniva', 'Eirik', 'Solveig'];
 const char = (cls: Cls): Char => ({
   lvl: 1,
@@ -402,7 +335,7 @@ const char = (cls: Cls): Char => ({
   slots: cls === 'knight' ? ['whirl', 'slam', 'wave'] : ['fireball', 'nova', 'arc'],
 });
 const fresh = (): Save => ({
-  v: 2,
+  v: 3,
   name: pick(NAMES),
   cls: 'knight',
   chars: { knight: char('knight'), mage: char('mage') },
@@ -414,24 +347,30 @@ const fresh = (): Save => ({
   best: {},
   opts: { music: 0.7, sfx: 0.85, quality: 2, lines: 2, shake: 1, numbers: true, buzz: true, auto: true },
   seen: {},
-  shop: { seed: 0, items: [] },
+  stock: {},
+  brew: '',
   kills: 0,
 });
+const OLD_MAGE = /stav|treforken|hatt|\bhette|pannebånd|kappe|linhansker|runehansker/i;
+/** Gear from before there were families: keep its name and stats, and give it a place in the catalogue. */
+function modern(i: Item, wearer?: Cls): Item {
+  const cls = i.cls ?? wearer ?? (OLD_MAGE.test(i.name) && !/skinnhette/i.test(i.name) ? 'mage' : 'knight'),
+    v = familyAt(i.lvl),
+    k = i.slot === 'sword' ? (cls === 'mage' ? 'staff' : 'sword') : undefined,
+    it: Item = { ...i, v, base: baseName(i.slot, cls, v, k), tint: i.tint ?? hashStr(i.name) };
+  if (k) it.k = k;
+  if (!SHARED.includes(i.slot)) it.cls = cls;
+  return it;
+}
 /** Bring gold, materials and gear over from the first version of the game. */
 function migrate(s: Save) {
   const o = JSON.parse(localStorage.getItem(OLD) ?? 'null');
   if (!o) return;
-  const fix = (i: Item): Item => ({
-    ...i,
-    v: i.v ?? 1,
-    tint: i.tint ?? hashStr(i.name),
-    ...(i.slot === 'sword' ? { cls: 'knight' as Cls } : {}),
-  });
   s.gold += o.gold ?? 0;
   for (const k of ['gel', 'core', 'herb'] as Mat[]) s.mats[k] += o.mats?.[k] ?? 0;
   s.chars.knight.lvl = Math.min(8, o.lvl ?? 1);
-  for (const k in o.eq ?? {}) s.chars.knight.eq[k as Slot] = fix(o.eq[k]);
-  s.bag = (o.bag ?? []).map(fix).slice(0, BAG);
+  for (const k in o.eq ?? {}) s.chars.knight.eq[k as Slot] = modern(o.eq[k], 'knight');
+  s.bag = (o.bag ?? []).map((i: Item) => modern(i, 'knight')).slice(0, BAG);
 }
 export function load(): Save {
   const f = fresh();
@@ -440,6 +379,14 @@ export function load(): Save {
     if (!s) {
       migrate(f);
       return f;
+    }
+    if ((s.v as number) < 3) {
+      s.v = 3;
+      s.bag = (s.bag ?? []).map((i) => modern(i));
+      for (const c of ['knight', 'mage'] as Cls[]) {
+        const eq = s.chars?.[c]?.eq;
+        for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
+      }
     }
     return {
       ...f,

@@ -102,6 +102,12 @@ const bolt = (x: X, k = 1, ox = 0, oy = 0) => {
   poly(x, grad(x, '#ffffff', '#7a8cff'), ...p);
 };
 
+const bottle = (x: CanvasRenderingContext2D, a: string, b: string) => {
+  poly(x, '#7a5636', 13, 2, 19, 2, 19, 7, 13, 7);
+  poly(x, '#d8e8ee', 13, 6, 19, 6, 19, 12, 25, 18, 25, 29, 7, 29, 7, 18, 13, 12);
+  poly(x, grad(x, a, b, 14, 28), 12, 16, 20, 16, 23, 20, 23, 27, 9, 27, 9, 20);
+  disc(x, '#ffffff', 12.5, 20, 1.6);
+};
 const DRAW: Record<string, (x: X) => void> = {
   attack: (x) => {
     blade(x, 10, 22, 27, 4, 2.8);
@@ -291,6 +297,10 @@ const DRAW: Record<string, (x: X) => void> = {
     disc(x, grad(x, '#9affb0', '#1f9a5a', 14, 28), 16, 21, 7.8, 7);
     disc(x, '#eafff0', 12.5, 18, 1.8);
   },
+  'brew-bear': (x) => bottle(x, '#ffb060', '#8a4a1a'),
+  'brew-fire': (x) => bottle(x, '#ffb03a', '#c8280f'),
+  'brew-hare': (x) => bottle(x, '#c8ffb0', '#2f9a4a'),
+  'brew-magpie': (x) => bottle(x, '#fff0a0', '#c8901a'),
   bag: (x) => {
     arc(x, '#8a5a30', 3, 16, 9, 5, 3.1, 6.3);
     poly(x, grad(x, '#c88a50', '#7a4a24'), 5, 11, 27, 11, 29, 27, 3, 27);
@@ -366,6 +376,21 @@ const DRAW: Record<string, (x: X) => void> = {
   boots: (x) => {
     poly(x, grad(x, '#b8c4d2', '#5a6878'), 9, 4, 19, 4, 19, 18, 28, 22, 28, 28, 9, 28);
   },
+  shoulder: (x) => {
+    disc(x, grad(x, '#b8c4d2', '#5a6878', 8, 24), 16, 20, 12, 11);
+    x.clearRect(0, 22, 32, 10);
+    poly(x, '#8a98a8', 3, 20, 29, 20, 30, 25, 2, 25);
+  },
+  legs: (x) => {
+    poly(x, grad(x, '#b8c4d2', '#5a6878'), 7, 4, 25, 4, 27, 28, 18, 28, 16, 13, 14, 28, 5, 28);
+  },
+  cape: (x) => {
+    poly(x, grad(x, '#b8c4d2', '#5a6878'), 11, 4, 21, 4, 28, 28, 22, 25, 16, 29, 10, 25, 4, 28);
+  },
+  ring: (x) => {
+    arc(x, '#b8c4d2', 4, 16, 20, 8, 0, 6.3);
+    poly(x, '#b8c4d2', 16, 3, 21, 8, 16, 13, 11, 8);
+  },
   amulet: (x) => {
     arc(x, '#d8b85a', 2.4, 16, 9, 9, 0.2, 2.94);
     poly(x, grad(x, '#ffb8e8', '#c83a9a', 14, 30), 16, 14, 23, 21, 16, 30, 9, 21);
@@ -410,7 +435,7 @@ export const img = (n: string, cls = '') => `<img src="${icon(n)}" alt="" class=
 const LUM = new Uint8Array(256).map((_, i) => Math.min(255, Math.round(Math.pow(i / 255, 0.52) * 285)));
 /** A portrait of the actual piece of gear, drawn once with the game's own renderer. */
 export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
-  const k = `i${it.id}`,
+  const k = `i${it.id}${it.cls ?? cls}`,
     hit = cache.get(k);
   if (hit) return hit;
   const c = it.cls ?? cls,

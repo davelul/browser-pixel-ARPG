@@ -24,7 +24,24 @@ import { SYNERGY } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
-import { BAG, gearOf, load, rollItem, salvage, store, xpNeed, type Item, type Mat, type RollOpts, type Save } from './items';
+import {
+  BAG,
+  fits,
+  gearOf,
+  load,
+  RARITY,
+  rollItem,
+  salvage,
+  score,
+  SLOTS,
+  store,
+  xpNeed,
+  type Item,
+  type Mat,
+  type RollOpts,
+  type Save,
+  type Slot,
+} from './items';
 import { Loot, type DropKind } from './loot';
 import { sheet, styleOf } from './stats';
 
@@ -73,6 +90,18 @@ export interface Link {
   count: number;
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** Kill number and slot: how a hero in underwear gets dressed on the first trip. */
+const FIRST_FINDS: Record<number, Slot> = {
+  4: 'sword',
+  9: 'legs',
+  16: 'boots',
+  25: 'chest',
+  38: 'helm',
+  55: 'gloves',
+  75: 'shoulder',
+  100: 'cape',
+};
+
 export class Game {
   scene = new THREE.Scene();
   fx: Fx;
@@ -106,6 +135,9 @@ export class Game {
   waveMax = 0;
   won = false;
   locked = false;
+  /** Something better just went into the bag. One press puts it on. */
+  offer: Item | null = null;
+  private offerT = 0;
   onEvent: (e: string, d?: unknown) => void = () => {};
   /** The people and animals of Lyktheim, while we are there. */
   life: TownLife | null = null;
@@ -198,7 +230,7 @@ export class Game {
   }
   recalc(full = false) {
     const h = this.me,
-      s = (h.sheet = sheet(this.char, this.save.cls)),
+      s = (h.sheet = sheet(this.char, this.save.cls, this.save.brew)),
       k = h.hp / h.max;
     h.max = s.hp;
     h.lvl = this.char.lvl;
@@ -207,9 +239,61 @@ export class Game {
   refit() {
     this.me.gear = this.gear;
     this.me.dress(this.gear);
-    this.recalc(true);
+    this.recalc(this.mode !== 'run');
     store(this.save);
     this.link?.send(this.lookEv());
+  }
+  /** Put something on, wherever it came from. What was worn goes back in the bag. */
+  wear(it: Item) {
+    const s = this.save,
+      eq = this.char.eq,
+      old = eq[it.slot],
+      i = s.bag.indexOf(it);
+    if (!fits(it, s.cls) || old === it) return false;
+    if (i >= 0) s.bag.splice(i, 1);
+    if (old) s.bag.push(old);
+    eq[it.slot] = it;
+    it.isNew = false;
+    this.refit();
+    const c = new THREE.Color(it.rar ? RARITY[it.rar].col : '#ffffff'),
+      p = this.me.pos;
+    this.fx.disc(DISC.RING, p, 1.5, 0.35, c.clone().multiplyScalar(1.6));
+    this.fx.parts.burst(10 + it.rar * 6, V(p.x, p.y + 0.9, p.z), 1.4, 2.6, {
+      life: 0.55,
+      s0: 0.1,
+      s1: 0.03,
+      r: c.r * 2.4,
+      g: c.g * 2.4,
+      b: c.b * 2.4,
+    });
+    this.snd.play('equip');
+    this.snd.play(
+      it.slot === 'sword'
+        ? 'equipweapon'
+        : it.slot === 'amulet' || it.slot === 'ring'
+          ? 'equipjewel'
+          : it.cls !== 'knight' || !it.v
+            ? 'equipcloth'
+            : it.v === 1
+              ? 'equipleather'
+              : 'equipmetal',
+    );
+    this.onEvent('worn', it);
+    return true;
+  }
+  wearOffer() {
+    const it = this.offer;
+    this.offer = null;
+    if (it && this.save.bag.includes(it)) this.wear(it);
+    // several good finds at once: offer the next one straight away
+    this.offer = this.save.bag.filter((i) => i.isNew && i !== it && this.better(i)).sort((x, y) => score(y) - score(x))[0] ?? null;
+    this.offerT = 9;
+    this.onEvent('offer', this.offer);
+  }
+  /** Is this worth changing into? */
+  better(it: Item) {
+    const e = this.char.eq[it.slot];
+    return fits(it, this.save.cls) && e !== it && (!e || score(it) > score(e) * 1.01);
   }
   lookEv(): LookEv {
     const h = this.me;
@@ -925,10 +1009,15 @@ export class Game {
     const it = rollItem(
       Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
       0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.02 + (this.heroes.size - 1) * 0.15,
-      { cls: Math.random() < 0.88 ? c : c === 'mage' ? 'knight' : 'mage', ...o },
+      { cls: Math.random() < 0.92 ? c : c === 'mage' ? 'knight' : 'mage', slots: this.wanted(), ...o },
     );
     if (it.rar >= 4) this.pity = 0;
     return it;
+  }
+  /** Empty slots are three times as likely, so a hero in underwear gets dressed first. */
+  private wanted(): Slot[] {
+    const eq = this.char.eq;
+    return [...SLOTS, 'sword' as const].flatMap((k) => (eq[k] ? [k] : [k, k, k]));
   }
   private reward(e: Enemy) {
     const L = e.def.loot * (e.affix ? 4 : 1) * (this.run?.cursed && this.host.phase !== 'boss' ? 1.25 : 1),
@@ -949,16 +1038,15 @@ export class Game {
       for (let i = 0; i < 3 + Math.min(2, this.tier); i++)
         l.drop('item', p, 1, this.roll({ minRar: i === 0 ? 3 : i === 1 ? 2 : 1, boss: id }, 1.6), c, 1.5);
     } else {
-      const n = e.affix || e.kind === 'gold' ? 1 : Math.random() < 0.042 * L || (this.save.kills === 4 && !this.char.eq.sword) ? 1 : 0;
-      for (let i = 0; i < n; i++)
+      // the first things to wear come at fixed kills, one at a time
+      const first = FIRST_FINDS[this.save.kills],
+        gift = first && !this.char.eq[first] ? first : null;
+      if (gift || e.affix || e.kind === 'gold' || Math.random() < 0.034 * L)
         l.drop(
           'item',
           p,
           1,
-          this.roll(
-            { minRar: e.affix || e.kind === 'gold' ? 1 : 0, ...(this.save.kills === 4 ? { slot: 'sword' as const, cls: c } : {}) },
-            e.affix ? 0.6 : 0,
-          ),
+          this.roll({ minRar: e.affix || e.kind === 'gold' ? 1 : 0, ...(gift ? { slot: gift, cls: c } : {}) }, e.affix ? 0.6 : 0),
           c,
         );
     }
@@ -1009,7 +1097,9 @@ export class Game {
     if (it) {
       it.isNew = true;
       r?.found.push(it);
-      if (s.bag.length >= BAG) {
+      const bare = !this.char.eq[it.slot] && fits(it, s.cls);
+      if (bare) this.wear(it);
+      else if (s.bag.length >= BAG) {
         const v = salvage(it);
         s.gold += v.gold;
         s.mats.gel += v.gel;
@@ -1018,7 +1108,14 @@ export class Game {
       } else s.bag.push(it);
       this.snd.play('item', 1, 0.9 + it.rar * 0.1);
       this.onEvent('loot', it);
+      if (!bare && s.bag.includes(it) && this.better(it)) {
+        // the best find wins if several land at once
+        if (!this.offer || this.offer.slot !== it.slot || score(it) > score(this.offer)) this.offer = it;
+        this.offerT = 9;
+        this.onEvent('offer', this.offer);
+      }
     } else if (k === 'coin') {
+      if (this.me.sheet.uniq.has('andvare')) this.healMe(this.me.max * 0.006, true);
       const v = Math.max(1, Math.round(n * (1 + this.me.sheet.s.gold / 100) * (1 + styleOf(this.me.style) * 0.08)));
       s.gold += v;
       if (r) r.gold += v;
@@ -1101,7 +1198,12 @@ export class Game {
         if (s.bag.length < BAG) s.bag.push(it);
         r.found.push(it);
       }
-      s.shop.items = [];
+    }
+    // shelves are filled again and the brew has worn off after every trip
+    if (r.kills > 15) s.stock = {};
+    if (s.brew) {
+      s.brew = '';
+      this.recalc(true);
     }
     store(s);
     this.onEvent('results', { r, g });
@@ -1153,6 +1255,11 @@ export class Game {
     this.emit({ t: 'ouch', p: h.id, d: Math.round(d) });
     const S = h.sheet,
       cast = (id: string) => this.emit({ t: 'act', p: h.id, a: id, f: h.face, tx: h.pos.x, tz: h.pos.z, sp: 1, n: 0, r: 1 });
+    if (S.uniq.has('thorn') && !pool)
+      this.combat.later(0.05, () => {
+        this.fx.disc(DISC.WAVE, h.pos, 2.8, 0.4, new THREE.Color(1.4, 2.6, 0.6));
+        this.combat.blast(h, h.pos.x, h.pos.z, 2.8, { mul: 1.4, el: 'phys', kb: 7, power: true, quiet: true });
+      });
     if (S.uniq.has('spore'))
       this.combat.zone(h, 'poison', h.pos.x, h.pos.z, 2.4, 3, 0.5, {
         mul: 0.35,
@@ -1202,6 +1309,28 @@ export class Game {
     h.dashes = Math.max(h.dashes, 1);
     if (this.run) this.run.perfect++;
     const S = h.sheet;
+    if (S.uniq.has('raven')) {
+      const near = this.enemies
+        .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
+        .sort((a, b) => a.dist(h.pos) - b.dist(h.pos))
+        .slice(0, 6);
+      near.forEach((o, i) =>
+        this.combat.later(0.08 + i * 0.05, () =>
+          this.combat.shot(h, {
+            x: h.pos.x,
+            y: h.pos.y + 1,
+            z: h.pos.z,
+            a: Math.atan2(o.pos.x - h.pos.x, o.pos.z - h.pos.z),
+            sp: 13,
+            r: 0.35,
+            life: 0.8,
+            home: 6,
+            look: 'shard',
+            hit: { mul: 0.9, el: 'arcane', kb: 3, power: true, quiet: true },
+          }),
+        ),
+      );
+    }
     if (S.t('dance')) this.healMe(h.max * 0.05 * S.t('dance'), true);
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
     this.input.buzz(20);
@@ -1353,6 +1482,10 @@ export class Game {
     this.fx.update(dt);
     this.streakT -= dt;
     this.styleT -= dt;
+    if (this.offer && ((this.offerT -= dt) <= 0 || !this.save.bag.includes(this.offer) || !this.better(this.offer))) {
+      this.offer = null;
+      this.onEvent('offer', null);
+    }
     if (this.styleT <= 0) me.style = Math.max(0, me.style - dt * (4 + me.style * 0.09));
     for (const p of this.pops) {
       p.t += frame;
@@ -1371,6 +1504,7 @@ export class Game {
       if (me.hp < me.max) me.hp = me.max;
       return;
     }
+    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];
       if (e) {

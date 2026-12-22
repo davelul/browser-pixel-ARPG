@@ -2,7 +2,7 @@ import type { DataConnection, Peer as PeerT, PeerOptions } from 'peerjs';
 import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
 
-const PROTO = 2,
+const PROTO = 3,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;
