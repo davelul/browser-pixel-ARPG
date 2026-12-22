@@ -67,10 +67,10 @@ Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid e
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
+| Smeden Brage | Sverd, økser og hammere, kniver og klør til snikmorderen. Forbedrer og smir opp gammelt utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen, snikmorderen og bueskytteren |
 | Skredder Liv | Kapper til alle, klær til magikeren |
-| Stavmaker Eir | Staver og ljåer |
+| Stavmaker Eir | Staver og ljåer, buer og armbrøster til bueskytteren |
 | Gullsmed Alva | Ringer og amuletter |
 | Urtekona Marit | Månegress og brygg som varer ett oppdrag |
 | Kremmer Falk | Tre sjeldne ting, nye etter hver tur |
