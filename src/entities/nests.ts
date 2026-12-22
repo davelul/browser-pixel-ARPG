@@ -7,11 +7,11 @@ export const NEST: Record<string, string> = {
   grav: 'nest_grav',
   gloed: 'nest_gloed',
   avgrunn: 'nest_avgrunn',
-  frost: 'nest_grav',
-  hav: 'nest_sopp',
-  sand: 'nest_grav',
-  storm: 'nest_avgrunn',
-  krone: 'nest_avgrunn',
+  frost: 'nest_frost',
+  hav: 'nest_hav',
+  sand: 'nest_sand',
+  storm: 'nest_storm',
+  krone: 'nest_krone',
 };
 export const isNest = (kind: string) => kind.startsWith('nest_');
 /** The referee decides when something crawls out. The nest itself only stands there. */
@@ -26,3 +26,8 @@ T('nest_sopp', 'Sporereir', 190, '#c77bff', 'spore');
 T('nest_grav', 'Åpen grav', 200, '#8fb8ff', 'bone');
 T('nest_gloed', 'Slaggovn', 210, '#ff8a3a', 'magma');
 T('nest_avgrunn', 'Øyeklase', 210, '#d05aff', 'void');
+T('nest_frost', 'Isreir', 220, '#8fdcff', 'void');
+T('nest_hav', 'Eggklase', 220, '#3fe0c8', 'goo');
+T('nest_sand', 'Skarabétue', 230, '#e0b050', 'bone');
+T('nest_storm', 'Ladet reir', 230, '#7fb4ff', 'void');
+T('nest_krone', 'Svart alter', 240, '#ff5a4a', 'bone');

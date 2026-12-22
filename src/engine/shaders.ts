@@ -222,7 +222,7 @@ void main(){
     vec2 q=u*vec2(3.4,3.45),id=floor(q),f=fract(q)-.5; float h=hash(id),row=mod(id.y,3.); if(row<1.5&&abs(N.y)<.6){ float g=h<.25?abs(length(f)-.22):h<.5?max(abs(f.x)-.05,abs(f.y)-.32):h<.75?min(max(abs(f.x)-.26,abs(f.y)-.04),max(abs(f.x-.1)-.05,abs(f.y)-.26)):abs(abs(f.x)+f.y-.1); alb*=1.-.42*cut(g,.05)*cut(.12,hash(id+3.)); }
     alb=mix(alb,uMoss,smoothstep(.62,.76,N.y*.6+noise(vP.xz*1.6)*.42)); ao=.6+.4*smoothstep(-.1,.8,vP.y);
   } else if(pat==22){ // needles under a load of snow
-    float n=noise(vec2(atan(vL.z,vL.x)*9.,vL.y*7.)); alb*=.6+.7*band(n,4.); alb=mix(alb,uMoss,smoothstep(.44,.6,N.y*.55+noise(vP.xz*2.6+vP.y*2.)*.42)); ao=.55+.45*smoothstep(0.,1.4,vP.y);
+    float an=atan(vL.z,vL.x),lay=fract((vL.y-.75)/.78),n=noise(vec2(an*16.,vL.y*3.+an*2.)),lump=noise(vec2(an*4.,floor(vL.y/.78)*7.)); alb*=.45+.95*band(n,4.); alb*=.62+.5*smoothstep(.0,.35,lay); alb=mix(alb,uMoss*(.86+.2*lump),smoothstep(.02,.10,lay-.34-lump*.42+(n-.5)*.3)*smoothstep(-.1,.25,N.y)); ao=.55+.45*smoothstep(0.,1.4,vP.y);
   } else if(pat==30){ // damp skin with freckles and warts
     float n=noise(vL.xz*5.+vL.y*4.),s=noise(vL.zy*15.+vL.x*13.); alb*=.86+.24*band(n,4.); alb*=1.-.28*cut(.7,s); alb*=1.+.22*cut(s,.2); gloss=max(gloss,.42);
   } else if(pat==31){ // fur, combed downwards
@@ -367,7 +367,8 @@ void main(){
     float w=(noise(p*2.3)-.5)*.5+(noise(p*7.)-.5)*.18; road=streets(p,d);
     for(int i=0;i<10;i++){ vec4 q=uTown[i]; if(q.z<=0.) continue; float k=cut(length(p-q.xy)+w,q.z); if(q.w<1.5) path*=1.-k; else sand=max(sand,k); }
     path*=1.-sand; }
-  vec3 alb=mix(g,dirt,smoothstep(.35,.6,path)),add=vec3(0);
+  vec3 alb=mix(g,dirt,smoothstep(kind==8?.05:.35,.6,path)),add=vec3(0);
+  if(kind==8) alb=mix(mix(uDirtA*.92,uDirtB*.95,noise(p*.5+12.)),alb,max(path,smoothstep(.52,.6,noise(p*.23+90.)+noise(p*1.3)*.12)*.8));
   if(sand>0.) alb=mix(vec3(.30,.22,.13),vec3(.42,.32,.19),band(fbm(p*2.6),5.))*(.9+.2*cut(.6,noise(p*23.)));
   if(uMood.w>0.){ // fallen leaves, thickest under the trees
     vec2 q=p*3.4,c=floor(q); float h=hash(c+17.),lots=uMood.w*(.10+.34*smoothstep(-6.,1.5,A.y))*smoothstep(.3,.62,noise(p*.5+70.));
@@ -406,6 +407,11 @@ void main(){
     float bare=1.-smoothstep(.1,.3,keep)*cut(seam,v.x),w=p.x*2.1+p.y*3.3+fbm(p*.5)*7.; float c=cos(w*1.6); N=normalize(N+vec3(.32,0.,.5)*c*.38*bare); alb*=1.+.10*sin(w*1.6)*bare; }
   if(kind==6){ alb*=1.+.06*sin(p.x*1.3+p.y*2.2+fbm(p*.6)*6.); add+=vec3(.7,.85,1.)*cut(.988,hash(floor(p*22.)))*(.5+.5*sin(uTime*2.+hash(floor(p*22.)+4.)*50.))*.5; }
   if(kind==7){ float ca=pow(1.-abs(noise(p*1.5+uTime*.32)-noise(p*1.4-uTime*.28+9.)),13.); add+=uSunCol*vec3(.05,.13,.13)*ca; }
+  if(kind==10){ // a runner of red cloth along every road, worn through in places
+    float w=A.z,out_=smoothstep(17.,18.,length(p)),worn=noise(p*1.4+5.)*.7+noise(p*6.)*.3; float on=cut(w+(noise(p*7.)-.5)*.10,1.36)*out_*cut(worn,.68);
+    float hem=cut(abs(w-1.16),.045)+cut(abs(w-1.0),.018); vec2 q=vec2(p.x+p.y,p.x-p.y)*.9; float dia=cut(abs(abs(fract(q.x)-.5)+abs(fract(q.y)-.5)-.34),.03);
+    vec3 cl=vec3(.115,.012,.022)*(.8+.4*noise(p*vec2(46.,9.)))*(1.+.12*sin(p.x*60.)*sin(p.y*60.)); cl=mix(cl,cl*1.7+vec3(.02,.008,0.),dia*cut(w,.95)); cl=mix(cl,vec3(.34,.21,.07),min(1.,hem));
+    alb=mix(alb,cl,on); gloss*=1.-on; N=normalize(mix(N,vec3(0.,1.,0.)+vec3(noise(p*2.)-.5,0.,noise(p*2.+7.)-.5)*.5,on)); add*=1.-on; }
   if(kind==3||kind==4) alb*=.62+.6*smoothstep(.25,.75,noise(p*.11+50.)*.7+noise(p*.37)*.3);
   alb*=mix(1.,.5,wet); gloss=max(gloss,wet*.75);
   float ao=.72+.28*smoothstep(uWaterY-.3,.1,vP.y);
@@ -451,8 +457,8 @@ void main(){
   }
   if(kind==5){ // frozen over
     vec3 rf=texture(uRefl,gl_FragCoord.xy/uRes).rgb; float k=min(abs(noise(p*.9)-.5),abs(noise(p*1.7+20.)-.5)*1.6); float sh=shadowAt(vec3(p.x,uWaterY,p.y));
-    vec3 c=mix(uWaterA,uWaterB,smoothstep(.0,.35,dep)*(.6+.5*fbm(p*1.1))); c+=vec3(.45,.6,.66)*cut(k,.014); c+=vec3(.25,.33,.36)*smoothstep(.09,.0,k)*.35; float sn=smoothstep(.56,.7,noise(p*.7+3.)+noise(p*4.)*.14); c=mix(c,uMoss,sn*.85);
-    c*=uAmbHi*2.+uSunCol*sh*.6; c+=min(rf,vec3(2.))*.32*(1.-sn);
+    vec3 c=mix(uWaterA,uWaterB,smoothstep(.0,.05,dep)*(.55+.6*fbm(p*1.1)))*.62; c+=vec3(.45,.6,.66)*cut(k,.014); c+=vec3(.25,.33,.36)*smoothstep(.09,.0,k)*.35; float sn=smoothstep(.62,.8,noise(p*.7+3.)+noise(p*4.)*.14); c=mix(c,uMoss*.6,sn*.8);
+    c*=uAmbHi*1.5+uSunCol*sh*.55; c+=min(rf,vec3(1.))*.3*(1.-sn);
     oCol=vec4(fogged(c,vP),1.); oNrm=vec4(.5,1.,.5,1.); return;
   }
   vec2 n=vec2(0); float crest=0.;
@@ -620,6 +626,11 @@ void main(){
     float w=.035; a=smoothstep(w,0.,abs(r-uK)); a+=smoothstep(.16,0.,uK-r)*cut(r,uK)*.45; float n=noise(vec2(an*14.,uK*20.+uSeed)); a=(a*(1.+n*.6)); }
   else if(uKind<9.5){ // danger strip: x -1..1, y 0..1
     if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(cut(.94,abs(vUv.x)),cut(.985,vUv.y)); float f=cut(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*cut(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); a*=mix(.45,1.,smoothstep(.1,.32,a)); }
+  else if(uKind>11.5){ // the lantern's ring: uK is how far the flame has come, uArc is 1 while someone feeds it
+    float t=fract(atan(vUv.x,-vUv.y)/6.2832+.125),on=cut(t,uK),beat=.6+.4*sin(uTime*5.); float rim=cut(abs(r-.955),.026),line=cut(abs(r-.90),.007)+cut(abs(r-.995),.005);
+    a=rim*mix(.16,1.,on)+line*mix(beat,.7,uArc)+cut(abs(r-.955),.045)*cut(abs(t-uK),.006)*1.2*step(.004,uK); a+=mix(.03,.075,uArc)*smoothstep(.1,.95,r);
+    float w=fract(uTime*.5+r*2.5+abs(fract(an/6.2832*12.)-.5)*.35); a+=uArc*cut(w,.09)*.4*r*cut(r,.86)*(1.-smoothstep(.0,.2,.2-r)); a+=(1.-uArc)*cut(abs(fract(an/6.2832*24.+uTime*.25)-.5),.22)*rim*beat*.8;
+    c=mix(uCol*vec3(1.1,.42,.3),uCol,max(uArc,on*rim)); }
   else if(uKind>10.5){ // scorched ground that glows in the cracks while it cools
     float n=fbm(vUv*3.4+uSeed),m=abs(noise(vUv*6.+uSeed)-.5); float e=1.-smoothstep(.45,.98,r+n*.55-.22); float hot=(1.-smoothstep(.0,.6,uK))*cut(m,.09*(1.-uK)+.015)*cut(r,.8); float al=(e*(1.-smoothstep(.6,1.,uK)))*.72; if(al<=0.) discard; o=vec4(mix(vec3(.012,.01,.012)*al,uCol*1.2,hot*cut(.2,al)),al); return; }
   else { float n=fbm(vUv*3.+uSeed); a=step(r+n*.3,.95)*.9*uK; float h=cut(.5,fbm(vUv*5.+uSeed+uTime*.1)); c=mix(uCol*.25,uCol*vec3(1.1,1.4,1.8),h); o=vec4(c*a,a*.9); if(a<.05) discard; return; }

@@ -20,10 +20,10 @@ export interface Journey {
   sidePaths: Path[];
 }
 export const GOAL: Record<Goal, { t: string; s: string }> = {
-  waves: { t: 'Slå tilbake bølgene', s: 'De kommer fra alle kanter' },
-  nests: { t: 'Ødelegg reirene', s: 'Det kommer flere så lenge de står' },
-  hold: { t: 'Vokt lykten', s: 'Stå i lyset til flammen tar' },
-  hunt: { t: 'Fell vokteren', s: 'Den største av dem bor her' },
+  waves: { t: 'Slå tilbake bølgene', s: 'Fell alle som kommer, så tennes lykten' },
+  nests: { t: 'Ødelegg reirene', s: 'Slå dem i stykker, ellers kommer det stadig flere' },
+  hold: { t: 'Vokt lykten', s: 'Stå inne i ringen til flammen når 100 %' },
+  hunt: { t: 'Fell vokteren', s: 'Rydd bølgene, så kommer den største til slutt' },
 };
 /** How close to the lantern a hero must stand to feed it. */
 export const HOLD_R = 5;

@@ -62,7 +62,8 @@ export function buildFrost(k: Kit) {
   F.frozenGiant(k, ...q(-1.6, 8.4), 0.785, 1.25);
   F.iceSpikes(k, ...q(-9.4, 4), 1.5, true);
   F.iceSpikes(k, ...q(10.4, 3), 1.6);
-  S.brokenArch(k, ...q(10, -5.4), 0.785, '#8295a8', '#7fe4ff');
+  F.iceSpikes(k, ...q(11, -3.4), 1.2);
+  F.warden(k, ...q(-11.4, -2));
   // --- the bear's den
   q = from(J.sides[0]);
   S.hoard(k, ...q(0, 3.6), FIRE);

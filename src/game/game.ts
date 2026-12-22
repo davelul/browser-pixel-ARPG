@@ -504,7 +504,7 @@ export class Game {
         for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
         if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
           const z = J.zones[e.i];
-          this.ring = this.fx.disc(DISC.BUBBLE, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(1.5, 0.95, 0.34));
+          this.ring = this.fx.disc(DISC.HOLD, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(1.9, 1.2, 0.42), { manual: true, arc: 0 });
         }
         this.onEvent('zone', e);
         break;
@@ -1762,6 +1762,12 @@ export class Game {
     this.passives(dt);
     this.look();
     this.light();
+    if (this.ring?.manual) {
+      const u = this.ring.m.material.uniforms,
+        fed = this.hold?.in ? 1 : 0;
+      u.uK.value = u.uK.value + (this.prog - u.uK.value) * damp(6, dt);
+      u.uArc.value = u.uArc.value + (fed - u.uArc.value) * damp(9, dt);
+    }
     this.fx.ambient(this.map.def.ambient, dt, this.pipe.target, this.mobile ? 0.6 : 1);
     this.fx.update(dt);
     this.streakT -= dt;
@@ -1981,6 +1987,13 @@ export class Game {
   remote: number[] = [];
   get prog() {
     return this.isHost ? this.host.prog : (this.remote[2] ?? 0);
+  }
+  /** The lantern is being guarded right now. `in` says whether anyone alive stands in its light. */
+  get hold(): { x: number; z: number; in: boolean; me: boolean } | null {
+    const z = this.map.def.journey?.zones[this.quest.i];
+    if (this.mode !== 'run' || z?.goal !== 'hold' || this.quest.s !== 'do' || this.bossE || this.won) return null;
+    const at = (h: Hero) => h.alive && Math.hypot(h.pos.x - z.x, h.pos.z - z.z) < HOLD_R;
+    return { x: z.x, z: z.z, in: [...this.heroes.values()].some(at), me: at(this.me) };
   }
   get nests() {
     return this.isHost ? this.host.nests : (this.remote[3] ?? 0);

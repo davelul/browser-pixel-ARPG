@@ -190,7 +190,20 @@ export function frozenGiant(k: Kit, x: number, z: number, ry: number, s = 1) {
     D = '#6f94b4',
     O: PartOpts = { pat: PAT.ICE },
     g = [
-      part(roughen(sph(2.3, 20, 14).scale(1.5, 0.75, 1), 0.2, 0.9, 4).translate(0, 0.1, -0.7), D, O),
+      part(roughen(sph(2.1, 24, 16).scale(1.25, 0.85, 0.95), 0.22, 1.5, 4).translate(0, 0.3, -0.8), D, O),
+      ...[-1, 1].flatMap((q) => [
+        part(roughen(sph(1.15, 18, 12).scale(1.1, 1, 1), 0.24, 1.9, q * 7).translate(q * 2.0, 1.25, -0.5), C, O),
+        ...[0, 1, 2].map((i) =>
+          part(
+            cone(0.24, 1.3 - i * 0.25, 5)
+              .rotateZ(-q * (0.35 + i * 0.4))
+              .translate(q * (1.7 + i * 0.55), 2.45 - i * 0.35, -0.7),
+            '#b4def2',
+            IC,
+          ),
+        ),
+        part(roughen(cyl(0.6, 0.75, 2.2, 10, 4).rotateX(0.7), 0.2, 2, q).translate(q * 2.6, 0.5, 0.5), D, O),
+      ]),
       part(roughen(sph(1.2, 20, 16).scale(0.95, 1.2, 1), 0.14, 1.8, 8).translate(0, 2.5, 0.1), C, O),
       part(roughen(slab(1.75, 0.42, 0.6, 3), 0.15, 2, 3).translate(0, 2.95, 0.98), D, O),
       part(roughen(slab(0.44, 0.85, 0.5, 3), 0.15, 2, 6).translate(0, 2.48, 1.24), C, O),
@@ -225,10 +238,12 @@ export function frozenGiant(k: Kit, x: number, z: number, ry: number, s = 1) {
       );
     g.push(part(tube([V(px - 0.7, 0.6, pz + 0.1), V(px - 1.1, 0.9, pz + 0.5), V(px - 0.9, 1.2, pz + 0.9)], 0.2, 8), C, O));
   };
-  H(3.9, 1.5);
+  H(4.0, 1.9);
+  H(-3.8, 2.3);
   k.add(merge(g), x, z, { ry, s, y: -0.2 });
   k.block(x, z, 2.6 * s);
-  k.block(...off(x, z, ry, 3.9 * s, 1.5 * s), 1.0 * s);
+  k.block(...off(x, z, ry, 4.0 * s, 1.9 * s), 1.0 * s);
+  k.block(...off(x, z, ry, -3.8 * s, 2.3 * s), 1.0 * s);
   const [lx, lz] = off(x, z, ry, 0, 2.6 * s);
   k.lamp(lx, 2.4, lz, 6, [0.35, 1.2, 2.2], 0.05);
 }

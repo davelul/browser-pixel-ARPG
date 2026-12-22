@@ -21,6 +21,7 @@ export const DISC = {
   STRIP: 9,
   LAVA: 10,
   SCORCH: 11,
+  HOLD: 12,
 } as const;
 interface P {
   x: number;
