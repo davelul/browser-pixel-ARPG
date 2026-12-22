@@ -552,7 +552,7 @@ export class Host implements Arena {
     const g = this.g;
     // The enemies go for the spot where a hidden hero was last seen, or for the shadow that calls them.
     this.heroes = [...g.heroes.values()]
-      .filter((h) => h.alive)
+      .filter((h) => h.alive && !h.away)
       .map((h) => (h.buff.veil > 0 || h.buff.lure > 0 ? { id: h.id, pos: h.decoy, vel: STILL, alive: true, aggro: h.aggro } : h));
     if (this.phase === 'off') return;
     this.t -= dt;

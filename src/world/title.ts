@@ -16,7 +16,7 @@ import { heightAt } from './terrain';
  * The title screen: two heroes by a campfire, a dark lake, northern lights and paper lanterns.
  * The camera looks straight along -z at a low angle, so +x is right and -z is further away.
  */
-const FIRE = V(3.7, 0, 1.9),
+export const FIRE = V(3.7, 0, 1.9),
   SKY_Z = -31,
   LOW = 0.18;
 

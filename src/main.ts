@@ -4,6 +4,7 @@ import { Sound } from './audio';
 import { Pipeline } from './engine/pipeline';
 import { Game } from './game/game';
 import { store } from './game/items';
+import { Rift } from './fx/rift/rift';
 import { Net } from './net';
 import { $, Hud } from './ui/hud';
 import { makeInput } from './ui/input';
@@ -16,7 +17,7 @@ const query = new URLSearchParams(location.search),
 const snd = new Sound(mobile),
   pipe = new Pipeline(stage, mobile),
   input = makeInput(stage, () => snd.unlock()),
-  game = new Game(pipe, input, snd, mobile),
+  game = new Game(pipe, input, snd, mobile, new Rift($<HTMLCanvasElement>('#rift'), mobile)),
   net = new Net(game),
   hud = new Hud(game),
   menus = new Menus(game, hud, net);
@@ -40,11 +41,13 @@ game.onEvent = (e, d) => {
       menus.lost();
       break;
     case 'loading':
-      $('#fade span').textContent = `${(d as MapDef).id === 'town' ? 'Home to' : 'To'} ${(d as MapDef).name} …`;
+      $('#fade span').textContent = (d as MapDef).name;
       $('#fade').className = 'text';
+      document.body.classList.add('away');
       break;
     case 'map':
       $('#fade').className = '';
+      document.body.classList.remove('away');
       menus.arrived((d as MapDef).id);
       hud.keys();
       last = performance.now();
@@ -128,7 +131,8 @@ let last = performance.now();
 function frame(dt: number, draw = true) {
   menus.update(dt);
   game.update(dt);
-  if (draw) {
+  // Behind the curtain there is nothing to draw, and all the time goes to building the next place
+  if (draw && !game.passage.hidden) {
     game.fx.splat.flush(pipe.renderer, dt);
     pipe.render(game.scene);
     hud.update(dt);

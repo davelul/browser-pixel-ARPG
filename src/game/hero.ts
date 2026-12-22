@@ -24,6 +24,11 @@ export class Hero implements Victim {
   max = 100;
   lvl = 1;
   alive = true;
+  /** Still on the way here: not to be seen, hit or followed. */
+  away = false;
+  /** Walking in or out of a portal, see passage.ts. `show` is how much of the hero is on this side of it. */
+  led = false;
+  show = 1;
   aggro = 0;
   sheet!: Sheet;
   cd: Record<string, number> = {};
@@ -100,6 +105,8 @@ export class Hero implements Victim {
   beam: Laser | null = null;
   aimAt = new THREE.Vector3();
   revive = 0;
+  /** Where the owner last said they were. `pos` only catches up while the hero is being shown. */
+  heard = new THREE.Vector3();
   private track = new Track();
   private line: Timeline | null = null;
   private far = new THREE.Vector3();
@@ -131,6 +138,7 @@ export class Hero implements Victim {
     this.vel.set(0, 0, 0);
     this.face = f;
     this.track.clear();
+    this.heard.copy(this.pos);
     this.model.lift = 0;
   }
   /** How many cuts there is room for. Only the rogue counts them. */
@@ -210,6 +218,8 @@ export class Hero implements Victim {
   }
 
   update(dt: number) {
+    this.model.group.visible = !this.away;
+    if (this.away) return;
     if (this.stall > 0) {
       this.stall -= dt;
       dt *= 0.08;
@@ -240,7 +250,7 @@ export class Hero implements Victim {
       }
     }
     if (this.act && this.act.next().done) this.end();
-    if (!this.mine) this.follow(dt);
+    if (!this.mine && !this.led) this.follow(dt);
     const m = this.model,
       f = this.g.fx,
       p = this.pos,
@@ -249,7 +259,8 @@ export class Hero implements Victim {
       };
     m.update(dt, p, this.face, this.alive ? this.vel : ZERO, this.trail ? step : undefined);
     this.ribbon.update(dt);
-    this.model.fade += ((this.buff.veil > 0 ? 0.3 : 1) - this.model.fade) * Math.min(1, dt * 12);
+    if (this.led) this.model.fade = this.show;
+    else this.model.fade += ((this.buff.veil > 0 ? 0.3 : 1) - this.model.fade) * Math.min(1, dt * 12);
     this.ghosts.update(dt);
     if (this.actId === 'dash' && (this.ghostT -= dt) <= 0) {
       this.ghostT = 0.04;
@@ -389,7 +400,7 @@ export class Hero implements Victim {
       q(this.vel.z),
       Math.round(this.hp),
       this.max,
-      (this.alive ? 1 : 0) | (this.inv > 0 ? 2 : 0) | (this.ult >= 100 ? 4 : 0) | (this.slowT > 0 ? 8 : 0),
+      (this.alive ? 1 : 0) | (this.inv > 0 ? 2 : 0) | (this.ult >= 100 ? 4 : 0) | (this.slowT > 0 ? 8 : 0) | (this.away ? 16 : 0),
       Math.round(this.shield),
     ];
   }
@@ -401,6 +412,7 @@ export class Hero implements Victim {
     }
     if (!this.track.push({ t: at, x: s[1], y: 0, z: s[2], f: s[3] })) return;
     this.far.set(s[4], 0, s[5]);
+    this.heard.set(s[1], 0, s[2]);
     this.hp = s[6];
     this.max = s[7];
     this.alive = !!(s[8] & 1);

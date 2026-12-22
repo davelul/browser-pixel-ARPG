@@ -904,6 +904,23 @@ export class Pipeline {
    * during loading and never during a fight. All shaders are requested first, so the driver can work in parallel.
    */
   warm(scene: THREE.Scene, extra: THREE.Object3D) {
+    const back = this.expose(scene, extra);
+    this.hold(scene);
+    const was = this.fade;
+    this.fade = 1;
+    this.render(scene);
+    this.fade = was;
+    back();
+  }
+  /** Ask for all the shaders of a place without waiting for any of them. */
+  request(scene: THREE.Scene, extra: THREE.Object3D) {
+    this.expose(scene, extra)();
+  }
+  /** Every shader asked for is ready to draw with. */
+  get ready() {
+    return (this.renderer.info.programs ?? []).every((p) => (p as unknown as { isReady(): boolean }).isReady());
+  }
+  private expose(scene: THREE.Scene, extra: THREE.Object3D) {
     const cull: THREE.Object3D[] = [],
       hidden: THREE.Object3D[] = [];
     scene.add(extra);
@@ -919,14 +936,11 @@ export class Pipeline {
     });
     this.renderer.setRenderTarget(this.main);
     this.renderer.compile(scene, this.cam);
-    this.hold(scene);
-    const was = this.fade;
-    this.fade = 1;
-    this.render(scene);
-    this.fade = was;
-    for (const o of cull) o.frustumCulled = true;
-    for (const o of hidden) o.visible = false;
-    extra.removeFromParent();
+    return () => {
+      for (const o of cull) o.frustumCulled = true;
+      for (const o of hidden) o.visible = false;
+      extra.removeFromParent();
+    };
   }
 
   /** 0 low, 1 medium, 2 high */

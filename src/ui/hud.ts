@@ -347,12 +347,12 @@ export class Hud {
     const mates = [...g.heroes.values()].filter((o) => o !== h);
     this.set(
       'pt',
-      mates.map((o) => `${o.id}${o.name}${Math.round((o.hp / o.max) * 40)}${o.alive}${o.lvl}`).join(),
+      mates.map((o) => `${o.id}${o.name}${Math.round((o.hp / o.max) * 40)}${o.alive}${o.away}${o.lvl}`).join(),
       () =>
         ($('#party').innerHTML = mates
           .map(
             (o) =>
-              `<div class="${o.alive ? '' : 'down'}">${img(CLASS[o.cls].hit)}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
+              `<div class="${o.away ? 'away' : o.alive ? '' : 'down'}">${img(CLASS[o.cls].hit)}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
           )
           .join('')),
     );
@@ -480,7 +480,7 @@ export class Hud {
       if (g.coop)
         for (const h of g.heroes.values()) {
           put(h.pos.x, h.pos.y + 2.05 + h.model.lift, h.pos.z);
-          if (h !== g.me) this.text(h.name, q.x, q.y, S * 0.8, h.alive ? '#e8f4d8' : '#ff8a7a');
+          if (h !== g.me && !h.away) this.text(h.name, q.x, q.y, S * 0.8, h.alive ? '#e8f4d8' : '#ff8a7a');
           if (!h.alive && h.revive > 0) {
             x.lineWidth = 5;
             x.strokeStyle = '#0a0a0e';
@@ -698,7 +698,7 @@ export class Hud {
         x.fill();
         x.restore();
       };
-    for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
+    for (const h of g.heroes.values()) if (h !== g.me && !h.away) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
     if (g.hold && !g.hold.me) mark(g.hold.x, g.hold.z, 2, '#ffd86a');
     if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
     else if (g.nests) {
