@@ -5,6 +5,8 @@ export interface Input {
   ax: number;
   ay: number;
   attack: boolean;
+  /** Held down for as long as the player wants to load the blow. */
+  heavy: boolean;
   press: Map<string, Aim>;
   mouse: { x: number; y: number; on: boolean };
   mode: 'mouse' | 'touch' | 'pad';
@@ -64,6 +66,7 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     ax: 0,
     ay: 0,
     attack: false,
+    heavy: false,
     press: new Map(),
     mouse: { x: 0, y: 0, on: false },
     mode: coarse ? 'touch' : 'mouse',
@@ -114,16 +117,18 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     mv();
     if (KEYS[e.code]) hit(KEYS[e.code]);
     if (e.code === 'KeyJ') s.attack = true;
+    if (e.code === 'KeyV' || e.code === 'KeyK') s.heavy = true;
   });
   addEventListener('keyup', (e) => {
     down.delete(e.code);
     mv();
     if (e.code === 'KeyJ') s.attack = false;
+    if (e.code === 'KeyV' || e.code === 'KeyK') s.heavy = false;
   });
   addEventListener('blur', () => {
     down.clear();
     mv();
-    s.attack = false;
+    s.attack = s.heavy = false;
   });
   // ---- floating stick on the left half, buttons on the right
   const stick = document.getElementById('stick')!,
@@ -131,8 +136,7 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     R = 46;
   let id = -1,
     ox = 0,
-    oy = 0,
-    mid = -1;
+    oy = 0;
   stage.addEventListener('pointerdown', (e) => {
     first();
     s.any++;
@@ -141,11 +145,6 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     if (e.pointerType === 'mouse') {
       mode('mouse');
       s.mouse = { x: e.clientX, y: e.clientY, on: true };
-      if (e.button === 0) {
-        s.attack = true;
-        mid = e.pointerId;
-      }
-      if (e.button === 2) hit('dash');
       return;
     }
     mode('touch');
@@ -183,16 +182,27 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     s.mx = dx * m;
     s.my = -dy * m;
   });
+  // Mouse buttons pressed together share one pointer: only the first and the last send down and up, so read the mask.
+  let last = 0;
+  const buttons = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const now = e.type === 'pointercancel' ? 0 : e.buttons,
+      on = stage.contains(e.target as Node) ? now & ~last : 0,
+      off = last & ~now;
+    if (on & 1) s.attack = true;
+    if (on & 2) s.heavy = true;
+    if (off & 1) s.attack = false;
+    if (off & 2) s.heavy = false;
+    last = now;
+  };
+  stage.addEventListener('pointerdown', buttons);
+  for (const k of ['pointermove', 'pointerup', 'pointercancel'] as const) addEventListener(k, buttons);
   const up = (e: PointerEvent) => {
     if (e.pointerId === id) {
       id = -1;
       s.mx = s.my = 0;
       stick.removeAttribute('style');
       nub.style.transform = '';
-    }
-    if (e.pointerId === mid && e.pointerType === 'mouse') {
-      mid = -1;
-      s.attack = false;
     }
   };
   addEventListener('pointerup', up);
@@ -223,6 +233,9 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
       if (a === 'attack') {
         s.attack = true;
         s.any++;
+      } else if (a === 'heavy') {
+        s.heavy = true;
+        s.any++;
       } else if (!aimed || e.pointerType === 'mouse') hit(a);
     });
     b.addEventListener('pointermove', (e) => {
@@ -239,6 +252,7 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
       b.classList.remove('on');
       if (arrow) arrow.style.cssText = '';
       if (a === 'attack') s.attack = false;
+      else if (a === 'heavy') s.heavy = false;
       else if (aimed && fire && e.pointerType !== 'mouse') hit(a, drag);
     };
     b.addEventListener('pointerup', (e) => off(e, true));
@@ -267,7 +281,8 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     padOn = !!(x || y);
     s.ax = dz(p.axes[2] ?? 0);
     s.ay = -dz(p.axes[3] ?? 0);
-    s.attack = !!(p.buttons[2]?.pressed || p.buttons[6]?.pressed);
+    s.attack = !!p.buttons[2]?.pressed;
+    s.heavy = !!p.buttons[6]?.pressed;
     p.buttons.forEach((b, i) => {
       if (b.pressed && !padDown.has(i)) {
         padDown.add(i);

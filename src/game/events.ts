@@ -16,6 +16,8 @@ export interface St {
   stun?: number;
   slow?: number;
   pull?: number;
+  bleed?: number;
+  bdps?: number;
 }
 export interface HitEv {
   t: 'hit';
@@ -29,6 +31,9 @@ export interface HitEv {
   c: boolean;
   cut: 'h' | 'd' | 'v';
   sy: number;
+  /** Balance damage, upward launch and whether it was a heavy blow. */
+  po?: number;
+  up?: number;
   st?: St;
 }
 export interface ActEv {
@@ -75,7 +80,9 @@ export type Ev =
   | { t: 'haz'; h: Haz }
   | { t: 'cancel'; id: number }
   | { t: 'stag'; id: number; d: number }
-  | { t: 'tick'; id: number; d: number; p: number }
+  | { t: 'tick'; id: number; d: number; p: number; k?: number }
+  | { t: 'brk'; id: number }
+  | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
   | { t: 'wave'; n: number; of: number; cursed: boolean }

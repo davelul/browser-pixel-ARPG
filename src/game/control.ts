@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { ATK, RANGE } from '../combat/actions';
+import { ATK, charged, heavyOf, RANGE } from '../combat/actions';
+import { talentCast } from '../combat/talents';
+import { melee, weapon } from '../combat/weapons';
 import { angDiff, clamp, damp, pick, rnd } from '../engine/util';
 import { waterDepth } from '../world/terrain';
 import { ULT } from './data';
@@ -16,6 +18,12 @@ export class Control {
   private bufAim: { x: number; y: number } | null = null;
   private tapT = 9;
   private was = false;
+  private hWas = false;
+  private hT = 9;
+  private branch = 0;
+  /** A fresh press during a dash turns into a dash attack. */
+  private cut = false;
+  private dashed = 0;
   potionCd = 0;
   auto = false;
   constructor(private g: Game) {}
@@ -81,16 +89,11 @@ export class Control {
   private basic(h: Hero) {
     if (this.comboT <= 0) this.combo = 0;
     const c = this.combo,
-      mage = h.cls === 'mage',
-      name = mage
-        ? ['bolt1', 'bolt2', 'shove'][c % 3]
-        : c === 0
-          ? 'slashR'
-          : c === 1
-            ? 'slashL'
-            : c === 2
-              ? pick(['chop', 'thrust', 'slashR'])
-              : 'spin';
+      shoots = !melee(h),
+      W = weapon(h),
+      n = W.chain.length,
+      q = W.chain[c % n],
+      name = typeof q === 'string' ? q : pick(q);
     // A fresh press right as the window opens is rewarded. Holding the button always works too.
     if (c > 0 && this.tapT < 0.13 && h.open) {
       h.flow = Math.min(5, h.flow + 1);
@@ -99,11 +102,31 @@ export class Control {
       this.g.snd.play('tick', 0.7, 1 + h.flow * 0.12);
       if (h.flow === 5) this.g.gainStyle(4);
     }
-    const t = this.aim(mage ? 9 : 4.2);
-    this.combo = (c + 1) % (mage ? 3 : 4);
+    const t = this.aim(shoots ? 9 : 4.2);
+    this.combo = (c + 1) % n;
     this.comboT = 1.1;
-    this.send(name, t.a, t.x, t.z, h.tempo, mage ? (c === 2 ? 3 : c) : c);
+    this.send(name, t.a, t.x, t.z, h.tempo * W.sp, c === n - 1 ? 3 : c);
     h.act?.next();
+  }
+  /** Pressing starts the load, letting go releases it. A quick tap is a blow of its own. */
+  private heavy(h: Hero) {
+    this.branch = this.comboT > 0 ? this.combo : 0;
+    const t = this.aim(melee(h) ? 4.6 : 9);
+    this.send('wind', t.a, t.x, t.z, h.tempo);
+  }
+  private release(h: Hero) {
+    const t = this.aim(melee(h) ? 4.6 : 9, true),
+      n = charged(h, h.t * h.tempo);
+    this.send(heavyOf(h, this.branch), t.a, t.x, t.z, Math.min(1.5, 0.35 + h.tempo * weapon(h).sp * 0.65), n);
+    this.combo = 0;
+    this.comboT = 0;
+  }
+  private dashAttack(h: Hero) {
+    const m = melee(h),
+      t = this.aim(m ? 5 : 8);
+    this.send(m ? 'dashcut' : 'scatter', t.a, t.x, t.z, 1);
+    this.combo = 1;
+    this.comboT = 1.1;
   }
   cast(id: string, drag: { x: number; y: number } | null) {
     const g = this.g,
@@ -121,6 +144,7 @@ export class Control {
     else h.cd[id] = cooldown(id, h.sheet.rank(id), h.sheet.s.cdr);
     this.send(id, t.a, p.x, p.z, 1);
     this.combo = 0;
+    talentCast(g, h, id);
     g.onEvent('cast', id);
     return true;
   }
@@ -154,7 +178,12 @@ export class Control {
     this.potionCd -= dt;
     this.tapT += dt;
     if (i.attack && !this.was) this.tapT = 0;
+    if (i.attack && !this.was && (h.actId === 'dash' || this.dashed > 0)) this.cut = true;
     this.was = i.attack;
+    this.hT += dt;
+    if (i.heavy && !this.hWas) this.hT = 0;
+    this.hWas = i.heavy;
+    this.dashed = h.actId === 'dash' ? 0.14 : this.dashed - dt;
     if (locked || !h.alive) {
       i.press.clear();
       h.vel.multiplyScalar(Math.exp(-9 * dt));
@@ -174,24 +203,39 @@ export class Control {
     const free = !h.act;
     if (this.buf && this.bufT > 0) {
       let ok = false;
-      if (this.buf === 'dash') ok = !['leap', 'slam', 'charge', 'doom', 'dash'].includes(h.actId) && this.dash(h);
-      else if (fight && (free || h.open || (h.actId in ATK && h.t > 0.1) || h.actId.startsWith('bolt') || h.actId === 'shove'))
+      if (this.buf === 'dash') ok = !['crush', 'slam', 'charge', 'doom', 'dash'].includes(h.actId) && this.dash(h);
+      else if (
+        fight &&
+        (free || h.open || (h.actId in ATK && h.t > 0.1) || h.actId.startsWith('bolt') || h.actId === 'shove' || h.actId === 'wind')
+      )
         ok = this.cast(this.buf === 'ult' ? ULT[h.cls] : g.char.slots[+this.buf[1]], this.bufAim);
       if (ok) this.buf = '';
     }
     const near =
       this.auto &&
       i.mode === 'touch' &&
-      g.enemies.some(
-        (e) => !e.away && e.shield <= 0 && Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) < (h.cls === 'mage' ? 6 : 1.9) + e.r,
-      ) &&
+      g.enemies.some((e) => !e.away && e.shield <= 0 && Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) < (melee(h) ? 1.9 : 6) + e.r) &&
       this.mag < 0.3;
-    if (fight && (i.attack || near || this.tapT < 0.12) && (!h.act || h.open)) this.basic(h);
+    if (this.cut && h.actId !== 'dash') {
+      this.cut = false;
+      if (fight && (!h.act || h.open)) this.dashAttack(h);
+    } else if (fight && h.actId === 'wind') {
+      // The shortest load is long enough to see the weapon come back.
+      if ((!i.heavy && h.t > 0.1) || h.t > 2.4) this.release(h);
+    } else if (fight && this.hT < 0.3 && (!h.act || h.open || (h.actId in ATK && h.t > 0.16))) {
+      this.hT = 9;
+      this.heavy(h);
+    } else if (fight && (i.attack || near || this.tapT < 0.12) && (!h.act || h.open)) this.basic(h);
     // ---- steering
     const m = this.mag,
       k = h.act ? h.steer : 1,
       wet = waterDepth(h.pos.x, h.pos.z) > 0.1 && g.map.def.look.fluid !== 1 ? 0.78 : 1;
     if (h.act && h.loose && m > 0.3 && !i.attack) h.end();
+    if (h.actId === 'wind') {
+      const t = this.aim(melee(h) ? 4.6 : 9),
+        turn = 9 * dt;
+      h.face += clamp(angDiff(t.a, h.face), -turn, turn);
+    }
     if (h.actId === 'beam') {
       const t = this.aim(9),
         turn = 3.4 * dt;

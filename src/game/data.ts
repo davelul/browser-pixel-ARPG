@@ -101,6 +101,30 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
       'Samler dem perfekt for en frostnova.',
     ),
     A(
+      'spirit',
+      'knight',
+      'Åndevåpen',
+      8,
+      1.7,
+      340,
+      4,
+      'phys',
+      'Kast et lysende bilde av våpenet ditt. Det treffer på vei ut og på vei hjem.',
+      'Utløser tilstander på alle det går gjennom.',
+    ),
+    A(
+      'thunder',
+      'knight',
+      'Tordenspor',
+      11,
+      1.5,
+      760,
+      9,
+      'arc',
+      'Slå våpenet i bakken, og la lynet gå bortover foran deg.',
+      'Lader fiendene, så dine egne slag gir overladning.',
+    ),
+    A(
       'doom',
       'knight',
       'Dommedag',
@@ -185,6 +209,19 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
       'Tiden går saktere for alt inne i boblen.',
       'Vennene dine angriper 30 % raskere der inne.',
     ),
+    A('volley', 'mage', 'Isspyd', 7, 0.55, 340, 4, 'ice', 'Ni spyd av is som finner veien selv.', 'Fryser den som får nok av dem.'),
+    A(
+      'hole',
+      'mage',
+      'Sort hull',
+      15,
+      0.22,
+      760,
+      9,
+      'arcane',
+      'Suger fiendene inn mot ett punkt og kaster dem ut igjen.',
+      'Samler dem for ridderens tyngste slag.',
+    ),
     A(
       'starfall',
       'mage',
@@ -200,7 +237,10 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
   ].map((a) => [a.id, a]),
 );
 export const ULT: Record<Cls, string> = { knight: 'doom', mage: 'starfall' };
-export const abilitiesOf = (c: Cls) => Object.values(ABILITIES).filter((a) => a.cls === c && a.cd > 0);
+export const abilitiesOf = (c: Cls) =>
+  Object.values(ABILITIES)
+    .filter((a) => a.cls === c && a.cd > 0)
+    .sort((a, b) => a.lvl - b.lvl);
 export const rankCost = (a: AbilityDef, rank: number) =>
   rank === 0 ? a.price : Math.round((90 + a.price * 0.4) * Math.pow(1.9, rank - 1));
 export const RANK_MAX = 6;
@@ -218,88 +258,232 @@ export interface TalentDef {
   id: string;
   name: string;
   max: number;
+  /** `#` is replaced with the number at the current rank. */
   text: string;
+  per: number;
+  /** Place in the branch: column 0 to 2, row 0 to 5. */
+  c: number;
+  r: number;
+  /** Any one of these must be learnt first. */
+  req: string[];
+  /** A crossroads: only one talent in the same group can be chosen. */
+  alt?: string;
+  /** The one at the bottom that changes how the hero is played. */
+  key?: boolean;
 }
 export interface Branch {
   name: string;
+  sub: string;
   col: string;
   nodes: TalentDef[];
 }
-const T = (id: string, name: string, max: number, text: string): TalentDef => ({ id, name, max, text });
-/** Five steps per branch. Step n opens after n*2 points in the branch. */
+const T = (
+  r: number,
+  c: number,
+  id: string,
+  name: string,
+  max: number,
+  per: number,
+  text: string,
+  req: string[] = [],
+  o: Partial<TalentDef> = {},
+): TalentDef => ({
+  id,
+  name,
+  max,
+  text,
+  per,
+  c,
+  r,
+  req,
+  ...o,
+});
+/** Points that must be spent in a branch before each row opens. */
+export const ROWS = [0, 2, 5, 9, 13, 17];
 export const TALENTS: Record<Cls, Branch[]> = {
   knight: [
     {
       name: 'Klingen',
+      sub: 'Våpenet, komboen og de tunge slagene',
       col: '#ff8a5a',
       nodes: [
-        T('edge', 'Skarp egg', 3, '+6 % skade per nivå'),
-        T('eye', 'Falkeblikk', 3, '+4 % kritisk sjanse per nivå'),
-        T('blood', 'Blodrus', 3, 'Drap gir +8 % angrepsfart per nivå i fire sekunder'),
-        T('cleave', 'Kløyveren', 1, 'Siste slag i komboen flenger fienden'),
-        T('exec', 'Bøddelen', 1, 'Kritiske treff tar et halvt sekund av nedkjølingene'),
+        T(0, 0, 'edge', 'Skarp egg', 3, 6, '+# % skade'),
+        T(0, 2, 'eye', 'Falkeblikk', 3, 4, '+# % kritisk sjanse'),
+        T(1, 0, 'weight', 'Tung hånd', 3, 12, 'Tunge slag gjør # % mer skade og lades raskere', ['edge']),
+        T(1, 1, 'blood', 'Blodrus', 3, 8, 'Drap gir +# % angrepsfart i fire sekunder', ['edge', 'eye']),
+        T(1, 2, 'cruel', 'Nådeløs', 3, 12, '+# % kritisk skade', ['eye']),
+        T(2, 0, 'charger', 'Stormhogg', 2, 40, 'Angrep rett ut av et byks gjør # % mer skade', ['weight']),
+        T(2, 1, 'cleave', 'Kløyveren', 1, 0, 'Siste slag i komboen flenger fienden', ['blood']),
+        T(2, 2, 'bleed', 'Åpne sår', 2, 20, 'Kritiske treff blør: # % av skaden din hvert sekund i fire sekunder', ['cruel']),
+        T(3, 0, 'duel', 'Duellant', 1, 0, '25 % mer skade når bare én fiende er i nærheten', ['charger', 'cleave'], { alt: 'a' }),
+        T(3, 1, 'reaper', 'Slåmaskin', 1, 0, '6 % mer skade for hver fiende tett på deg, opptil 30 %', ['charger', 'cleave', 'bleed'], {
+          alt: 'a',
+        }),
+        T(3, 2, 'exec', 'Bøddelen', 1, 0, 'Kritiske treff tar et halvt sekund av nedkjølingene', ['bleed']),
+        T(4, 0, 'quake', 'Jordskjelv', 1, 0, 'Fulladede tunge slag sender et skjelv gjennom bakken foran deg', ['duel', 'reaper']),
+        T(4, 2, 'flurry', 'Etterslag', 2, 15, '# % sjanse for at et vanlig slag treffer én gang til', ['exec', 'reaper']),
+        T(5, 1, 'twin', 'Skyggetvilling', 1, 0, 'En skygge gjentar alle avslutninger og tunge slag med halv kraft', ['quake', 'flurry'], {
+          key: true,
+        }),
       ],
     },
     {
       name: 'Vernet',
+      sub: 'Bli stående, og slå tilbake',
       col: '#7ac8ff',
       nodes: [
-        T('tough', 'Seig', 3, '+8 % liv per nivå'),
-        T('iron', 'Jernhud', 3, '+8 rustning per nivå'),
-        T('dance', 'Dansen', 2, 'Perfekt byks leger 5 % liv per nivå'),
-        T('riposte', 'Motstøt', 2, 'Slaget etter perfekt byks gjør 50 % mer skade per nivå'),
-        T('stand', 'Siste skanse', 1, 'Under en fjerdedel liv får du skjold. Hvert 40. sekund'),
+        T(0, 0, 'tough', 'Seig', 3, 8, '+# % liv'),
+        T(0, 2, 'iron', 'Jernhud', 3, 8, '+# rustning'),
+        T(1, 0, 'dance', 'Dansen', 2, 5, 'Perfekt byks leger # % av livet', ['tough']),
+        T(1, 1, 'riposte', 'Motstøt', 2, 50, 'Slaget etter et perfekt byks gjør # % mer skade', ['tough', 'iron']),
+        T(1, 2, 'thorns', 'Pigger', 3, 60, 'Fiender som treffer deg på nært hold, får # % av skaden din tilbake', ['iron']),
+        T(2, 0, 'wind', 'Andre pust', 2, 1, 'Etter fire sekunder uten treff leges # % liv i sekundet', ['dance']),
+        T(2, 1, 'breaker', 'Skjoldknuser', 3, 20, 'Slagene dine får fiender # % raskere ut av balanse', ['riposte']),
+        T(2, 2, 'wall', 'Murvegg', 2, 20, 'Du tar # % mindre skade mens du lader et tungt slag', ['thorns']),
+        T(3, 0, 'pact', 'Blodpakt', 1, 0, 'Tunge slag som treffer, leger 3 % av livet', ['wind', 'breaker'], { alt: 'a' }),
+        T(3, 1, 'bulwark', 'Bolverk', 1, 0, '+25 % rustning og +8 % liv', ['breaker', 'wall'], { alt: 'a' }),
+        T(4, 0, 'stand', 'Siste skanse', 1, 0, 'Under en fjerdedel liv får du skjold. Hvert 40. sekund', ['pact', 'bulwark']),
+        T(4, 2, 'revenge', 'Hevn', 1, 0, 'Blir du truffet, gjør neste slag innen tre sekunder 60 % mer skade', ['bulwark', 'pact']),
+        T(
+          5,
+          1,
+          'titan',
+          'Titan',
+          1,
+          0,
+          '+30 % liv, ingenting dytter deg, og tunge slag velter nesten alt. Du går 10 % saktere',
+          ['stand', 'revenge'],
+          { key: true },
+        ),
       ],
     },
     {
       name: 'Stormen',
+      sub: 'Evnene, lynet og månen',
       col: '#e0a0ff',
       nodes: [
-        T('might', 'Evnekraft', 3, '+8 % evneskade per nivå'),
-        T('quick', 'Kvikk', 3, '5 % kortere nedkjøling per nivå'),
-        T('synergy', 'Samspill', 3, '+15 % synergiskade per nivå'),
-        T('gale', 'Orkan', 1, 'Virvelvind blir større og varer lenger'),
-        T('zeal', 'Iver', 1, 'Den store evnen lades 35 % raskere'),
+        T(0, 0, 'might', 'Evnekraft', 3, 8, '+# % evneskade'),
+        T(0, 2, 'quick', 'Kvikk', 3, 5, '# % kortere nedkjøling'),
+        T(1, 0, 'synergy', 'Samspill', 3, 15, '+# % synergiskade', ['might']),
+        T(1, 1, 'chain', 'Kjedet kraft', 3, 10, 'Vanlige slag gjør # % mer skade rett etter en evne', ['might', 'quick']),
+        T(1, 2, 'zeal', 'Iver', 1, 0, 'Den store evnen lades 35 % raskere', ['quick']),
+        T(2, 0, 'gale', 'Orkan', 1, 0, 'Virvelvind blir større og varer lenger', ['synergy']),
+        T(2, 1, 'crater', 'Etterskjelv', 1, 0, 'Himmelfall får bakken til å riste én gang til og kaster fiendene opp', ['chain']),
+        T(2, 2, 'moons', 'Fem måner', 1, 0, 'Månebue sender fem buer i stedet for tre', ['zeal', 'chain']),
+        T(3, 0, 'stormcall', 'Tordenrop', 1, 0, 'Hver evne kaller ned lyn på tre fiender', ['gale', 'crater'], { alt: 'a' }),
+        T(3, 1, 'frostblade', 'Rimklinge', 1, 0, 'Hver evne sprenger ut en ring av frost rundt deg', ['crater', 'moons', 'gale'], {
+          alt: 'a',
+        }),
+        T(4, 0, 'refund', 'Overskudd', 2, 0.4, 'Hvert drap tar # sekunder av nedkjølingene', ['stormcall', 'frostblade']),
+        T(4, 2, 'lucky', 'Kampflyt', 2, 12, '# % sjanse for at en evne er klar igjen med en gang', ['frostblade', 'stormcall']),
+        T(5, 1, 'avatar', 'Avatar', 1, 0, 'Etter den store evnen gjør du 30 % mer skade og er raskere i ni sekunder', ['refund', 'lucky'], {
+          key: true,
+        }),
       ],
     },
   ],
   mage: [
     {
       name: 'Ilden',
+      sub: 'Brann og store smell',
       col: '#ff8a3a',
       nodes: [
-        T('pyro', 'Brannkraft', 3, '+8 % ildskade per nivå'),
-        T('linger', 'Ulmende', 3, 'Brann varer 25 % lenger per nivå'),
-        T('blast', 'Stort smell', 2, 'Eksplosjoner blir 15 % større per nivå'),
-        T('wildfire', 'Løpeild', 1, 'Brennende fiender som dør, tenner de rundt'),
-        T('rain', 'Meteorregn', 1, 'Meteor får to små følgesvenner'),
+        T(0, 0, 'pyro', 'Brannkraft', 3, 8, '+# % ildskade'),
+        T(0, 2, 'linger', 'Ulmende', 3, 25, 'Brann varer # % lenger'),
+        T(1, 0, 'blast', 'Stort smell', 2, 15, 'Eksplosjoner blir # % større', ['pyro']),
+        T(1, 1, 'weight', 'Overladet', 3, 12, 'Tunge angrep gjør # % mer skade og lades raskere', ['pyro', 'linger']),
+        T(1, 2, 'searing', 'Glohete', 3, 5, '+# % kritisk sjanse mot fiender som brenner', ['linger']),
+        T(2, 0, 'twinball', 'Trillingkuler', 1, 0, 'Ildkule får to mindre kuler med seg', ['blast']),
+        T(2, 1, 'firewalk', 'Glødespor', 1, 0, 'Blink etterlater et spor av ild', ['weight']),
+        T(2, 2, 'wildfire', 'Løpeild', 1, 0, 'Brennende fiender som dør, tenner de rundt', ['searing']),
+        T(3, 0, 'sunburst', 'Solutbrudd', 1, 0, 'Ildevner gjør 25 % mer skade og lammer et øyeblikk', ['twinball', 'firewalk'], {
+          alt: 'a',
+        }),
+        T(3, 1, 'inferno', 'Inferno', 1, 0, 'Brann gjør 60 % mer skade', ['firewalk', 'wildfire', 'twinball'], { alt: 'a' }),
+        T(4, 0, 'rain', 'Meteorregn', 1, 0, 'Meteor får to små følgesvenner', ['sunburst', 'inferno']),
+        T(4, 2, 'refund', 'Næring', 2, 0.4, 'Hvert drap tar # sekunder av nedkjølingene', ['inferno', 'sunburst']),
+        T(5, 1, 'sunheart', 'Solhjerte', 1, 0, 'Hvert femte vanlige treff eksploderer i flammer', ['rain', 'refund'], { key: true }),
       ],
     },
     {
       name: 'Isen',
+      sub: 'Frys dem, og bli trygg selv',
       col: '#8fe4ff',
       nodes: [
-        T('chill', 'Kulde', 3, 'Fiender fryser 15 % raskere per nivå'),
-        T('ward', 'Isvern', 3, '+6 % liv og +5 rustning per nivå'),
-        T('deep', 'Dyp frost', 2, 'Frost varer 0,5 sekunder lenger per nivå'),
-        T('echo', 'Ekko', 1, 'Frostnova slår én gang til'),
-        T('refuge', 'Tilflukt', 1, 'Under en fjerdedel liv fryser alt rundt deg. Hvert 40. sekund'),
+        T(0, 0, 'chill', 'Kulde', 3, 15, 'Fiender fryser # % raskere'),
+        T(0, 2, 'ward', 'Isvern', 3, 6, '+# % liv, og litt rustning'),
+        T(1, 0, 'deep', 'Dyp frost', 2, 0.5, 'Frost varer # sekunder lenger', ['chill']),
+        T(1, 1, 'shatter', 'Splintre', 3, 15, '# % mer skade på frosne fiender', ['chill', 'ward']),
+        T(1, 2, 'barrier', 'Isbarriere', 2, 10, 'Blink gir et skjold på # % av livet', ['ward']),
+        T(2, 0, 'echo', 'Ekko', 1, 0, 'Frostnova slår én gang til', ['deep']),
+        T(2, 1, 'glacier', 'Isbre', 1, 0, 'Isstorm blir større og varer lenger', ['shatter']),
+        T(2, 2, 'rime', 'Rimfrost', 2, 35, 'Fiender som treffer deg på nært hold, blir # % frosset', ['barrier']),
+        T(3, 0, 'permafrost', 'Permafrost', 1, 0, 'Frosne fiender som dør, etterlater et felt av is', ['echo', 'glacier'], { alt: 'a' }),
+        T(3, 1, 'icicle', 'Istapper', 1, 0, 'Vanlige treff kan sende en istapp som finner veien selv', ['glacier', 'echo', 'rime'], {
+          alt: 'a',
+        }),
+        T(4, 0, 'wind', 'Stille vann', 2, 1, 'Etter fire sekunder uten treff leges # % liv i sekundet', ['permafrost', 'icicle']),
+        T(4, 2, 'refuge', 'Tilflukt', 1, 0, 'Under en fjerdedel liv fryser alt rundt deg. Hvert 40. sekund', ['icicle', 'permafrost']),
+        T(5, 1, 'absolute', 'Absolutt null', 1, 0, 'Fulladede tunge angrep fryser alt rundt deg til is', ['wind', 'refuge'], { key: true }),
       ],
     },
     {
       name: 'Lynet',
+      sub: 'Fart, lyn og ren kraft',
       col: '#a9a0ff',
       nodes: [
-        T('fingers', 'Kvikke fingre', 3, '+5 % angrepsfart per nivå'),
-        T('flow', 'Arkan flyt', 3, '5 % kortere nedkjøling per nivå'),
-        T('synergy', 'Samspill', 3, '+15 % synergiskade per nivå'),
-        T('spark', 'Blinkstorm', 1, 'Blink etterlater et lynnedslag'),
-        T('zeal', 'Iver', 1, 'Den store evnen lades 35 % raskere'),
+        T(0, 0, 'fingers', 'Kvikke fingre', 3, 5, '+# % angrepsfart'),
+        T(0, 2, 'flow', 'Arkan flyt', 3, 5, '# % kortere nedkjøling'),
+        T(1, 0, 'static', 'Statisk', 3, 8, '# % sjanse for at vanlige treff sender ut kjedelyn', ['fingers']),
+        T(1, 1, 'synergy', 'Samspill', 3, 15, '+# % synergiskade', ['fingers', 'flow']),
+        T(1, 2, 'chain', 'Kjedet kraft', 3, 10, 'Vanlige angrep gjør # % mer skade rett etter en evne', ['flow']),
+        T(2, 0, 'fork', 'Forgrenet', 2, 2, 'Lynkjede hopper til # fiender til', ['static']),
+        T(2, 1, 'pierce', 'Gjennomslag', 1, 0, 'Kulene fra staven går gjennom den første fienden', ['synergy']),
+        T(2, 2, 'zeal', 'Iver', 1, 0, 'Den store evnen lades 35 % raskere', ['chain']),
+        T(3, 0, 'spark', 'Blinkstorm', 1, 0, 'Blink etterlater et lynnedslag', ['fork']),
+        T(3, 1, 'stormcall', 'Tordenrop', 1, 0, 'Hver evne kaller ned lyn på tre fiender', ['fork', 'pierce', 'zeal'], { alt: 'a' }),
+        T(3, 2, 'duel', 'Fokus', 1, 0, '25 % mer skade når bare én fiende er i nærheten', ['zeal', 'pierce'], { alt: 'a' }),
+        T(4, 0, 'flurry', 'Dobbeltslag', 2, 15, '# % sjanse for at et vanlig angrep treffer én gang til', ['spark', 'stormcall']),
+        T(4, 2, 'lucky', 'Tankeflukt', 2, 12, '# % sjanse for at en evne er klar igjen med en gang', ['duel', 'stormcall']),
+        T(5, 1, 'avatar', 'Arkon', 1, 0, 'Etter den store evnen gjør du 30 % mer skade og er raskere i ni sekunder', ['flurry', 'lucky'], {
+          key: true,
+        }),
       ],
     },
   ],
 };
-export const branchSpent = (b: Branch, t: Record<string, number>) => b.nodes.reduce((a, n) => a + (t[n.id] ?? 0), 0);
-export const spent = (c: Cls, t: Record<string, number>) => TALENTS[c].reduce((a, b) => a + branchSpent(b, t), 0);
-export const nodeOpen = (b: Branch, i: number, t: Record<string, number>) => branchSpent(b, t) >= i * 2;
+type Ranks = Record<string, number>;
+export const branchSpent = (b: Branch, t: Ranks) => b.nodes.reduce((a, n) => a + (t[n.id] ?? 0), 0);
+export const spent = (c: Cls, t: Ranks) => TALENTS[c].reduce((a, b) => a + branchSpent(b, t), 0);
+/** Why a talent cannot be learnt yet, or nothing when it can. */
+export function talentLock(b: Branch, n: TalentDef, t: Ranks): string {
+  const o = n.alt && b.nodes.find((q) => q !== n && q.alt === n.alt && t[q.id]);
+  if (o) return `Du har valgt ${o.name}. Ta det tilbake for å velge dette i stedet.`;
+  const left = ROWS[n.r] - b.nodes.reduce((a, q) => a + (q.r < n.r ? (t[q.id] ?? 0) : 0), 0);
+  if (left > 0) return `Bruk ${left} poeng til høyere opp i ${b.name} først.`;
+  if (n.req.length && !n.req.some((q) => t[q])) return `Krever ${n.req.map((q) => b.nodes.find((o) => o.id === q)!.name).join(' eller ')}.`;
+  return '';
+}
+/** Everything learnt still has its road and its row. */
+const sound = (b: Branch, t: Ranks) =>
+  b.nodes.every((n) => {
+    if (!t[n.id]) return true;
+    const above = b.nodes.reduce((a, q) => a + (q.r < n.r ? (t[q.id] ?? 0) : 0), 0);
+    return (
+      t[n.id] <= n.max &&
+      above >= ROWS[n.r] &&
+      (!n.req.length || n.req.some((q) => t[q])) &&
+      !(n.alt && b.nodes.some((q) => q !== n && q.alt === n.alt && t[q.id]))
+    );
+  });
+/** Can one point be taken back without the rest of the branch falling down? */
+export const canRefund = (b: Branch, n: TalentDef, t: Ranks) => !!t[n.id] && sound(b, { ...t, [n.id]: t[n.id] - 1 });
+/** Old saves were built on another tree. Branches that no longer hold up give their points back. */
+export function mendTalents(c: Cls, t: Ranks): Ranks {
+  const out: Ranks = {};
+  for (const b of TALENTS[c]) if (sound(b, t)) for (const n of b.nodes) if (t[n.id]) out[n.id] = t[n.id];
+  return out;
+}
+export const talentText = (n: TalentDef, rank: number) =>
+  n.text.replace('#', `${Math.round(n.per * Math.max(1, rank) * 10) / 10}`.replace('.', ','));
 export const TIERS = ['Normal', 'Mareritt', 'Pinsel', 'Avgrunn', 'Avgrunn II', 'Avgrunn III'];

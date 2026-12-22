@@ -4,10 +4,24 @@ import { beamMat, depthMat, discMat, fxMat, laserMat, ribbonMat, slimeMat, slime
 import { NOISE } from '../engine/shaders';
 import { rnd } from '../engine/util';
 import { heightAt, waterDepth } from '../world/terrain';
+import { Chunks, Slashes, Zaps } from './strike';
 
-export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7 } as const;
+export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7, CUT: 8 } as const;
 /** Ground effect styles, see discFrag. */
-export const DISC = { WAVE: 0, CRACK: 1, DANGER: 2, RUNE: 3, POISON: 4, FIRE: 5, ICE: 6, BUBBLE: 7, RING: 8, STRIP: 9, LAVA: 10 } as const;
+export const DISC = {
+  WAVE: 0,
+  CRACK: 1,
+  DANGER: 2,
+  RUNE: 3,
+  POISON: 4,
+  FIRE: 5,
+  ICE: 6,
+  BUBBLE: 7,
+  RING: 8,
+  STRIP: 9,
+  LAVA: 10,
+  SCORCH: 11,
+} as const;
 interface P {
   x: number;
   y: number;
@@ -32,12 +46,16 @@ interface P {
   stretch: number;
   ground: boolean;
   sway: number;
+  /** Fixed length to width, for streaks that do not follow their own speed. */
+  wide: number;
 }
 export type PInit = Partial<Omit<P, 'max'>> & { col?: THREE.Color };
 
 export class Particles {
   mesh: THREE.Mesh;
   private ps: P[] = [];
+  /** Counts game time, so sprites drawn anew every frame don't pile up in hit stop or on fast screens. */
+  private wait = 0;
   private pos;
   private col;
   private dat;
@@ -61,6 +79,7 @@ export class Particles {
     this.mesh.renderOrder = 10;
   }
   add(o: PInit) {
+    if (o.life !== undefined && o.life <= 0.08 && this.wait > 0) return;
     if (this.ps.length >= this.cap) this.ps.shift();
     const p: P = {
       x: 0,
@@ -86,6 +105,7 @@ export class Particles {
       stretch: 0,
       ground: false,
       sway: 0,
+      wide: 1,
       ...o,
     };
     if (o.col) {
@@ -113,6 +133,7 @@ export class Particles {
     }
   }
   update(dt: number) {
+    this.wait = (this.wait > 0 ? this.wait : 1 / 64) - dt;
     const R = G.uBR.value,
       U = G.uBU.value;
     let n = 0;
@@ -147,7 +168,7 @@ export class Particles {
       const t = 1 - p.life / p.max,
         s = p.s0 + (p.s1 - p.s0) * t;
       let rot = p.rot,
-        st = 1;
+        st = p.wide;
       if (p.stretch) {
         const a = p.vx * R.x + p.vy * R.y + p.vz * R.z,
           b = p.vx * U.x + p.vy * U.y + p.vz * U.z;
@@ -441,6 +462,9 @@ export class Fx {
   parts: Particles;
   splat: SplatMap;
   goo: Goo;
+  slashes: Slashes;
+  zaps: Zaps;
+  chunks: Chunks;
   private discs: Disc[] = [];
   private flashes: Flash[] = [];
   private rip: THREE.Vector4[] = [];
@@ -449,7 +473,10 @@ export class Fx {
     this.splat = new SplatMap(mobile ? 1024 : 2048);
     this.parts = new Particles(mobile ? 900 : 1900);
     this.goo = new Goo(this, mobile ? 180 : 300);
-    this.group.add(this.parts.mesh, this.goo.mesh);
+    this.slashes = new Slashes(mobile ? 14 : 22, () => G.uView.value);
+    this.zaps = new Zaps(mobile ? 10 : 18, () => G.uView.value);
+    this.chunks = new Chunks(mobile ? 50 : 110, mobile ? 44 : 90);
+    this.group.add(this.parts.mesh, this.goo.mesh, this.slashes.group, this.zaps.group, this.chunks.group);
   }
   ripple(x: number, z: number, s: number) {
     this.rip.push(new THREE.Vector4(x, z, 0, Math.min(1.6, s)));
@@ -494,7 +521,7 @@ export class Fx {
     u.uArc.value = o.arc ?? 4;
     u.uRad.value = strip ? (o.len ?? 5) : r;
     m.layers.set(LAYER.FX);
-    m.renderOrder = kind === DISC.CRACK ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
+    m.renderOrder = kind === DISC.CRACK || kind === DISC.SCORCH ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
     m.frustumCulled = false;
     this.group.add(m);
     const d: Disc = { m, t: 0, dur, kind, manual: !!o.manual, follow: o.follow };
@@ -539,6 +566,10 @@ export class Fx {
   }
   update(dt: number) {
     this.goo.update(dt);
+    this.slashes.update(dt);
+    this.zaps.update(dt);
+    this.chunks.ground.copy(G.uStoneB.value).lerp(G.uDirtA.value, 0.45);
+    this.chunks.update(dt);
     this.parts.update(dt);
     this.discs = this.discs.filter((d) => {
       d.t += dt;
@@ -550,7 +581,9 @@ export class Fx {
       if (d.follow) d.m.position.set(d.follow.x, Math.max(heightAt(d.follow.x, d.follow.z), WATER_Y) + 0.05, d.follow.z);
       if (!d.manual)
         d.m.material.uniforms.uK.value =
-          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING ? Math.min(1, d.t * 5, (d.dur - d.t) * 3) : d.t / d.dur;
+          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING && d.kind !== DISC.SCORCH
+            ? Math.min(1, d.t * 5, (d.dur - d.t) * 3)
+            : d.t / d.dur;
       return true;
     });
     this.rip = this.rip.filter((r) => (r.z += dt) < 2.4);
@@ -584,6 +617,9 @@ export class Fx {
     this.discs = [];
     this.flashes = [];
     this.rip = [];
+    this.slashes.clear();
+    this.zaps.clear();
+    this.chunks.clear();
     this.splat.clear();
   }
   /** Air life that gives each place its mood. */

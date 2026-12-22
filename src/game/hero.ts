@@ -43,7 +43,11 @@ export class Hero implements Victim {
   solid = true;
   guard = 1;
   private brk = true;
-  buff = { rune: 0, shout: 0, blood: 0, haste: 0, rip: 0 };
+  buff = { rune: 0, shout: 0, blood: 0, haste: 0, rip: 0, chain: 0, revenge: 0, avatar: 0 };
+  /** Hit stop for one body only, used in co-op where time itself cannot stop. */
+  stall = 0;
+  pactT = 0;
+  sunN = 0;
   flow = 0;
   flowT = 0;
   style = 0;
@@ -91,7 +95,12 @@ export class Hero implements Victim {
   get speed() {
     const s = this.sheet?.s;
     return (
-      5.1 * (1 + (s?.move ?? 0) / 100) * (this.slowT > 0 ? 0.55 : 1) * (this.buff.haste > 0 ? 1.15 : 1) * (this.cls === 'mage' ? 0.98 : 1)
+      5.1 *
+      (1 + (s?.move ?? 0) / 100) *
+      (this.slowT > 0 ? 0.55 : 1) *
+      (this.buff.haste > 0 ? 1.15 : 1) *
+      (this.buff.avatar > 0 ? 1.15 : 1) *
+      (this.cls === 'mage' ? 0.98 : 1)
     );
   }
   get tempo() {
@@ -100,7 +109,8 @@ export class Hero implements Victim {
       (this.sheet?.s.speed ?? 0) / 100 +
       this.flow * 0.035 +
       (this.buff.blood > 0 ? (this.sheet?.t('blood') ?? 0) * 0.08 : 0) +
-      (this.buff.haste > 0 ? 0.3 : 0)
+      (this.buff.haste > 0 ? 0.3 : 0) +
+      (this.buff.avatar > 0 ? 0.2 : 0)
     );
   }
 
@@ -148,6 +158,10 @@ export class Hero implements Victim {
   }
 
   update(dt: number, now: number) {
+    if (this.stall > 0) {
+      this.stall -= dt;
+      dt *= 0.08;
+    }
     this.dt = dt;
     this.t += dt;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
@@ -251,6 +265,22 @@ export class Hero implements Victim {
           b: 3.6,
         });
       }
+    if (this.buff.avatar > 0 && Math.random() < dt * 50) {
+      const a = rnd(6.28);
+      f.parts.add({
+        x: p.x + Math.cos(a) * 0.45,
+        y: p.y + rnd(0, 1.4),
+        z: p.z + Math.sin(a) * 0.45,
+        vy: rnd(1.5, 3.5),
+        life: 0.5,
+        s0: 0.22,
+        s1: 0.03,
+        shape: SHAPE.FLAME,
+        r: 3,
+        g: 2,
+        b: 0.6,
+      });
+    }
     if (this.buff.shout > 0 && Math.random() < dt * 14)
       f.parts.add({
         x: p.x + rnd(-0.4, 0.4),

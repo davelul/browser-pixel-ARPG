@@ -47,6 +47,9 @@ export function sheet(c: Char, cls: Cls): Sheet {
     hpK += t('tough') * 0.08;
     s.armor += t('iron') * 8 + 6;
     s.power += t('might') * 8;
+    s.critDmg += t('cruel') * 12;
+    hpK += t('bulwark') * 0.08 + t('titan') * 0.3;
+    s.armor *= 1 + t('bulwark') * 0.25;
     s.cdr += t('quick') * 5;
   } else {
     hpK += t('ward') * 0.06;
@@ -56,7 +59,7 @@ export function sheet(c: Char, cls: Cls): Sheet {
   }
   s.syn += t('synergy') * 15 + (uniq.has('bond') ? 50 : 0);
   s.speed = Math.min(s.speed, 60);
-  s.move = Math.min(s.move, 35);
+  s.move = Math.min(s.move, 35) - t('titan') * 10;
   s.crit = Math.min(s.crit, 75);
   s.cdr = Math.min(s.cdr, 45);
   return {

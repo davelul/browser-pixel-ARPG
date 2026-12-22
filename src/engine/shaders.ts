@@ -439,6 +439,7 @@ void main(){
   else if(vS<4.5){ a=step(r,1.)*step(.8,r); }
   else if(vS<5.5){ float n=noise(vUv*2.+vC.a*4.); a=step(d*.7+.1,(1.-r)*(.6+n)); }
   else if(vS<6.5){ vec2 q=vUv; q.y=q.y*.62-.1; float n=noise(vec2(q.x*3.+vC.a*9.,q.y*2.5-uTime*5.)); float f=1.-length(q*vec2(1.5+q.y*1.6,1.))-(n-.4)*.6; a=step(.12+d*.25,f); col*=f>.5?1.7:1.; }
+  else if(vS>7.5){ float e=pow(max(0.,1.-abs(vUv.x)),1.4)*.92; a=step(abs(vUv.y),e); col=mix(col,vec3(2.2),step(abs(vUv.y),e*.42)); }
   else { float an=atan(vUv.y,vUv.x); float k=abs(cos(an*3.)); a=step(r,1.)*max(step(.93,k),step(abs(r-.55),.09)*step(.7,k)); }
   a*=vC.a; if(a<.02) discard; o=vec4(col*a,a*(1.-vA));
 }`;
@@ -482,6 +483,8 @@ void main(){
     float w=.035; a=smoothstep(w,0.,abs(r-uK)); a+=smoothstep(.16,0.,uK-r)*step(r,uK)*.45; float n=noise(vec2(an*14.,uK*20.+uSeed)); a=floor(a*(1.+n*.6)*5.+.5+d)/5.; }
   else if(uKind<9.5){ // danger strip: x -1..1, y 0..1
     if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(step(.94,abs(vUv.x)),step(.985,vUv.y)); float f=step(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*step(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); if(a<.3&&d>a*1.6-.3) discard; }
+  else if(uKind>10.5){ // scorched ground that glows in the cracks while it cools
+    float n=fbm(vUv*3.4+uSeed),m=abs(noise(vUv*6.+uSeed)-.5); float e=1.-smoothstep(.45,.98,r+n*.55-.22); float hot=(1.-smoothstep(.0,.6,uK))*step(m,.09*(1.-uK)+.015)*step(r,.8); float al=floor(e*(1.-smoothstep(.6,1.,uK))*4.+.5+d)/4.*.72; if(al<=0.) discard; o=vec4(mix(vec3(.012,.01,.012)*al,uCol*1.2,hot*step(.2,al)),al); return; }
   else { float n=fbm(vUv*3.+uSeed); a=step(r+n*.3,.95)*.9*uK; float h=step(.5,fbm(vUv*5.+uSeed+uTime*.1)); c=mix(uCol*.25,uCol*vec3(1.1,1.4,1.8),h); o=vec4(c*a,a*.9); if(a<.05) discard; return; }
   if(a<=.01) discard; o=vec4(c*a,a*.15);
 }`;
@@ -505,3 +508,27 @@ export const ghostFrag = /* glsl */ `
 ${FXCOMMON}
 in vec3 vP; uniform float uA; uniform vec3 uTint;
 void main(){ depthCut(0.); if(mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5) discard; o=vec4(uTint*uA,uA*.3); }`;
+
+/** A crescent in the plane of the cut. x runs along the swing, y from the inner to the outer edge. */
+export const slashVert = /* glsl */ `
+uniform vec4 uArcs; varying vec2 vUv; void main(){ vUv=position.xy; float a=mix(uArcs.x,uArcs.y,position.x),r=mix(uArcs.z,uArcs.w,position.y);
+  gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(sin(a)*r,0.,cos(a)*r,1.); }`;
+export const slashFrag = /* glsl */ `
+${FXCOMMON}
+in vec2 vUv; uniform vec3 uCol; uniform float uK,uSeed,uPow;
+void main(){
+  depthCut(.0016); float d=bayer4(gl_FragCoord.xy+uPix)-.47;
+  float head=1.-pow(1.-min(1.,uK*2.1),2.6),tail=smoothstep(.12,1.,uK)*1.02; float u=vUv.x; if(u>head||u<tail*.96) discard;
+  float along=(u-tail)/max(.001,head-tail); // 0 at the fading tail, 1 at the blade
+  float fat=sin(3.1416*min(1.,.08+u*.92))*.55+.45; float w=fat*mix(.28,1.,along)*(1.-uK*.55); float v=(vUv.y-(1.-w))/w; if(v<0.) discard;
+  float n=noise(vec2(vUv.y*17.+uSeed,u*3.+uSeed)),n2=noise(vec2(vUv.y*34.+uSeed,u*6.-uK*2.));
+  float body=v*v*(.35+.75*n)*(.35+.65*along); body*=step(uK*.9,.35+.65*n2+along*.25);
+  float edge=smoothstep(.80,.93,v)*(.45+.55*along); float a=floor((body*.85+edge)*6.*(1.-uK*uK)+.5+d)/6.; if(a<=0.) discard; a=min(a,1.35);
+  vec3 c=mix(uCol*.8,uCol*.35+vec3(1.35),smoothstep(.86,1.25,a)); o=vec4(c*a*uPow,a*.4);
+}`;
+export const zapVert = /* glsl */ `
+varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
+export const zapFrag = /* glsl */ `
+${FXCOMMON}
+in vec2 vUv; uniform vec3 uCol; uniform float uK;
+void main(){ depthCut(.002); float x=abs(vUv.x),d=bayer4(gl_FragCoord.xy+uPix)-.47; float a=step(x,.36*uK+.06)+pow(1.-x,2.)*.6*uK; a=floor(a*5.*min(1.,uK*1.6)+.5+d)/5.; if(a<=0.) discard; vec3 c=mix(uCol,vec3(2.1),step(x,.3*uK+.04)); o=vec4(c*min(a,1.3),a*.25); }`;
