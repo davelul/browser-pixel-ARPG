@@ -392,6 +392,10 @@ export interface Opts {
 }
 export interface Save {
   v: 3;
+  /** Tells one character from the others on this device. */
+  id: string;
+  /** When it was last put away. */
+  at?: number;
   name: string;
   cls: Cls;
   chars: Record<Cls, Char>;
@@ -410,7 +414,11 @@ export interface Save {
   kills: number;
 }
 const KEY = 'slimskogen.v2',
-  OLD = 'slimskogen.v1';
+  OLD = 'slimskogen.v1',
+  /** The characters that are not being played, one key each. */
+  REST = 'slimskogen.save.',
+  /** The id of the one that is, so that a second tab with another character cannot write over it. */
+  WHO = 'slimskogen.who';
 export const BAG = 60;
 const NAMES = ['Ask', 'Embla', 'Brage', 'Idun', 'Torvald', 'Sunniva', 'Eirik', 'Solveig'];
 /** The three abilities each hero sets out with. */
@@ -432,8 +440,10 @@ const char = (cls: Cls): Char => ({
   forms: {},
   book: {},
 });
-const fresh = (): Save => ({
+/** Everything as it is before the first trip. */
+export const fresh = (): Save => ({
   v: 3,
+  id: Math.random().toString(36).slice(2, 10),
   name: pick(NAMES),
   cls: 'knight',
   chars: every(char),
@@ -485,38 +495,106 @@ function migrate(s: Save) {
   for (const k in o.eq ?? {}) s.chars.knight.eq[k as Slot] = modern(o.eq[k], 'knight');
   s.bag = (o.bag ?? []).map((i: Item) => modern(i, 'knight')).slice(0, BAG);
 }
-export function load(): Save {
+/** Make a stored save fit for this version of the game. */
+function revive(s: Save): Save {
   const f = fresh();
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null;
-    if (!s) {
-      migrate(f);
-      return f;
+  if ((s.v as number) < 3) {
+    s.v = 3;
+    s.bag = (s.bag ?? []).map((i) => modern(i));
+    for (const c of CLASSES) {
+      const eq = s.chars?.[c]?.eq;
+      for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
     }
-    if ((s.v as number) < 3) {
-      s.v = 3;
-      s.bag = (s.bag ?? []).map((i) => modern(i));
-      for (const c of CLASSES) {
-        const eq = s.chars?.[c]?.eq;
-        for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
-      }
-    }
-    return {
-      ...f,
-      ...s,
-      opts: { ...f.opts, ...s.opts },
-      // a save from before a hero existed gets that hero fresh
-      chars: every((c) => ({ ...f.chars[c], ...s.chars?.[c] })),
-    };
-  } catch {
-    return f;
   }
+  return {
+    ...f,
+    ...s,
+    opts: { ...f.opts, ...s.opts },
+    // a save from before a hero existed gets that hero fresh
+    chars: every((c) => ({ ...f.chars[c], ...s.chars?.[c] })),
+  };
 }
-export function store(s: Save) {
+export function load(): Save {
+  let s = fresh();
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    const old = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null;
+    if (old) s = revive(old);
+    else migrate(s);
+    localStorage.setItem(WHO, s.id);
+  } catch {
+    /* nothing readable */
+  }
+  return s;
+}
+let sealed = false;
+export function store(s: Save) {
+  if (sealed) return;
+  try {
+    const who = localStorage.getItem(WHO);
+    localStorage.setItem(!who || who === s.id ? KEY : REST + s.id, JSON.stringify(s));
   } catch {
     /* private mode: play without saving */
+  }
+}
+/** The other characters on this device, the latest first. */
+export function resting(): Save[] {
+  const all: Save[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (!k.startsWith(REST)) continue;
+      try {
+        all.push(revive(JSON.parse(localStorage.getItem(k)!) as Save));
+      } catch {
+        /* one broken save must not hide the others */
+      }
+    }
+  } catch {
+    /* no storage */
+  }
+  return all.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+}
+/** Put `now` away and let `next` take its place. Settings belong to the device and come along. Nothing changes if there is no room. */
+function change(now: Save, next: Save): Save | null {
+  next.opts = now.opts;
+  for (const k of ['quality', 'chip']) if (now.seen[k]) next.seen[k] = true;
+  try {
+    // A hero nobody has chosen yet is not worth keeping
+    if (now.seen.hero) localStorage.setItem(REST + now.id, JSON.stringify({ ...now, at: Date.now() }));
+    localStorage.setItem(WHO, next.id);
+    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.removeItem(REST + next.id);
+    return next;
+  } catch {
+    try {
+      localStorage.setItem(WHO, now.id);
+      localStorage.setItem(KEY, JSON.stringify(now));
+    } catch {
+      /* no storage */
+    }
+    return null;
+  }
+}
+/** A new character with nothing at all. The one being played is kept. */
+export const begin = (now: Save, name: string, cls: Cls) => change(now, { ...fresh(), name, cls, seen: { hero: true } });
+export function resume(now: Save, id: string): Save | null {
+  const next = resting().find((s) => s.id === id);
+  return next ? change(now, next) : null;
+}
+export function forget(id: string) {
+  try {
+    localStorage.removeItem(REST + id);
+  } catch {
+    /* no storage */
+  }
+}
+/** Delete everything. The page has to be loaded again afterwards, and saves nothing on its way out. */
+export function wipe() {
+  sealed = true;
+  try {
+    for (const k of Object.keys(localStorage)) if ([KEY, OLD, WHO].includes(k) || k.startsWith(REST)) localStorage.removeItem(k);
+  } catch {
+    /* nothing saved */
   }
 }
 /** One trip is worth about seven levels at first and two or three later on, so a hero stays a little ahead of the next map. */

@@ -234,7 +234,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
-    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+    this.mend();
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
@@ -377,6 +377,16 @@ export class Game {
       x: h.pos.x,
       z: h.pos.z,
     };
+  }
+  private mend() {
+    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+  }
+  /** Play on as another character. Only from the title screen. */
+  become(s: Save) {
+    this.save = s;
+    this.mend();
+    this.makeMe(this.me.id);
+    this.settings();
   }
   swap(c: Cls) {
     if (this.save.cls === c) return;

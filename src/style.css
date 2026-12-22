@@ -1,18 +1,40 @@
-/* Grenze SemiBold (SIL Open Font License, see assets/fonts), with digits of even height as the standard ones */
+/* Alegreya for names and headings, Alegreya Sans for everything read (SIL Open Font License, see assets/fonts),
+   both with digits of even height as the standard ones */
 @font-face {
-  font-family: 'Grenze';
-  font-weight: 600;
+  font-family: 'Alegreya Sans';
+  font-weight: 500;
   font-display: swap;
-  src: url('./assets/fonts/grenze-600.woff2') format('woff2');
+  src: url('./assets/fonts/alegreya-sans-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/fonts/alegreya-sans-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/alegreya-sans-800.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya';
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/fonts/alegreya-700.woff2') format('woff2');
 }
 :root {
-  --ink: #f4ecd8;
-  --dim: #a9a4b4;
-  --pan: #17151f;
-  --well: #0e0d14;
-  --line: #4a4358;
-  --brass: #d9a84e;
-  --gold: #ffd86a;
+  --ui: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  --title: 'Alegreya', Georgia, serif;
+  --ink: #f1ece0;
+  --dim: #aeabbb;
+  --pan: #171821;
+  --well: #1f212d;
+  --deep: #0f1017;
+  --line: #3a3d4f;
+  --brass: #a98a55;
+  --gold: #f5cf78;
   --good: #8af06a;
   --bad: #ff8a7a;
   --s: clamp(44px, 12.4vmin, 58px);
@@ -35,9 +57,7 @@ body {
   overflow: hidden;
   background: #07080c;
   color: var(--ink);
-  font:
-    600 18px/1.2 'Grenze',
-    serif;
+  font: 500 18px/1.25 var(--ui);
   touch-action: none;
   overscroll-behavior: none;
   position: fixed;
@@ -76,8 +96,13 @@ h2,
 h3,
 em,
 i {
-  font-weight: 600;
+  font-weight: 700;
   font-style: normal;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--title);
 }
 u,
 s {
@@ -1004,12 +1029,12 @@ img {
   flex-direction: column;
   width: min(760px, 100%);
   max-height: 100%;
-  background: var(--pan);
+  background: linear-gradient(#1d1f2a, var(--pan) 90px);
+  border-radius: 12px;
   box-shadow:
-    inset 0 0 0 2px var(--brass),
-    inset 0 0 0 5px var(--pan),
-    inset 0 0 0 6px #5e4a2e,
-    0 0 0 3px #08070b;
+    inset 0 0 0 1px var(--brass),
+    0 0 0 1px #08070b,
+    0 18px 60px #000a;
   animation: pan 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
 }
@@ -1054,9 +1079,15 @@ img {
   padding: 14px 12px 8px 20px;
 }
 .pan h2 {
-  font-size: 30px;
+  font-size: 32px;
   line-height: 1;
-  color: var(--gold);
+  color: var(--ink);
+}
+/* Who you are talking to */
+.pan h2 small {
+  margin-left: 11px;
+  font: 500 18px/1 var(--ui);
+  color: var(--dim);
 }
 .pan h3 {
   font-size: 22px;
@@ -1091,7 +1122,7 @@ img {
   touch-action: pan-y;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #5e4a2e transparent;
+  scrollbar-color: #4a4d60 transparent;
 }
 .bd * {
   touch-action: pan-y;
@@ -1116,24 +1147,31 @@ img {
   color: var(--bad);
 }
 .hint {
-  padding: 9px 12px;
+  padding: 10px 14px;
   background: var(--well);
-  box-shadow: inset 3px 0 0 var(--gold);
+  border-radius: 8px;
 }
 .bd button {
   min-height: 44px;
-  padding: 7px 15px;
-  background: #2c2738;
-  box-shadow: inset 0 0 0 2px var(--line);
+  padding: 7px 16px;
+  font-weight: 700;
+  background: #2a2d3c;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .bd button:hover {
-  background: #383246;
+  background: #343849;
 }
 .bd button.main {
   color: #241606;
-  background: linear-gradient(#ffe69a 0 42%, #f2b448 42% 82%, #b8741e 82%);
-  box-shadow: 0 0 0 2px #08070b;
-  font-size: 21px;
+  background: linear-gradient(#f8d98c, #e6b04e);
+  box-shadow:
+    inset 0 1px #fff3cf,
+    0 2px 0 #7a5420;
+  font-size: 19px;
+}
+.bd button.main:hover {
+  background: linear-gradient(#ffe6a4, #f0bd5c);
 }
 .bd button.bad {
   background: #6a1e2a;
@@ -1143,7 +1181,7 @@ img {
   cursor: default;
 }
 .bd button.on {
-  background: #4a3a22;
+  background: #3d3526;
   box-shadow: inset 0 0 0 2px var(--gold);
 }
 .row {
@@ -1183,11 +1221,11 @@ img {
   color: var(--dim);
 }
 .fld input {
+  border-radius: 8px;
   width: 100%;
   height: 48px;
   padding: 0 13px;
   border: 0;
-  border-radius: 0;
   font-size: 22px;
   color: var(--ink);
   background: var(--well);
@@ -1205,6 +1243,7 @@ img {
   gap: 14px;
 }
 .two > div {
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1223,6 +1262,7 @@ img {
   width: 24px;
 }
 .code {
+  border-radius: 8px;
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -1245,6 +1285,7 @@ img {
   gap: 6px;
 }
 .mates li {
+  border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1312,7 +1353,7 @@ img {
   align-items: center;
   gap: 4px;
   padding: 10px 14px 14px;
-  background: radial-gradient(circle at 50% 34%, #3c3450, var(--well) 62%);
+  background: radial-gradient(circle at 50% 34%, #373a50, var(--deep) 66%);
 }
 .hero > img {
   width: min(100%, 230px);
@@ -1392,6 +1433,7 @@ img {
   font-size: 24px;
 }
 .view {
+  border-radius: 8px;
   height: 170px;
   padding: 12px 14px;
   display: flex;
@@ -1470,6 +1512,7 @@ img {
 }
 .sl,
 .bd button.sl {
+  border-radius: 7px;
   position: relative;
   aspect-ratio: 1;
   min-height: 0;
@@ -1477,7 +1520,7 @@ img {
   display: grid;
   place-items: center;
   background: var(--well);
-  box-shadow: inset 0 0 0 2px var(--c, #2c2738);
+  box-shadow: inset 0 0 0 1.5px var(--c, #2f3242);
   min-width: 0;
 }
 .bd button.sl.r2 {
@@ -1549,6 +1592,7 @@ img {
   gap: 8px;
 }
 .abil li {
+  border-radius: 8px;
   display: grid;
   grid-template-columns: 56px 1fr auto;
   gap: 13px;
@@ -1615,6 +1659,7 @@ img {
   display: none;
 }
 .tree section {
+  border-radius: 8px;
   padding: 10px 8px 12px;
   background: radial-gradient(120% 60% at 50% 100%, color-mix(in srgb, var(--c) 16%, transparent), transparent), var(--well);
 }
@@ -1796,6 +1841,7 @@ img {
   text-align: right;
 }
 .grade {
+  border-radius: 8px;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -1888,7 +1934,7 @@ img {
   max-height: calc(min(700px, 100dvh - 16px) - 146px);
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #5e4a2e transparent;
+  scrollbar-color: #4a4d60 transparent;
 }
 /* What you can do with the thing stays in reach however much there is to read */
 .side .det > .row:not(:has(.deal)) {
@@ -1921,11 +1967,12 @@ img {
   background: var(--gold);
 }
 .doll {
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: radial-gradient(circle at 50% 45%, #3c3450, var(--well) 62%);
+  background: radial-gradient(circle at 50% 45%, #373a50, var(--deep) 66%);
   padding: 10px 8px 8px;
 }
 .doll > div {
@@ -1965,6 +2012,7 @@ img {
   color: #cfc8d8;
 }
 .det {
+  border-radius: 8px;
   padding: 13px 14px 14px;
   background: var(--well);
   box-shadow: inset 0 0 0 2px var(--c, var(--line));
@@ -2001,10 +2049,10 @@ img {
   border-collapse: collapse;
 }
 .det tr + tr {
-  box-shadow: inset 0 1px #2a2536;
+  box-shadow: inset 0 1px #2d303f;
 }
 .det th {
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   color: #cfc8d8;
 }
@@ -2038,6 +2086,7 @@ img {
   color: var(--bad);
 }
 .set {
+  border-radius: 8px;
   padding: 8px 11px;
   background: #17151f;
   box-shadow: inset 3px 0 0 var(--c);
@@ -2056,11 +2105,12 @@ img {
   color: var(--good);
 }
 .try {
+  border-radius: 8px;
   position: relative;
   margin: 0;
   display: grid;
   justify-items: center;
-  background: radial-gradient(circle at 50% 45%, #3c3450, var(--well) 64%);
+  background: radial-gradient(circle at 50% 45%, #373a50, var(--deep) 68%);
 }
 .try img {
   width: 190px;
@@ -2079,6 +2129,7 @@ img {
 }
 .bd .ware,
 .goods li {
+  border-radius: 8px;
   width: 100%;
   min-height: 68px;
   display: grid;
@@ -2091,13 +2142,11 @@ img {
   box-shadow: inset 4px 0 0 var(--c, var(--line));
 }
 .bd .ware:hover {
-  background: #1e1b28;
+  background: #272a38;
 }
 .bd .ware.on {
-  background: #2e2517;
-  box-shadow:
-    inset 4px 0 0 var(--c),
-    inset 0 0 0 2px var(--gold);
+  background: #302c28;
+  box-shadow: inset 0 0 0 2px var(--gold);
 }
 .ware > img {
   width: 62px;
@@ -2149,6 +2198,7 @@ img {
   gap: 7px;
 }
 .spoils > span {
+  border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2169,7 +2219,7 @@ img {
 }
 .deal + .deal {
   padding-top: 11px;
-  box-shadow: inset 0 2px #2a2536;
+  box-shadow: inset 0 1px #34374a;
 }
 .bill {
   display: grid;
@@ -2184,6 +2234,7 @@ img {
   width: 21px;
 }
 .invite {
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2558,14 +2609,70 @@ img {
 /* The rune master: abilities, forms and the book of formulas. */
 .sp-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 .sp-list h4,
 .sp-side h4 {
-  margin: 14px 0 8px;
-  color: var(--gold);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 18px 0 8px;
+  font: 700 19px/1.1 var(--title);
+}
+.sp-list h4:first-child {
+  margin-top: 0;
+}
+.sp-list h4 small,
+.sp-side h4 small {
+  font: 500 16px/1.1 var(--ui);
+  color: var(--dim);
+}
+.sp-belt {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.sp-belt p,
+.bd .sp-belt button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 6px 8px 6px 34px;
+  line-height: 1.05;
+  text-align: left;
+  background: var(--well);
+  border-radius: 8px;
+}
+.sp-belt i {
+  position: absolute;
+  left: 7px;
+  width: 21px;
+  line-height: 21px;
+  text-align: center;
+  font-size: 16px;
+  color: #241606;
+  background: var(--gold);
+  border-radius: 5px;
+}
+.sp-belt img {
+  width: 40px;
+}
+.sp-belt b {
+  display: block;
+}
+.sp-belt small {
+  color: var(--dim);
+}
+.bd .sp-belt .sel,
+.bd .sp-tile.sel {
+  background: #302c28;
+  box-shadow: inset 0 0 0 2px var(--gold);
 }
 .sp-grid {
   display: grid;
@@ -2579,77 +2686,88 @@ img {
   align-items: center;
   gap: 3px;
   height: auto;
-  min-height: 98px;
+  min-height: 96px;
   padding: 9px 4px 7px;
   line-height: 1.05;
+  background: var(--well);
 }
 .sp-tile > img {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
 }
 .sp-tile span {
-  font-size: 0.86em;
+  font-size: 16px;
   white-space: normal;
 }
 .sp-tile small {
-  opacity: 0.75;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: auto;
+  font: 500 15px/1.1 var(--ui);
+  color: var(--dim);
+}
+.sp-tile small.up {
+  color: var(--good);
+}
+.sp-tile small.dn {
+  color: var(--bad);
+}
+.sp-tile small img {
+  width: 13px;
+}
+.sp-tile small .cost img {
+  width: 15px;
+}
+.sp-tile small .cost {
+  margin: 0;
 }
 .sp-tile.no > img {
-  filter: grayscale(1) brightness(0.65);
+  filter: grayscale(1) brightness(0.6);
 }
-.sp-tile.no span {
-  opacity: 0.6;
-}
-.bd .sp-tile.can {
-  box-shadow: inset 0 0 0 2px #7ae08a88;
-}
-.bd .sp-tile.in {
-  box-shadow: inset 0 0 0 2px var(--gold);
-}
-.bd .sp-tile.sel {
-  background: #3a3350;
-  outline: 2px solid #fff;
-}
-.sp-tile > b {
-  position: absolute;
-  top: 4px;
-  right: 5px;
-  min-width: 20px;
-  line-height: 20px;
-  background: var(--gold);
-  color: #14101c;
-}
-.sp-pips {
-  display: flex;
-  gap: 2px;
-  margin-top: auto;
-}
-.sp-pips u {
-  width: 7px;
-  height: 5px;
-  background: #0008;
-}
-.sp-pips .f {
-  background: var(--gold);
+.sp-tile.no > span {
+  color: var(--dim);
 }
 .sp-side {
   position: sticky;
   top: 0;
-  padding: 14px;
+  max-height: calc(min(700px, 100dvh - 16px) - 146px);
+  padding: 16px 16px 0;
+  overflow-y: auto;
   background: var(--well);
-  box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4d60 transparent;
+}
+.sp-side::after {
+  content: '';
+  display: block;
+  height: 14px;
 }
 .sp-side p {
   margin: 8px 0;
 }
 .sp-head {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: center;
 }
 .sp-head > img {
-  width: 60px;
-  height: 60px;
+  width: 68px;
+  height: 68px;
+}
+.sp-head h3 {
+  font-size: 25px;
+}
+.sp-head em {
+  font-size: 16px;
+  color: var(--dim);
+}
+.sp-head em.up {
+  color: var(--good);
+}
+.sp-head em.dn {
+  color: var(--bad);
 }
 .sp-head small,
 .sp-book small {
@@ -2662,30 +2780,100 @@ img {
   width: 17px;
   height: 17px;
 }
-.sp-facts {
+.sp-side .sp-what {
+  font-size: 19px;
+}
+.sp-tip b {
+  color: var(--gold);
+}
+.sp-steps {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 3px 14px;
-  margin: 10px 0;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  margin-top: 12px;
 }
-.sp-facts dt {
-  opacity: 0.7;
+.sp-steps i {
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--dim);
+  background: var(--deep);
+  border-radius: 4px;
 }
-.sp-facts em {
-  color: #7ae08a;
-  font-style: normal;
+.sp-steps .k {
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.sp-steps .f {
+  color: #241606;
+  background: var(--gold);
+}
+.sp-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sp-table tr + tr {
+  box-shadow: inset 0 1px #34374a;
+}
+.sp-table th {
+  font-weight: 500;
+  text-align: left;
+}
+.sp-table td {
+  padding: 5px 0 5px 10px;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.sp-table tr:first-child td {
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--dim);
+}
+.sp-table td:last-child:not(:nth-child(2)) {
+  color: var(--dim);
+}
+.sp-maths {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--deep);
+  border-radius: 8px;
+}
+.sp-maths span {
+  text-align: center;
+  line-height: 1.05;
+}
+.sp-maths b,
+.sp-maths small {
+  display: block;
+}
+.sp-maths small {
+  font-size: 15px;
+  color: var(--dim);
+}
+.sp-maths i {
+  color: var(--dim);
+}
+.sp-maths span:last-child b {
+  color: var(--gold);
 }
 .sp-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 7px;
+}
+.sp-row span {
+  margin-right: auto;
 }
 .bd .sp-row button {
-  min-width: 46px;
+  min-width: 48px;
 }
 .bd .sp-row .on,
 .bd .sp-forms .on {
+  background: #302c28;
   box-shadow: inset 0 0 0 2px var(--gold);
   color: var(--gold);
 }
@@ -2697,9 +2885,12 @@ img {
 .bd .sp-forms button {
   display: block;
   height: auto;
-  padding: 10px;
+  padding: 10px 12px;
   text-align: left;
   white-space: normal;
+}
+.bd .sp-forms button:disabled {
+  opacity: 0.75;
 }
 .sp-forms b,
 .sp-forms span {
@@ -2707,9 +2898,101 @@ img {
 }
 .sp-forms span {
   margin-top: 3px;
-  font-size: 0.88em;
-  opacity: 0.85;
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--ink);
 }
+/* What you can do stays in reach however much there is to read */
+.sp-do {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 9px;
+  margin: 14px -16px 0;
+  padding: 12px 16px;
+  background: var(--well);
+  box-shadow: 0 -1px #34374a;
+}
+.sp-do + * {
+  margin: 0;
+}
+
+/* The characters on this device */
+.p-saves {
+  width: min(680px, 100%);
+}
+.saves {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  list-style: none;
+}
+.saves li {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px 8px 8px;
+  background: var(--well);
+  border-radius: 10px;
+}
+.saves li.on {
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.saves li > img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  background: radial-gradient(#373a50, var(--deep) 72%);
+  border-radius: 8px;
+}
+.saves b {
+  display: block;
+  font: 700 23px/1.1 var(--title);
+}
+.saves small {
+  display: block;
+  color: var(--dim);
+}
+.bd .plus {
+  width: 100%;
+  min-height: 54px;
+  color: var(--gold);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.p-fresh {
+  width: min(1060px, 100%);
+}
+.p-fresh .fld {
+  max-width: 340px;
+}
+/* A way from one page to another, in the head of a menu */
+.pan .hop {
+  min-height: 38px;
+  padding: 5px 14px;
+  font-weight: 700;
+  color: var(--gold);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+@media (max-width: 640px) {
+  .saves li {
+    grid-template-columns: 64px 1fr;
+    gap: 6px 12px;
+  }
+  .saves li > img {
+    width: 64px;
+    height: 64px;
+  }
+  .saves .row {
+    grid-column: 1 / -1;
+  }
+  .saves .row button {
+    flex: 1;
+  }
+}
+
 .sp-book {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
@@ -2718,6 +3001,7 @@ img {
   list-style: none;
 }
 .sp-book li {
+  border-radius: 8px;
   display: flex;
   gap: 12px;
   padding: 12px;
@@ -2750,12 +3034,21 @@ img {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
   }
+  .bd .sp-belt button,
+  .sp-belt p {
+    padding-left: 32px;
+    font-size: 16px;
+  }
+  .sp-belt img {
+    width: 32px;
+  }
   .sp-side {
     top: auto;
-    bottom: -2px;
-    max-height: 47vh;
-    margin-top: 12px;
-    overflow: auto;
+    bottom: -16px;
+    z-index: 3;
+    max-height: 52vh;
+    margin: 14px -14px 0;
+    box-shadow: 0 -10px 18px #08070bcc;
   }
 }
 /* A phone on its side: everything lower, the hero in new gear next to its name */
