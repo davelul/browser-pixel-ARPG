@@ -76,6 +76,17 @@ class Cape {
       }
       this.init = true;
     }
+    // A dash or a leap outruns the solver, so the cloth is carried along for the part beyond a fast run
+    d.copy(l).sub(p[0]);
+    const far = d.length(),
+      ride = 12 * Math.max(dt, 0.004);
+    if (far > ride) {
+      d.multiplyScalar(1 - ride / far);
+      for (let i = 0; i < p.length; i++) {
+        p[i].add(d);
+        q[i].add(d);
+      }
+    }
     const n = Math.min(5, Math.max(1, Math.ceil(dt / 0.012))),
       h = Math.min(dt, 0.06) / n;
     const link = (a: number, b: number, L: number) => {
@@ -117,6 +128,16 @@ class Cape {
           if (m < min) e.addScaledVector(back, (min - m) * 0.6);
           if (e.y < flo) e.y = flo;
         }
+      }
+      // Whatever slack the passes left is taken out from the top, so no thread is ever longer than the cloth
+      for (let i = W; i < p.length; i++) {
+        d.copy(p[i]).sub(p[i - W]);
+        const m = d.length(),
+          max = rest * (this.rag && i >= p.length - W ? 1.9 : 1.2);
+        if (m <= max) continue;
+        d.multiplyScalar(max / m - 1);
+        p[i].add(d);
+        q[i].add(d);
       }
     }
     for (let i = 0; i < p.length; i++) this.pos.setXYZ(i, p[i].x, p[i].y, p[i].z);
