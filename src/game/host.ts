@@ -571,7 +571,7 @@ export class Host implements Arena {
       this.phase = 'lost';
       this.t = 2.8;
       this.queue = [];
-      g.emit({ t: 'lose' });
+      g.emit({ t: 'lose', n: this.falls });
       return;
     }
     if ((this.strayT -= dt) <= 0) {
@@ -617,7 +617,7 @@ export class Host implements Arena {
         this.finish();
         return;
       }
-      if (this.queue.length < 2 && g.enemies.length < cap * 0.6)
+      if (this.queue.length < 2 && g.enemies.length < cap * 0.45)
         this.send(Math.round(5 * this.crowd), Math.random() < 0.3 ? 1 : 0, rnd(0.8, 2));
       return;
     }

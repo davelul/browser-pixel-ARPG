@@ -594,6 +594,7 @@ export class Game {
         this.snd.play('die');
         this.slowmo(1.6);
         this.beaten = true;
+        if (this.run) this.run.falls = e.n;
         this.learn();
         this.onEvent('lost');
         break;
