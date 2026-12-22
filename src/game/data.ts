@@ -736,7 +736,7 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries(
       'rogue',
       'Tusen kutt',
       0,
-      0.95,
+      1.5,
       0,
       1,
       'phys',

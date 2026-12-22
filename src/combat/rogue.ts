@@ -541,11 +541,11 @@ let SPIKES: THREE.BufferGeometry | null = null;
 /** A disc of small iron spikes, one metre wide. */
 const spikes = () =>
   (SPIKES ??= merged(
-    ...Array.from({ length: 34 }, (_, i) => {
+    ...Array.from({ length: 40 }, (_, i) => {
       const a = i * 2.4,
-        d = Math.sqrt((i + 0.5) / 34);
+        d = Math.sqrt((i + 0.5) / 40);
       return part(
-        new THREE.TetrahedronGeometry(0.05)
+        new THREE.TetrahedronGeometry(0.075)
           .rotateX(i)
           .rotateY(i * 1.7)
           .scale(1, 1.7, 1)
@@ -790,7 +790,9 @@ const chakram: Move = function* (h, g, a) {
   const o = thing(g, wheel()),
     K = size(h, 'chakram'),
     p = hand(h, 0.6),
-    far = 6;
+    // It stops over the first enemy in the way, or where there is none, six metres out
+    first = near(g, h.pos, 6).find((e) => Math.cos(Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z) - a.f) > 0.86),
+    far = first ? Math.max(1.5, first.dist(h.pos)) : 6;
   g.snd.play('whirl', 1, 1.5);
   let back = 0;
   const from = p.clone(),
