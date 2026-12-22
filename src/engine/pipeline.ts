@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, LAYER, WATER_Y } from './globals';
+import { G, LAYER, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
 import { NOISE } from './shaders';
 
 const QUAD_VS = `out vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
@@ -15,6 +15,53 @@ void main(){
     float dust=.55+.9*noise(vec2(p.x*.5+p.z*.5-uTime*.12,p.y*.9-p.x*.3+uTime*.05));
     s+=l*dust*exp(-max(p.y,0.)*.10); }
   o=vec4(s/uSteps*min(1.,len/9.)); }`;
+
+/** How much of a block of the shadow map is covered, then the depth in metres and its square times that. The ground is not in the map. */
+const SOFT_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform highp sampler2D uMap; uniform float uSide;
+void main(){ vec2 s=vec2(textureSize(uMap,0)); vec2 a=(vUv-.5/uSide)*s; vec3 m=vec3(0); float st=s.x/uSide/4.;
+  for(int j=0;j<4;j++)for(int i=0;i<4;i++){ float z=(texelFetch(uMap,clamp(ivec2(a+(vec2(i,j)+.5)*st),ivec2(0),ivec2(s)-1),0).r-.5)*89.; if(z<44.4) m+=vec3(1.,z,z*z); }
+  o=vec4(m/16.,1.); }`;
+
+/** A small copy of the picture, light only, that the bounce is gathered from. */
+const LIT_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uCol,uFx,uNrm; uniform vec2 uD;
+void main(){ vec3 c=vec3(0); float w=0.;
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++){ vec2 u=vUv+(vec2(x,y)-.5)*uD; vec4 f=texture(uFx,u); vec3 t=texture(uCol,u).rgb*(1.-clamp(f.a,0.,1.))+f.rgb*1.4; float m=max(t.r,max(t.g,t.b)); t*=min(1.,3.5/max(m,.001)); float k=1./(1.+m*.35); c+=t*k; w+=k; }
+  o=vec4(c/w,1.); }`;
+
+/**
+ * Light from surface to surface, in screen space. The camera has no perspective, so a step on the screen is the same number
+ * of metres everywhere. Around each spot a spiral of samples asks how much of the sky other things hide, and how much light
+ * they send back. Then it walks towards the nearest lamps to see if something stands in between.
+ */
+const GI_FS = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oG; layout(location=1) out vec4 oS;
+uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec4 uLS;
+float D(vec2 u){ return textureLod(uDepth,u,0.).r; }
+void main(){
+  float z=D(vUv); if(z>.9999){ oG=vec4(0,0,0,1); oS=vec4(1); return; }
+  vec4 h=uInvVP*vec4(vUv*2.-1.,z*2.-1.,1.); vec3 P=h.xyz/h.w,N=normalize(textureLod(uNrm,vUv,0.).rgb*2.-1.+vec3(0.,.001,0.));
+  vec2 g=mod(floor(gl_FragCoord.xy),4.); float j=fract(g.x*.25+g.y*.3125+.03),turn=(g.x+g.y*4.)*.3927*1.618;
+  P+=N*.02; float occ=0.; vec3 lit=vec3(0); const float R=2.8;
+  for(float i=0.;i<uTaps;i++){
+    float t=(i+j)/uTaps,r=.05+R*t*t,a=turn+i*2.39996; vec2 d=vec2(cos(a),sin(a))*r,u=vUv+d/uSpan; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) continue;
+    vec3 V=uBR*d.x+uBU*d.y+uView*(z-D(u))*89.9; float l=dot(V,V)+1e-4,c=max(0.,dot(N,V)/sqrt(l)-.08);
+    occ+=c*max(0.,1.-l/(1.7*1.7))*(1.5-t*.5);
+    lit+=textureLod(uLit,u,log2(1.+r*uLod)).rgb*c*min(1.,4.*r*sqrt(t)*R/(uTaps*(l+.04)));
+  }
+  float open=clamp(1.-occ*3.2/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),open*open*(3.-2.*open)*.9+.1);
+  vec4 s=vec4(1);
+  for(int k=0;k<4;k++){ if(float(k)>=uLamps) break; vec3 L=uLP[k].xyz-P; float len=length(L); if(uLS[k]<=0.||len>uLP[k].w) continue;
+    float far=min(len-.42,3.6),hid=0.; if(far<.1) continue; L/=len; vec2 du=vec2(dot(L,uBR),dot(L,uBU))/uSpan; float dz=dot(L,uView);
+    for(float i=0.;i<uWalk;i++){ float t=(i+j)/uWalk; t=(.06+.94*t*t)*far; vec2 u=vUv+du*t; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) break; float q=(z-D(u))*89.9-dz*t; hid=max(hid,smoothstep(.02,.09,q)*smoothstep(1.3,.7,q)*(1.-.45*t/3.6)); }
+    s[k]=1.-hid; }
+  oS=s; }`;
+
+/** Evens out the four by four pattern of the pass above, but never across an edge. */
+const GIB_FS = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oG; layout(location=1) out vec4 oS;
+uniform highp sampler2D uDepth; uniform sampler2D uNrm,uA,uB; uniform vec3 uView,uBR,uBU; uniform vec2 uD,uSpan;
+void main(){
+  float z=textureLod(uDepth,vUv,0.).r; vec3 N=normalize(textureLod(uNrm,vUv,0.).rgb*2.-1.+vec3(0.,.001,0.)); vec4 a=vec4(0),b=vec4(0); float w=0.;
+  for(int i=-2;i<=2;i++){ vec2 e=uD*float(i),u=vUv+e; vec3 V=uBR*e.x*uSpan.x+uBU*e.y*uSpan.y+uView*(textureLod(uDepth,u,0.).r-z)*-89.9; float k=(abs(i)==2?.5:1.)*(i==0?1.:exp(-abs(dot(N,V))*14.)+.002); a+=textureLod(uA,u,0.)*k; b+=textureLod(uB,u,0.)*k; w+=k; }
+  oG=a/w; oS=b/w; }`;
 
 const BLUR_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uT; uniform vec2 uD;
 void main(){ vec3 c=vec3(0); float w[5]=float[](.227,.194,.121,.054,.016); for(int i=-4;i<=4;i++) c+=texture(uT,vUv+uD*float(i)).rgb*w[abs(i)]; o=vec4(c,1.); }`;
@@ -94,6 +141,8 @@ export const PITCH = THREE.MathUtils.degToRad(36),
 export const RES = [0.5, 0.62, 0.75, 1];
 /** Lines on the short side that glow, light shafts and reflections were tuned for. They are soft, so they stay near it. */
 const SOFT = 560;
+/** Side of the blurred copy of the shadow map. */
+const SOFT_SIDE = 384;
 /** Above this many pixels, four samples in each would cost more memory than smoother leaves are worth. */
 const MSAA_MAX = 3.8e6;
 
@@ -116,6 +165,10 @@ export class Pipeline {
   private out!: THREE.WebGLRenderTarget;
   private volB!: THREE.WebGLRenderTarget;
   private pick!: THREE.WebGLRenderTarget;
+  /** What the bounce is gathered from, and the bounce itself with the shade from lamps beside it. */
+  private lit!: THREE.WebGLRenderTarget;
+  private gi: THREE.WebGLRenderTarget[] = [];
+  private soft: THREE.WebGLRenderTarget[] = [];
   private b: THREE.WebGLRenderTarget[] = [];
   /** How much larger the picture is than SOFT. */
   private k = 1;
@@ -126,6 +179,10 @@ export class Pipeline {
   private mVol;
   private mBlur;
   private mPick;
+  private mSoft;
+  private mLit;
+  private mGi;
+  private mGib;
   private mComp;
   private mUp;
   lowW = 0;
@@ -205,6 +262,46 @@ export class Pipeline {
     });
     this.mBlur = q(BLUR_FS, { uT: { value: null }, uD: { value: new THREE.Vector2() } });
     this.mPick = q(PICK_FS, { uT: { value: null }, uD: { value: new THREE.Vector2() }, uThr: { value: 0 } });
+    this.mSoft = q(SOFT_FS, { uMap: G.uShadowMap, uSide: { value: SOFT_SIDE } });
+    this.mLit = q(LIT_FS, { uCol: { value: null }, uFx: { value: null }, uD: { value: new THREE.Vector2() } });
+    const span = { value: new THREE.Vector2() },
+      nrm = { value: null };
+    this.mGi = q(GI_FS, {
+      uDepth: G.uDepth,
+      uNrm: nrm,
+      uLit: { value: null },
+      uInvVP: this.mVol.uniforms.uInvVP,
+      uView: G.uView,
+      uBR: G.uBR,
+      uBU: G.uBU,
+      uSpan: span,
+      uTaps: { value: 12 },
+      uLamps: { value: 4 },
+      uWalk: { value: 10 },
+      uLod: { value: 1 },
+      uLP: G.uLP,
+      uLS: G.uLS,
+    });
+    this.mGib = q(GIB_FS, {
+      uDepth: G.uDepth,
+      uNrm: nrm,
+      uA: { value: null },
+      uB: { value: null },
+      uView: G.uView,
+      uBR: G.uBR,
+      uBU: G.uBU,
+      uD: { value: new THREE.Vector2() },
+      uSpan: span,
+    });
+    for (let i = 0; i < 2; i++)
+      this.soft.push(
+        new THREE.WebGLRenderTarget(SOFT_SIDE, SOFT_SIDE, {
+          type: THREE.HalfFloatType,
+          depthBuffer: false,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+        }),
+      );
     this.mComp = q(COMP_FS, {
       uCol: { value: null },
       uNrm: { value: null },
@@ -247,11 +344,12 @@ export class Pipeline {
   private makeShadow(n: number) {
     this.shadow?.dispose();
     this.shadow?.depthTexture?.dispose();
-    const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType);
+    // Two bytes of depth are steps of 1.4 mm here, and the colour is never read: a third of the memory it used to take
+    const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType);
     // The graphics chip compares and blends four texels in each lookup, which makes soft edges for free
     d.compareFunction = THREE.LessEqualCompare;
     d.minFilter = d.magFilter = THREE.LinearFilter;
-    this.shadow = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.shadow = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     G.uShadowMap.value = d;
     G.uShadowPx.value = 1 / n;
   }
@@ -288,7 +386,7 @@ export class Pipeline {
       N = THREE.NearestFilter,
       F = THREE.HalfFloatType,
       k = (this.k = Math.max(1, (short * res) / SOFT));
-    [this.main, this.refl, this.fx, this.vol, this.volB, this.pick, this.out, ...this.b].forEach((t) => t?.dispose());
+    [this.main, this.refl, this.fx, this.vol, this.volB, this.pick, this.out, this.lit, ...this.gi, ...this.b].forEach((t) => t?.dispose());
     const lin = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
     const rt = (a: number, b: number, o: THREE.RenderTargetOptions = {}) =>
       new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { ...lin, type: F, depthBuffer: false, ...o });
@@ -305,6 +403,13 @@ export class Pipeline {
     this.vol = half();
     this.volB = half();
     this.pick = rt(L / k / 2, H / k / 2);
+    this.lit = rt(L / k / 4, H / k / 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.gi = [0, 1].map(() => {
+      const t = rt(L / k / 2, H / k / 2, { count: 2 });
+      t.textures[1].type = THREE.UnsignedByteType;
+      return t;
+    });
+    G.uGIOn.value = 0;
     this.b = [2, 2, 4, 4, 8, 8].map((d) => rt(L / k / d, H / k / d));
     G.uDepth.value = dt;
     G.uRefl.value = this.refl.texture;
@@ -386,6 +491,69 @@ export class Pipeline {
     return out.addScaledVector(this.view, -out.y / this.view.y);
   }
 
+  /** Blurred depth from the sun. The shadow map is read as plain numbers for this, which needs its comparison switched off. */
+  private soften() {
+    const r = this.renderer,
+      gl = r.getContext() as WebGL2RenderingContext,
+      tex = (r.properties.get(this.shadow.depthTexture!) as { __webglTexture?: WebGLTexture }).__webglTexture;
+    if (!tex || this.quality < 1) {
+      G.uSoft.value = NO_SOFT;
+      return;
+    }
+    const set = (plain: boolean) => {
+      r.state.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, plain ? gl.NONE : gl.COMPARE_REF_TO_TEXTURE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, plain ? gl.NEAREST : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, plain ? gl.NEAREST : gl.LINEAR);
+    };
+    const [a, b] = this.soft;
+    set(true);
+    this.pass(this.mSoft, a);
+    set(false);
+    this.blur(a, b, 1 / SOFT_SIDE, 0);
+    this.blur(b, a, 0, 1 / SOFT_SIDE);
+    G.uSoft.value = a.texture;
+  }
+  /** Bounce, contact shade and lamp shadows, for the next picture to use. */
+  private bounce() {
+    if (this.quality < 1) {
+      G.uGI.value = NO_BOUNCE;
+      G.uLV.value = NO_SHADE;
+      G.uGIOn.value = 0;
+      return;
+    }
+    const [a, b] = this.gi,
+      L = this.mLit.uniforms,
+      U = this.mGi.uniforms,
+      V = this.mGib.uniforms;
+    L.uCol.value = this.main.textures[0];
+    L.uFx.value = this.fx.texture;
+    (L.uD.value as THREE.Vector2).set(0.5 / this.lit.width, 0.5 / this.lit.height);
+    this.pass(this.mLit, this.lit);
+    U.uNrm.value = this.main.textures[1];
+    U.uLit.value = this.lit.texture;
+    (U.uSpan.value as THREE.Vector2).set(this.lowW / this.ppm, this.lowH / this.ppm);
+    U.uLod.value = (this.ppm / this.k / 4) * 0.7;
+    this.pass(this.mGi, a);
+    const go = (s: THREE.WebGLRenderTarget, t: THREE.WebGLRenderTarget, x: number, y: number) => {
+      V.uA.value = s.textures[0];
+      V.uB.value = s.textures[1];
+      (V.uD.value as THREE.Vector2).set(x, y);
+      this.pass(this.mGib, t);
+    };
+    go(a, b, 1 / a.width, 0);
+    go(b, a, 0, 1 / a.height);
+    G.uGI.value = a.textures[0];
+    G.uLV.value = a.textures[1];
+    G.uGIMat.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse);
+    G.uGIOn.value = 1;
+  }
+  private blur(src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget, x: number, y: number) {
+    const B = this.mBlur.uniforms;
+    B.uT.value = src.texture;
+    (B.uD.value as THREE.Vector2).set(x, y);
+    this.pass(this.mBlur, dst);
+  }
   private pass(m: THREE.ShaderMaterial, t: THREE.WebGLRenderTarget | null) {
     this.qm.material = m;
     this.renderer.setRenderTarget(t);
@@ -418,6 +586,7 @@ export class Pipeline {
     cast.length = 0;
     G.uBR.value.copy(this.right);
     G.uBU.value.copy(this.up);
+    this.soften();
     // --- planar reflection
     if (this.reflect && (this.quality > 0 || this.frame % 2)) {
       const R = new THREE.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * WATER_Y, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -461,12 +630,8 @@ export class Pipeline {
     // --- light shafts
     (this.mVol.uniforms.uInvVP.value as THREE.Matrix4).multiplyMatrices(this.cam.matrixWorld, this.cam.projectionMatrixInverse);
     this.pass(this.mVol, this.vol);
-    const B = this.mBlur.uniforms,
-      bl = (src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget, x: number, y: number) => {
-        B.uT.value = src.texture;
-        (B.uD.value as THREE.Vector2).set(x, y);
-        this.pass(this.mBlur, dst);
-      };
+    this.bounce();
+    const bl = this.blur.bind(this);
     const b = this.b,
       L = this.lowW / this.k,
       H = this.lowH / this.k;
@@ -581,6 +746,9 @@ export class Pipeline {
     this.quality = q;
     this.resize();
     this.mVol.uniforms.uSteps.value = [8, 12, this.mobile ? 14 : 22][q];
+    this.mGi.uniforms.uTaps.value = this.mobile || q < 2 ? 9 : 14;
+    this.mGi.uniforms.uLamps.value = this.mobile || q < 2 ? 2 : 4;
+    this.mGi.uniforms.uWalk.value = this.mobile || q < 2 ? 7 : 12;
     const n = [1024, 1536, this.mobile ? 1536 : 3072][q];
     if (n !== this.shadow.width) {
       this.makeShadow(n);
