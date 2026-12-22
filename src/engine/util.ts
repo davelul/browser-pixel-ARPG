@@ -69,6 +69,10 @@ export const PAT = {
   STEEL: 16,
   WINDOW: 17,
   HIDE: 18,
+  ICE: 19,
+  MARBLE: 20,
+  GLYPH: 21,
+  PINE: 22,
   // Monster skins. Numbered from 30 to leave room for more scenery and gear.
   SKIN: 30,
   FUR: 31,
@@ -80,6 +84,13 @@ export const PAT = {
   SHROUD: 37,
   CAP: 38,
   MEMBRANE: 39,
+  RIME: 40,
+  SNOW: 41,
+  WRAP: 42,
+  GILD: 43,
+  FEATHER: 44,
+  STORM: 45,
+  STATUE: 46,
 } as const;
 
 /** Tag geometry with the per-vertex colour and material data that the uber shader reads. */

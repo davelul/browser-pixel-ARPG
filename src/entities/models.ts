@@ -30,10 +30,48 @@ export const MODELS: Record<string, Model> = {
   nest_avgrunn,
 };
 export const BOSSES: Record<string, Model> = { mother, bell, smith, eye };
+// Stand-ins until the new ones are sculpted
+Object.assign(MODELS, {
+  rimling: imp,
+  yeti: golem,
+  isvette: ghost,
+  krabbe: maw,
+  manet: watcher,
+  dypling: bones,
+  skarabe: hound,
+  mumie: caster,
+  kobra: frog,
+  harpe: bat,
+  vindridder: bones,
+  gnist: watcher,
+  skyggeridder: stalker,
+  hoffmagiker: ghost,
+  gargoyle: golem,
+  arm: maw,
+  ekko: stalker,
+  ekte: bones,
+  nest_frost: nest_grav,
+  nest_hav: nest_sopp,
+  nest_sand: nest_gloed,
+  nest_storm: nest_grav,
+  nest_krone: nest_avgrunn,
+});
+Object.assign(BOSSES, {
+  jotun: smith,
+  kraken: eye,
+  orm: mother,
+  drage: eye,
+  hulkonge: bell,
+});
+/** What some bosses call on in their riddles. */
+export const HELP: Record<string, string[]> = {
+  kraken: ['arm'],
+  hulkonge: ['ekko', 'ekte'],
+};
 const JELLY = ['green', 'pink', 'blue', 'gold', 'core', 'king'];
 /** Sculpt monsters, and the pieces they fall into, before they are needed. */
 export function prepare(kinds: string[]) {
-  for (const k of kinds) {
+  for (const k of kinds.flatMap((q) => [q, ...(HELP[q] ?? [])])) {
     const m = MODELS[k] ?? BOSSES[k];
     if (m) mould(m.bones);
     else if (JELLY.includes(k)) for (const n of k === 'king' ? [4] : [1, 2]) for (const t of [0, 1, 2]) cutSet(k, t, n);

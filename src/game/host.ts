@@ -2,7 +2,7 @@ import type { Haz } from '../combat/hazards';
 import { crashes, struck } from '../combat/impact';
 import { pick, rnd } from '../engine/util';
 import { ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
-import { isNest, NEST } from '../entities/nests';
+import { isNest, NEST, rooted } from '../entities/nests';
 import type { Prop, PropKind } from '../world/props';
 import { HOLD_R, type Zone } from '../world/zones';
 import type { SynId } from './data';
@@ -12,6 +12,8 @@ import type { Game } from './game';
 export type Phase = 'off' | 'intro' | 'roam' | 'fight' | 'breath' | 'rest' | 'boss' | 'won' | 'lost';
 /** Nests and lanterns draw monsters without end. After this many (more in a team) the rest carry nothing, so waiting there never pays. */
 const RICH = { nests: 45, hold: 90 };
+/** How many times a team may rise again on one trip. */
+export const RISES = 2;
 /** Bigger than any ordinary monster, so everyone can see who leads. */
 const CHAMP = 1.75;
 const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
@@ -21,6 +23,11 @@ const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
     bell: [-3, -3],
     smith: [-3.4, -3.4],
     eye: [-5.6, -5.6],
+    jotun: [-4, -4],
+    kraken: [0, 0],
+    orm: [-4, -4],
+    drage: [-5, -5],
+    hulkonge: [-3, -3],
   };
 
 /** The referee. Runs on one machine only: monsters, waves, status effects and team combos. */
@@ -42,6 +49,8 @@ export class Host implements Arena {
   bleedT = 0;
   /** The place the heroes are winning back, or heading for. */
   zi = 0;
+  /** Times the team has risen again on this trip. */
+  falls = 0;
   /** How far the lantern has caught, 0 to 1. */
   prog = 0;
   private sent = 0;
@@ -79,7 +88,7 @@ export class Host implements Arena {
     return this.map.def.journey?.zones ?? [];
   }
   get level() {
-    return this.g.map.def.lvl + this.tier * 8;
+    return this.g.level;
   }
 
   emit(e: Ev) {
@@ -115,7 +124,10 @@ export class Host implements Arena {
     this.g.emit({ t: 'snd', n, v, k: p, x: at?.x, z: at?.z });
   }
   token(e: Enemy) {
-    return e.def.boss || this.g.enemies.filter((o) => o.attacking > 0 && !o.def.boss).length < 4 + this.n + Math.min(3, this.tier);
+    return (
+      e.def.boss ||
+      this.g.enemies.filter((o) => o.attacking > 0 && !o.def.boss).length < 4 + this.n + Math.min(3, this.tier + Math.floor(this.level / 9))
+    );
   }
   addProp(k: string, x: number, z: number, s = 0) {
     const id = ++this.ids;
@@ -179,7 +191,7 @@ export class Host implements Arena {
         e.stun = Math.max(e.stun, st.stun * tough);
         if (st.stun > 0.3) this.interrupt(e);
       }
-      if (st.pull && !boss && !isNest(e.kind)) {
+      if (st.pull && !boss && !rooted(e.kind)) {
         const h = this.g.heroes.get(v.p);
         if (h) {
           const dx = h.pos.x - e.pos.x,
@@ -193,7 +205,7 @@ export class Host implements Arena {
         }
       }
     }
-    if (!boss && v.kb && !isNest(e.kind)) {
+    if (!boss && v.kb && !rooted(e.kind)) {
       const f = (v.kb * 0.8) / (0.4 + e.r) / (e.air ? 3 : 1);
       e.vel.x += v.x * f;
       e.vel.z += v.z * f;
@@ -310,6 +322,7 @@ export class Host implements Arena {
   // ---- the mission
   start(tier: number) {
     this.tier = tier;
+    this.falls = 0;
     this.wave = 0;
     this.phase = 'intro';
     this.t = this.g.quick ? 0.6 : 4.4;
@@ -326,14 +339,15 @@ export class Host implements Arena {
   }
   /** Everyone fell. Set the current place back to how it was and let them try again. */
   again() {
-    if (this.phase !== 'lost') return;
+    if (this.phase !== 'lost' || this.falls >= RISES) return;
+    this.falls++;
     this.queue = [];
     this.wave = 0;
     this.prog = this.sent = 0;
     this.stray.clear();
     // Heroes come back halfway down the road, so the ambush there is spent.
     this.sprung.add(this.zi);
-    this.g.emit({ t: 'again', i: this.zi });
+    this.g.emit({ t: 'again', i: this.zi, n: this.falls });
     if (this.zi < this.zones.length) this.setProp(this.beacons[this.zi], 0);
     for (const q of this.sides) if (q.s === 1) q.s = 0;
     this.phase = 'roam';
@@ -367,7 +381,13 @@ export class Host implements Arena {
     return (1 + 0.4 * (this.n - 1)) * (this.cursed ? 1.35 : 1);
   }
   private get elites() {
-    return (this.zi + this.wave >= 2 ? 1 : 0) + (this.cursed ? 2 : 0) + (this.tier && this.zi ? 1 : 0) + (this.n > 2 ? 1 : 0);
+    return (
+      (this.zi + this.wave >= 2 ? 1 : 0) +
+      (this.cursed ? 2 : 0) +
+      (this.tier && this.zi ? 1 : 0) +
+      (this.n > 2 ? 1 : 0) +
+      (this.level > 9 && this.wave ? 1 : 0)
+    );
   }
   private next() {
     this.wave++;
@@ -484,7 +504,7 @@ export class Host implements Arena {
   /** A monster left far behind finds its way back, so nobody has to go looking for the last one. */
   private gather() {
     for (const e of this.g.enemies) {
-      if (e.def.boss || isNest(e.kind) || !this.heroes.length) continue;
+      if (e.def.boss || rooted(e.kind) || !this.heroes.length) continue;
       const h = this.heroes.reduce((a, b) => (e.dist(a.pos) < e.dist(b.pos) ? a : b));
       if (e.dist(h.pos) < 24) {
         this.stray.delete(e.id);

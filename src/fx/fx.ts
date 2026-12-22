@@ -879,6 +879,47 @@ export class Fx {
         });
       if (on(6))
         p.add({ x: x(), y: 6, z: z(), vx: 0.4, vy: -0.7, sway: 0.6, life: 7, s0: 0.06, s1: 0.06, add: 0, r: 0.16, g: 0.14, b: 0.14 });
+    } else if (kind === 'snow') {
+      if (on(70))
+        p.add({
+          x: x(),
+          y: rnd(3, 7),
+          z: z(),
+          vx: 0.7,
+          vy: rnd(-1.4, -0.7),
+          sway: 0.7,
+          life: 7,
+          s0: rnd(0.05, 0.1),
+          s1: 0.05,
+          add: 0,
+          r: 0.75,
+          g: 0.85,
+          b: 0.95,
+          a: 0.85,
+          ground: true,
+        });
+      if (on(1.4))
+        p.add({ x: x(), y: 0.3, z: z(), vx: 2.4, vz: 0.5, life: 4, s0: 2, s1: 4.5, shape: SHAPE.PUFF, add: 0.3, r: 0.2, g: 0.25, b: 0.3, a: 0.22 });
+    } else if (kind === 'sea') {
+      if (on(15))
+        p.add({ x: x(), y: 0.1, z: z(), vy: rnd(0.5, 1.2), sway: 0.6, life: rnd(2, 4), s0: rnd(0.04, 0.1), s1: 0.09, r: 0.35, g: 1.1, b: 1.2, a: 0.6 });
+      if (on(7))
+        p.add({ x: x(), y: rnd(0.5, 3), z: z(), vx: 0.2, sway: 0.5, life: rnd(3, 6), s0: 0.05, s1: 0.03, r: 0.4, g: 1.9, b: 1.5, a: 0.7 });
+    } else if (kind === 'dust') {
+      if (on(30))
+        p.add({ x: x(), y: rnd(0.1, 2.2), z: z(), vx: rnd(1.2, 2.6), vz: rnd(-0.6, 0.1), sway: 0.3, life: rnd(2, 4), s0: 0.05, s1: 0.03, r: 1.2, g: 0.85, b: 0.4, a: 0.6 });
+      if (on(1.6))
+        p.add({ x: x(), y: 0.4, z: z(), vx: 2.6, vz: -0.5, life: 4.5, s0: 2, s1: 5, shape: SHAPE.PUFF, add: 0.25, r: 0.26, g: 0.18, b: 0.09, a: 0.2 });
+    } else if (kind === 'storm') {
+      if (on(30))
+        p.add({ x: x(), y: rnd(0.4, 5), z: z(), vx: rnd(4, 7), vy: rnd(-0.6, 0.2), vz: rnd(-1.8, -0.8), life: rnd(1.2, 2.2), s0: 0.05, s1: 0.03, r: 0.7, g: 0.9, b: 1.4, a: 0.55 });
+      if (on(1.6))
+        p.add({ x: x(), y: rnd(0, 0.8), z: z(), vx: 3, vz: -0.8, life: 4, s0: 2.5, s1: 5, shape: SHAPE.PUFF, add: 0.3, r: 0.12, g: 0.14, b: 0.2, a: 0.3 });
+    } else if (kind === 'gold') {
+      if (on(20))
+        p.add({ x: x(), y: rnd(0.2, 4.5), z: z(), vy: rnd(-0.25, 0.12), sway: 0.4, life: rnd(3, 6), s0: 0.05, s1: 0.03, r: 2.0, g: 1.35, b: 0.5, a: 0.6 });
+      if (on(1.2))
+        p.add({ x: x(), y: rnd(0.2, 0.8), z: z(), life: 6, s0: 2.4, s1: 4.6, shape: SHAPE.PUFF, add: 0.2, r: 0.05, g: 0.04, b: 0.07, a: 0.4 });
     } else if (kind === 'void') {
       if (on(24))
         p.add({

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Enemy } from '../entities/enemy';
 import { DISC } from '../fx/fx';
-import { ULT } from '../game/data';
+import { isUlt } from '../game/spells';
 import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
@@ -22,6 +22,8 @@ export function talentDamage(g: Game, h: Hero, e: Enemy, hit: Hit) {
   if (hit.hv) k *= 1 + t('weight') * 0.12;
   if (hit.dash) k *= 1 + t('charger') * 0.4;
   if (h.buff.avatar > 0) k *= 1.3;
+  if (h.buff.rite > 0) k *= 1.3;
+  if (h.buff.ragna > 0) k *= 1.4;
   if (hit.quiet) return k;
   if (hit.basic && h.buff.chain > 0) k *= 1 + t('chain') * 0.1;
   if (e.frozen > 0) k *= 1 + t('shatter') * 0.15;
@@ -51,6 +53,7 @@ export function talentHit(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz: 
     h.pactT = 0.35;
     g.healMe(h.max * 0.03, true);
   }
+  if (h.buff.rite > 0 && !hit.quiet) h.sip(0.02);
   if (!hit.basic) return;
   if (Math.random() < t('flurry') * 0.15)
     c.later(0.1, () => {
@@ -95,7 +98,7 @@ export function talentCast(g: Game, h: Hero, id: string) {
   const t = h.sheet.t,
     c = g.combat;
   if (t('chain')) h.buff.chain = 3.5;
-  if (id === ULT[h.cls]) {
+  if (isUlt(id)) {
     if (t('avatar')) {
       h.buff.avatar = 9;
       g.pop(h.pos, h.cls === 'mage' ? 'ARKON!' : 'AVATAR!', '#ffd86a', 1.5);

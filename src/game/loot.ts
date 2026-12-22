@@ -6,7 +6,8 @@ import { pieceGeo, type Cls } from '../entities/gear';
 import { DISC, SHAPE, type Disc, type Fx } from '../fx/fx';
 import { castAndReflect } from '../world/kit';
 import { heightAt, waterDepth } from '../world/terrain';
-import { look, RARITY, type Item, type Mat } from './items';
+import { GOODS, look, RARITY, type Item, type Mat } from './items';
+import type { Shape } from './goods';
 
 const M = { metal: 1 };
 const GEO = {
@@ -33,11 +34,58 @@ const GEO = {
     part(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8).translate(0, 0.15, 0), '#d8cfb8'),
   ]),
 };
-export type DropKind = 'coin' | Mat | 'heart' | 'item';
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+/** Things to sell, white so that each takes its colour from its own material. */
+const GOOD_GEO: Record<Shape, () => THREE.BufferGeometry> = {
+  orb: () =>
+    merge([
+      part(new THREE.SphereGeometry(0.13, 14, 10), '#fff', { emis: 0.35 }),
+      part(new THREE.TorusGeometry(0.15, 0.018, 6, 18).rotateX(1.2), '#fff', M),
+    ]),
+  shard: () =>
+    merge([
+      part(new THREE.OctahedronGeometry(0.15).scale(0.6, 1.5, 0.6), '#fff', { emis: 0.5, flat: true }),
+      part(new THREE.OctahedronGeometry(0.09).scale(0.6, 1.4, 0.6).rotateZ(-0.5).translate(0.1, -0.06, 0.02), '#ddd', {
+        emis: 0.4,
+        flat: true,
+      }),
+    ]),
+  sack: () =>
+    merge([
+      part(new THREE.SphereGeometry(0.15, 12, 9).scale(1, 0.95, 0.9), '#fff', { emis: 0.12 }),
+      part(new THREE.ConeGeometry(0.08, 0.12, 9).rotateX(Math.PI).translate(0, 0.18, 0), '#eee'),
+      part(new THREE.TorusGeometry(0.05, 0.018, 6, 12).rotateX(Math.PI / 2).translate(0, 0.14, 0), '#caa45a', M),
+    ]),
+  plate: () =>
+    merge([
+      part(new THREE.CylinderGeometry(0.17, 0.17, 0.045, 8).rotateX(Math.PI / 2), '#fff', M),
+      part(box(0.12, 0.12, 0.07).rotateZ(0.785), '#ddd', { emis: 0.4 }),
+    ]),
+  claw: () =>
+    merge([
+      part(new THREE.ConeGeometry(0.075, 0.2, 7).translate(0, -0.02, 0), '#fff', { emis: 0.15 }),
+      part(new THREE.ConeGeometry(0.05, 0.2, 7).rotateZ(-0.55).translate(0.05, 0.12, 0), '#eee', { emis: 0.3 }),
+    ]),
+};
+/** Built the first time each is needed, then kept. */
+const goodGeo: Record<string, THREE.BufferGeometry> = {};
+function goodModel(id: string) {
+  const d = GOODS[id];
+  if (!goodGeo[id]) {
+    const g = (goodGeo[id] = GOOD_GEO[d.shape]()),
+      k = new THREE.Color(d.col),
+      c = g.getAttribute('aCol');
+    for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * k.r, c.getY(i) * k.g, c.getZ(i) * k.b);
+  }
+  return goodGeo[id];
+}
+export type DropKind = 'coin' | Mat | 'heart' | 'item' | 'good';
 export interface Drop {
   k: DropKind;
   n: number;
   it?: Item;
+  /** Which thing to sell, when k is 'good'. */
+  id?: string;
   m: THREE.Mesh;
   v: THREE.Vector3;
   t: number;
@@ -61,14 +109,14 @@ const PILLAR = [
 export class Loot {
   group = new THREE.Group();
   drops: Drop[] = [];
-  onPick: (k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3) => boolean = () => true;
+  onPick: (k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3, id?: string) => boolean = () => true;
   onLand: (it: Item, p: THREE.Vector3) => void = () => {};
   constructor(private fx: Fx) {}
-  drop(k: DropKind, at: THREE.Vector3, n = 1, it?: Item, cls: Cls = 'knight', up = 1) {
+  drop(k: DropKind, at: THREE.Vector3, n = 1, it?: Item, cls: Cls = 'knight', up = 1, id?: string) {
     let mat = shared,
-      geo: THREE.BufferGeometry = GEO[(k === 'item' ? 'coin' : k) as keyof typeof GEO],
-      s0 = 1;
-    const col = new THREE.Color(it ? RARITY[it.rar].col : '#fff');
+      geo: THREE.BufferGeometry = id ? goodModel(id) : GEO[(k === 'item' ? 'coin' : k) as keyof typeof GEO],
+      s0 = id ? 1 + GOODS[id].rar * 0.15 : 1;
+    const col = new THREE.Color(it ? RARITY[it.rar].col : id ? GOODS[id].col : '#fff');
     if (it) {
       const L = look(it, it.cls ?? cls, it.slot),
         u = solidUniforms();
@@ -95,6 +143,7 @@ export class Loot {
       k,
       n,
       it,
+      id,
       m,
       v: new THREE.Vector3(Math.cos(a) * s, rnd(4, 6.4) * up, Math.sin(a) * s),
       t: 0,
@@ -124,7 +173,7 @@ export class Loot {
   /** Leaving with loot still on the ground: nobody should lose a drop to a slow thumb. */
   sweep() {
     const p = new THREE.Vector3();
-    for (const d of this.drops) this.onPick(d.k, d.n, d.it, p);
+    for (const d of this.drops) this.onPick(d.k, d.n, d.it, p, d.id);
     this.clear();
   }
   clear() {
@@ -145,7 +194,7 @@ export class Loot {
         d.pull = true;
         const l = to.length();
         p.addScaledVector(to, Math.min(l, (5 + d.t * 9) * dt) / (l || 1));
-        if (l < 0.5 && alive && this.onPick(d.k, d.n, d.it, p)) {
+        if (l < 0.5 && alive && this.onPick(d.k, d.n, d.it, p, d.id)) {
           this.remove(d);
           return false;
         }
@@ -224,6 +273,22 @@ export class Loot {
             r: 3,
             g: 2.2,
             b: 1.2,
+          });
+      } else if (d.land && d.id && GOODS[d.id].rar) {
+        // the rarer things to sell glitter, so that they are not lost in the grass
+        this.fx.light(p, 1.8, new THREE.Vector3(c.r, c.g, c.b).multiplyScalar(0.5), 1);
+        if (Math.random() < dt * 5)
+          this.fx.parts.add({
+            x: p.x + rnd(-0.15, 0.15),
+            y: p.y,
+            z: p.z + rnd(-0.15, 0.15),
+            vy: rnd(0.5, 1.1),
+            life: 0.8,
+            s0: 0.06,
+            s1: 0.02,
+            r: c.r * 2.4,
+            g: c.g * 2.4,
+            b: c.b * 2.4,
           });
       } else if (d.land && d.k === 'coin' && Math.random() < dt * 0.7)
         this.fx.parts.add({ x: p.x, y: p.y + 0.12, z: p.z, life: 0.25, s0: 0.24, s1: 0.05, shape: SHAPE.SPARK, r: 2.4, g: 2, b: 1.1 });

@@ -2166,3 +2166,214 @@ img {
     animation: none;
   }
 }
+.toll {
+  margin: 10px 0 14px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+
+/* The rune master: abilities, forms and the book of formulas. */
+.sp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.sp-list h4,
+.sp-side h4 {
+  margin: 14px 0 8px;
+  color: var(--gold);
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+.bd .sp-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: auto;
+  min-height: 98px;
+  padding: 9px 4px 7px;
+  line-height: 1.05;
+}
+.sp-tile > img {
+  width: 44px;
+  height: 44px;
+}
+.sp-tile span {
+  font-size: 0.86em;
+  white-space: normal;
+}
+.sp-tile small {
+  opacity: 0.75;
+}
+.sp-tile.no > img {
+  filter: grayscale(1) brightness(0.65);
+}
+.sp-tile.no span {
+  opacity: 0.6;
+}
+.bd .sp-tile.can {
+  box-shadow: inset 0 0 0 2px #7ae08a88;
+}
+.bd .sp-tile.in {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.bd .sp-tile.sel {
+  background: #3a3350;
+  outline: 2px solid #fff;
+}
+.sp-tile > b {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  min-width: 20px;
+  line-height: 20px;
+  background: var(--gold);
+  color: #14101c;
+}
+.sp-pips {
+  display: flex;
+  gap: 2px;
+  margin-top: auto;
+}
+.sp-pips u {
+  width: 7px;
+  height: 5px;
+  background: #0008;
+}
+.sp-pips .f {
+  background: var(--gold);
+}
+.sp-side {
+  position: sticky;
+  top: 0;
+  padding: 14px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.sp-side p {
+  margin: 8px 0;
+}
+.sp-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sp-head > img {
+  width: 60px;
+  height: 60px;
+}
+.sp-head small,
+.sp-book small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sp-head small img,
+.sp-book small img {
+  width: 17px;
+  height: 17px;
+}
+.sp-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 14px;
+  margin: 10px 0;
+}
+.sp-facts dt {
+  opacity: 0.7;
+}
+.sp-facts em {
+  color: #7ae08a;
+  font-style: normal;
+}
+.sp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.bd .sp-row button {
+  min-width: 46px;
+}
+.bd .sp-row .on,
+.bd .sp-forms .on {
+  box-shadow: inset 0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+.sp-forms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.bd .sp-forms button {
+  display: block;
+  height: auto;
+  padding: 10px;
+  text-align: left;
+  white-space: normal;
+}
+.sp-forms b,
+.sp-forms span {
+  display: block;
+}
+.sp-forms span {
+  margin-top: 3px;
+  font-size: 0.88em;
+  opacity: 0.85;
+}
+.sp-book {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.sp-book li {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  background: var(--well);
+  box-shadow: inset 3px 0 0 var(--c);
+}
+.sp-book li > img {
+  width: 50px;
+  height: 50px;
+}
+.sp-book b {
+  color: var(--c);
+}
+.sp-book .no {
+  opacity: 0.65;
+}
+.sp-book p {
+  margin: 4px 0;
+}
+#acts .sp-fuse {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 18px 5px #d8a8ff;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .sp-split {
+    display: block;
+  }
+  .sp-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sp-side {
+    top: auto;
+    bottom: -2px;
+    max-height: 47vh;
+    margin-top: 12px;
+    overflow: auto;
+  }
+}

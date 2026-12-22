@@ -8,6 +8,7 @@ import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt, waterDepth } from '../world/terrain';
+import { powerDamage, powerHit } from './powers';
 import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
 import { weapon } from './weapons';
 
@@ -39,6 +40,8 @@ export interface Hit {
   /** Balance damage, and upward speed for blows that send the enemy flying. */
   po?: number;
   up?: number;
+  /** Part of the hero's life won back. */
+  leech?: number;
 }
 export type ZoneKind = 'fire' | 'ice' | 'poison' | 'bubble';
 interface Zone {
@@ -220,7 +223,7 @@ export class Combat {
     if (u.has('hang') && e.hp < e.max / 3) d *= 1.6;
     if (u.has('berserk')) d *= 1 + 0.6 * (1 - h.hp / h.max);
     if (hit.basic) d *= 1 + h.flow * 0.05;
-    d *= talentDamage(g, h, e, hit);
+    d *= talentDamage(g, h, e, hit) * powerDamage(g, h, e, hit);
     if (crush) d *= 1.8;
     const st: St = { ...hit.st };
     if (hit.el === 'phys' && !hit.quiet) {
@@ -231,6 +234,8 @@ export class Combat {
         st.burn = Math.max(st.burn ?? 0, 3);
       }
     }
+    if (st.bleed && !st.bdps) st.bdps = s.dmg * 0.25;
+    if (hit.leech) h.sip(hit.leech * Math.min(1, hit.mul));
     if (st.burn) {
       st.burn *= S.burnT;
       st.dps = s.dmg * 0.34 * S.fire * (1 + s.power / 200);
@@ -290,6 +295,7 @@ export class Combat {
     });
     if (hit.basic) this.procs(h, e, at);
     if (!hit.quiet) talentHit(g, h, e, hit, dx, dz, at);
+    powerHit(g, h, e, hit);
   }
   private poise(h: Hero, hit: Hit) {
     if (hit.quiet && !hit.po) return undefined;
