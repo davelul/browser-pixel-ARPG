@@ -115,7 +115,7 @@ export function powerKill(g: Game, h: Hero, e: Enemy, p: THREE.Vector3) {
     });
 }
 export function powerHurt(g: Game, h: Hero) {
-  if (mem.hollow >= 5) g.pop(h.pos, 'KRAFTEN SLIPPER', '#a88ab0', 0.9);
+  if (mem.hollow >= 5) g.pop(h.pos, 'POWER UNLEASHED', '#a88ab0', 0.9);
   mem.hollow = 0;
   mem.quiet = 0;
   if (h.sheet.uniq.has('rime') && mem.rime <= 0) {
@@ -167,7 +167,7 @@ export function powerCast(g: Game, h: Hero, id: string) {
   if (u.has('fourth') && ++mem.casts >= 4) {
     mem.casts = 0;
     h.cd[id] = 0.4;
-    g.pop(h.pos, 'KLAR IGJEN!', '#a8f4ff', 1.1);
+    g.pop(h.pos, 'READY AGAIN!', '#a8f4ff', 1.1);
   }
 }
 export function powerTick(g: Game, h: Hero, dt: number) {

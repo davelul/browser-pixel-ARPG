@@ -450,7 +450,7 @@ export class Host implements Arena {
     if (z.goal === 'hunt' || (this.clean && this.zi > 0)) {
       const p = spot();
       this.addProp('chest', p.x, p.z);
-      if (this.clean) this.say('Ingen ble truffet. En kiste dukker opp!', '#ffe08a');
+      if (this.clean) this.say('Nobody was hit. A chest appears!', '#ffe08a');
     }
     this.cursed = false;
     if (!last && Math.random() < 0.6 && !g.quick) {
@@ -476,7 +476,7 @@ export class Host implements Arena {
       if (this.anyone(x, y, 8)) {
         this.sprung.add(this.zi);
         this.pack(x, y, Math.round((3 + this.zi * 0.7) * this.crowd), this.zi > 1 && Math.random() < 0.5);
-        this.say('Bakhold!', '#ff9a7a');
+        this.say('Ambush!', '#ff9a7a');
       }
     }
     if (this.t > 0) return;
@@ -554,7 +554,7 @@ export class Host implements Arena {
     if (p.kind === 'altar' && !p.s) {
       this.setProp(id, 1);
       this.cursed = true;
-      this.say('Forbannelsen er løftet: flere og farligere fiender, dobbelt så mye loot.', '#ff6a7a');
+      this.say('The curse is lifted: more and deadlier enemies, twice the loot.', '#ff6a7a');
     }
   }
 
