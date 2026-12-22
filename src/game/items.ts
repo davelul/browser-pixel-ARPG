@@ -401,7 +401,7 @@ const START: Record<Cls, [string, string, string]> = {
   knight: ['whirl', 'slam', 'wave'],
   mage: ['fireball', 'nova', 'arc'],
   rogue: ['fan', 'pounce', 'smoke'],
-  archer: ['pierce', 'multishot', 'snare'],
+  archer: ['skewer', 'multishot', 'snare'],
 };
 const every = <T>(f: (c: Cls) => T) => Object.fromEntries(CLASSES.map((c) => [c, f(c)])) as Record<Cls, T>;
 const char = (cls: Cls): Char => ({
