@@ -1323,7 +1323,7 @@ export class Game {
       up = boss ? 1.5 : 1,
       more = 1 + (this.me.sheet.pow.trophy ?? 0) / 100;
     for (let i = 0; i < Math.min(Math.floor(rnd(0.2, 1.3) * L) + (e.kind === 'gold' ? 8 : 0), 20); i++)
-      l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.13)), undefined, c, up);
+      l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.1)), undefined, c, up);
     if (Math.random() < 0.17 * L) l.drop('gel', p, L > 5 ? 3 : 1);
     if (Math.random() < 0.03 * L) l.drop('core', p, boss ? 3 : 1);
     if (Math.random() < 0.05 * L) l.drop('herb', p, boss ? 3 : 1);
@@ -1367,7 +1367,7 @@ export class Game {
     this.feel(0.05, 5);
     for (let i = 0; i < 10; i++)
       this.combat.later(i * 0.05, () => {
-        this.loot.drop('coin', at, Math.ceil(rnd(2, 4) * (1 + w * 0.15)), undefined, c, 1.3);
+        this.loot.drop('coin', at, Math.ceil(rnd(2, 4) * (1 + w * 0.12)), undefined, c, 1.3);
         this.snd.play('coin', 0.4, 0.8 + i * 0.05);
       });
     for (let i = 0; i < 3; i++) this.combat.later(0.4 + i * 0.12, () => this.good(i ? 0 : 1, at, i ? 2 : 1, 1.3));

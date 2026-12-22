@@ -12,8 +12,8 @@ export const RARITY = [
   { name: 'Vanlig', col: '#c9d0d4', w: 50 },
   { name: 'Magisk', col: '#5aa2ff', w: 40 },
   { name: 'Sjelden', col: '#ffd84a', w: 30 },
-  { name: 'Episk', col: '#c66bff', w: 9 },
-  { name: 'Legendarisk', col: '#ff8a2a', w: 1.6 },
+  { name: 'Episk', col: '#c66bff', w: 5 },
+  { name: 'Legendarisk', col: '#ff8a2a', w: 1.2 },
 ] as const;
 export type Stat = 'dmg' | 'hp' | 'armor' | 'crit' | 'critDmg' | 'speed' | 'move' | 'leech' | 'gold' | 'power' | 'cdr' | 'syn';
 export const STAT_NAME: Record<Stat, string> = {
@@ -224,14 +224,22 @@ export const score = (it: Item) => {
   return s;
 };
 export const fits = (it: Item, cls: Cls) => !it.cls || it.cls === cls;
+const upGold = (it: Item, lvl: number, up: number) => (30 + lvl * 11) * (1 + it.rar * 0.4) * 1.45 ** up;
 export const upCost = (it: Item) => ({
-  gold: Math.round((30 + it.lvl * 11) * (1 + it.rar * 0.4) * 1.3 ** it.up),
-  gel: 2 + it.up * 2 + it.rar,
+  gold: Math.round(upGold(it, it.lvl, it.up)),
+  gel: 3 + it.up * 3 + it.rar * 2,
   core: it.up >= 3 ? it.up - 2 : 0,
 });
-/** What the smith takes to lift an old favourite to the hero's own level. Null when it would gain nothing. */
-export const liftCost = (it: Item, lvl: number) =>
-  lvl - it.lvl < 2 ? null : { gold: Math.round((60 + lvl * 22) * (1 + it.rar * 0.5)), gel: 6 + it.rar * 3, core: 1 + it.rar };
+/**
+ * What the smith takes to lift an old favourite to the hero's own level. Null when it would gain nothing.
+ * Upgrades are cheap on low gear, so the lift also asks for part of what they would have cost at the new level.
+ */
+export const liftCost = (it: Item, lvl: number) => {
+  if (lvl - it.lvl < 2) return null;
+  let gold = (60 + lvl * 22) * (1 + it.rar * 0.5);
+  for (let i = 0; i < it.up; i++) gold += (upGold(it, lvl, i) - upGold(it, it.lvl, i)) * 0.7;
+  return { gold: Math.round(gold), gel: 6 + it.rar * 3, core: 1 + it.rar };
+};
 export function lift(it: Item, lvl: number) {
   if (lvl <= it.lvl) return;
   const flat = grow(lvl) / grow(it.lvl),
@@ -247,7 +255,7 @@ export const price = (it: Item) =>
       (it.slot === 'sword' ? 1.6 : it.slot === 'chest' ? 1.3 : 0.9),
   );
 /** What a shop gives for it. */
-export const sellPrice = (it: Item) => Math.max(2, Math.round(price(it) * 0.12 * (1 + it.up * 0.25)));
+export const sellPrice = (it: Item) => Math.max(2, Math.round(price(it) * [0.12, 0.12, 0.09, 0.05, 0.05][it.rar] * (1 + it.up * 0.25)));
 export const goodsWorth = (goods: Record<string, number>) =>
   Object.entries(goods).reduce((a, [id, n]) => a + (GOODS[id]?.value ?? 0) * n, 0);
 /** Pieces of a set that are worn. */
