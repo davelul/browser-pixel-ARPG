@@ -379,7 +379,7 @@ export class Combat {
           r: 0.25,
           life: 0.5,
           look: 'shard',
-          hit: { mul: 0.6, el: 'ice', kb: 2, st: { chill: 0.2 }, quiet: true },
+          hit: { mul: 0.9, el: 'ice', kb: 2, st: { chill: 0.2 }, quiet: true },
         });
   }
   /** Lightning that jumps to whoever stands closest. */

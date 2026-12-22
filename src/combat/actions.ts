@@ -1056,7 +1056,7 @@ const bolt = (clip: ClipName): Move =>
               const alone = !g.enemies.some((o) => o !== e && !o.away && !o.dead && !s.seen.has(o) && o.dist(e.pos) < 7);
               s.home = 14;
               s.life = s.t + 0.6;
-              s.hit = { ...s.hit, mul: s.hit.mul * (alone ? 0.6 : 0.85) };
+              s.hit = { ...s.hit, mul: s.hit.mul * (alone ? 0.7 : 0.95) };
               // nobody else to leap to: swing around and come back for the same one
               if (alone) g.combat.later(0.2, () => s.seen.delete(e));
             }

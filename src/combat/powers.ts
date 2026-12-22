@@ -94,7 +94,7 @@ export function powerStatus(h: Hero, e: Enemy, hit: Hit, st: St) {
   const u = h.sheet.uniq;
   if (!hit.quiet) {
     if (u.has('fire')) st.burn = Math.max(st.burn ?? 0, 3);
-    if (u.has('winter') && hit.basic) st.chill = Math.max(st.chill ?? 0, 0.35);
+    if (u.has('winter') && hit.basic) st.chill = Math.max(st.chill ?? 0, 0.5);
     if (u.has('rime')) st.chill = Math.max(st.chill ?? 0, 0.12);
   }
   if (!u.has('venom') || (hit.quiet && !st.bleed)) return;
