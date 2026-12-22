@@ -23,6 +23,8 @@ const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
 
 /** The referee. Runs on one machine only: monsters, waves, status effects and team combos. */
 export class Host implements Arena {
+  /** The monster acting right now, so its sounds come from where it stands. */
+  source?: Enemy;
   phase: Phase = 'off';
   wave = 0;
   t = 0;
@@ -105,7 +107,8 @@ export class Host implements Arena {
     return this.g.enemies.find((e) => e.id === id)!;
   }
   sound(n: string, v = 1, p = 1) {
-    this.g.emit({ t: 'snd', n, v, k: p });
+    const at = this.source?.pos;
+    this.g.emit({ t: 'snd', n, v, k: p, x: at?.x, z: at?.z });
   }
   token(e: Enemy) {
     return e.def.boss || this.g.enemies.filter((o) => o.attacking > 0 && !o.def.boss).length < 4 + this.n + Math.min(3, this.tier);

@@ -58,7 +58,6 @@ export interface MapDef {
   look: Look;
   grass: number;
   ambient: 'pollen' | 'spore' | 'mist' | 'ember' | 'void' | 'town' | 'title';
-  music: number;
   colour: string;
   build(k: Kit, R: number): void;
 }
@@ -88,7 +87,6 @@ export const MAPS: Record<MapId, MapDef> = {
     terrain: { seed: 3, arena: 21, basins: [[POND[0], POND[1], POND[2], POND[3], 0.3, -Math.PI / 4]], rough: 0.3, rise: 0.5 },
     grass: 15000,
     ambient: 'town',
-    music: 0,
     look: {
       sun: [-0.82, 0.5, 0.2],
       sunCol: [1.75, 0.92, 0.55],
@@ -163,7 +161,6 @@ export const MAPS: Record<MapId, MapDef> = {
     }),
     grass: 26000,
     ambient: 'pollen',
-    music: 1,
     look: {
       sun: [-0.92, 0.86, 0.02],
       sunCol: [2.75, 1.95, 1.12],
@@ -237,7 +234,6 @@ export const MAPS: Record<MapId, MapDef> = {
     }),
     grass: 22000,
     ambient: 'spore',
-    music: 2,
     look: {
       sun: [-0.86, 0.6, 0.3],
       sunCol: [1.5, 0.75, 0.95],
@@ -305,7 +301,6 @@ export const MAPS: Record<MapId, MapDef> = {
     }),
     grass: 17000,
     ambient: 'mist',
-    music: 3,
     look: {
       sun: [-0.75, 0.9, -0.28],
       sunCol: [0.72, 1.0, 1.65],
@@ -380,7 +375,6 @@ export const MAPS: Record<MapId, MapDef> = {
     }),
     grass: 0,
     ambient: 'ember',
-    music: 4,
     look: {
       sun: [-0.4, 1.0, 0.2],
       sunCol: [0.95, 0.42, 0.24],
@@ -445,7 +439,6 @@ export const MAPS: Record<MapId, MapDef> = {
     }),
     grass: 0,
     ambient: 'void',
-    music: 5,
     look: {
       sun: [-0.6, 0.9, -0.5],
       sunCol: [0.26, 0.15, 0.5],

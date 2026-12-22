@@ -106,7 +106,7 @@ export type Ev =
   | { t: 'up'; p: number; by: number }
   | { t: 'leave'; p: number }
   | { t: 'say'; x: string; c: string }
-  | { t: 'snd'; n: string; v: number; k: number }
+  | { t: 'snd'; n: string; v: number; k: number; x?: number; z?: number }
   | { t: 'shout'; p: number; x: number; z: number }
   | { t: 'heal'; p: number; k: number }
   | { t: 'emote'; p: number; n: number }

@@ -100,6 +100,7 @@ function frame(dt: number, draw = true) {
     pipe.render(game.scene);
     hud.update(dt);
   }
+  snd.muffled = menus.cur === 'pause' || menus.cur === 'lost';
   snd.update();
 }
 const loop = (now: number) => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
-import type { Enemy } from '../entities/enemy';
+import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
@@ -18,6 +18,8 @@ export const EL: Record<Element, { c: RGB; pop: string }> = {
   arc: { c: [1.3, 1.5, 3.8], pop: '#b9c2ff' },
   arcane: { c: [2.4, 0.9, 3.4], pop: '#e6b8ff' },
 };
+/** What a blade meets inside each kind of monster. */
+const HIT: Partial<Record<Gore, string>> = { goo: 'hit_goo', spore: 'hit_goo', bone: 'hit_bone', magma: 'hit_stone' };
 export interface Hit {
   mul: number;
   el: Element;
@@ -243,13 +245,13 @@ export class Combat {
     if (note && !hit.quiet && Math.random() < 0.4) g.pop(at.clone().setY(at.y + 0.5), note, '#9fb0c4', 0.75);
     this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut);
     if (!hit.quiet) {
-      g.snd.play(note ? 'clank' : 'hit', 0.85, 1.1 / (0.6 + e.r));
-      if (crit) g.snd.play('crit', 0.8);
-      if (hit.hv) g.snd.play('stagger', crush ? 0.55 : 0.3, 0.8);
-      if (hit.el === 'phys' && !note) g.snd.play(weapon(h).poise > 1.3 ? 'cleave' : 'slash', 0.7);
+      g.snd.play(note ? 'clank' : (HIT[e.def.gore] ?? 'hit'), 0.85, 1.1 / (0.6 + e.r), e.pos);
+      if (crit) g.snd.play('crit', 0.8, 1, e.pos);
+      if (hit.hv) g.snd.play('stagger', crush ? 0.55 : 0.3, 0.8, e.pos);
+      if (hit.el === 'phys' && !note) g.snd.play(weapon(h).poise > 1.3 ? 'cleave' : 'slash', 0.7, 1, e.pos);
       if (crush) {
         g.pop(at.clone().setY(at.y + 0.7), 'KNUST!', '#ff8a3a', 1.35);
-        g.snd.play('execute');
+        g.snd.play('execute', 1, 1, e.pos);
         g.fx.disc(DISC.CRACK, e.pos, e.r * 2.6, 1.6, new THREE.Color(2.4, 1.2, 0.4));
         g.fx.chunks.burst(e.pos, 7, 4, 6);
       }

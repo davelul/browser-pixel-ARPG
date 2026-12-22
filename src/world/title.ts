@@ -47,7 +47,6 @@ export const TITLE_MAP: MapDef = {
   },
   grass: 15000,
   ambient: 'title',
-  music: 0,
   look: {
     sun: [0.52, 0.6, -0.72],
     sunCol: [0.7, 1.0, 1.4],

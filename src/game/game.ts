@@ -228,7 +228,7 @@ export class Game {
     const o = this.save.opts;
     this.pipe.setQuality(o.quality);
     this.pipe.setLines(o.lines);
-    this.snd.volume(o.music, o.sfx);
+    this.snd.volume(o.music, o.sfx, o.amb);
     this.control.auto = o.auto;
     this.pipe.bright = o.bright;
     this.pipe.flashMax = o.flash;
@@ -615,7 +615,7 @@ export class Game {
         this.onEvent('say', { t: e.x, c: e.c });
         break;
       case 'snd':
-        this.snd.play(e.n, e.v, e.k);
+        this.snd.play(e.n, e.v, e.k, e.x === undefined ? undefined : { x: e.x, z: e.z! });
         break;
       case 'shout': {
         const c = V(e.x, 0, e.z),
@@ -732,7 +732,7 @@ export class Game {
         this.mobile,
       );
     else TitleScene.reset(this.pipe);
-    this.snd.music(MAPS[id].music);
+    this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
     [...this.heroes.values()].forEach((h, i) => {
       const a = i * 1.57;
@@ -999,6 +999,7 @@ export class Game {
         this.fx.parts.burst(26, at, 8, 9, { life: 1.3, grav: 7, drag: 0.8, s0: 0.16, s1: 0.03, stretch: 0.1, ...rgb(c) });
         this.snd.play('boom', 0.6, 1.2 - i * 0.08);
       });
+    this.combat.later(1.3, () => this.snd.play('victory'));
     const b = this.fx.beam(new THREE.Color(d.colour));
     b.position.copy(p);
     let t = 0;
@@ -1076,7 +1077,7 @@ export class Game {
     else if (e.body instanceof Jointed)
       this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, v.f * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
     deathBurst(this.fx, this.pipe.view, c, e.r, goo, wet, v.x, v.z, n, this.mobile ? 0.65 : 1);
-    this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r));
+    this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r), e.pos);
     e.dispose();
     if (boss) this.bossE = null;
     if (v.eat) return;
@@ -1633,11 +1634,13 @@ export class Game {
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
       if (!e.dead) {
+        this.host.source = e;
         e.update(dt, this.host, this.clock);
         if (e === this.bossE && this.bossY > 0) {
           e.body.mesh.position.y += this.bossY;
         }
       }
+    this.host.source = undefined;
     for (const e of this.enemies)
       if (e.jolt > 0) {
         // real time on purpose: this is what moves while everything else stands still
@@ -1865,6 +1868,9 @@ export class Game {
     }
     P.low += ((me.alive || this.mode !== 'run' ? 0 : this.coop ? 0.6 : 1) - P.low) * damp(1.5, f);
     if (!this.front) G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
+    this.snd.scene(this.mode === 'title' ? 'title' : this.map.def.id);
+    this.snd.ear = me.pos;
+    this.snd.weak = this.mode === 'run' && me.alive && me.hp < me.max * 0.28;
     this.snd.intensity +=
       (clamp(this.enemies.length / 9 + (this.bossE ? 0.6 : 0), 0, 1) * (this.mode === 'run' ? 1 : 0) - this.snd.intensity) * damp(0.8, f);
   }
