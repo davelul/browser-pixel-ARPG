@@ -25,10 +25,21 @@ Tastene på PC kan byttes under Innstillinger, Styring.
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
 
+## De fire heltene
+
+| Helt | Våpen | Særpreg |
+| --- | --- | --- |
+| Ridderen | Sverd, øks, hammer | Tyngde, balanse og rustning |
+| Magikeren | Stav, ljå | Elementer og store områder |
+| Snikmorderen | Dolker, klør | Hvert treff gir et kutt, opptil fem. Tungt slag bruker dem opp og blir 22 % sterkere for hvert. Stikk i ryggen gjør mer skade, og første treff ut av skjul er alltid kritisk |
+| Bueskytteren | Bue, armbrøst | Mer skade jo lenger unna fienden er. Feller, en falk og piler med ild, is og lyn |
+
+Hver helt har eget nivå, utstyr, talenter og evner i samme lagring.
+
 ## Kamp
 
 - **Tunge slag** har tre ladetrinn. Slipp idet våpenet blinker siste gang for et perfekt slag. Trykk tungt midt i en kombo for et annet angrep: kast opp, knus eller kvern for nærkamp, og stråle, søyle eller kule for staven.
-- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav og ljå.
+- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav, ljå, dolker, klør, bue og armbrøst.
 - **Balanse:** nok tyngde får fienden til å vakle, og neste tunge slag knuser den. Fiender kan kastes i lufta, inn i vegger og inn i hverandre.
 - **Byks, så slå** gir et eget angrep.
 
@@ -61,16 +72,16 @@ Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, br
 
 Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen, hode, skuldre, kropp, hender, bein, føtter, kappe, amulett og ring. Alt som tas på, synes på figuren, også for medspillerne.
 
-Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 27 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+Hver helt har sju familier av utstyr, fra skrot, nattøy, tyvegods og fugleskremselklær til Solgarde, Stjernefall, Måneformørkelse og Nordlys. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 31 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
 
 Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid en egen kraft, og hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
-| Rustningsmaker Sigrun | Rustning til ridderen |
+| Smeden Brage | Sverd, økser og hammere, kniver og klør til snikmorderen. Forbedrer og smir opp gammelt utstyr |
+| Rustningsmaker Sigrun | Rustning til ridderen, snikmorderen og bueskytteren |
 | Skredder Liv | Kapper til alle, klær til magikeren |
-| Stavmaker Eir | Staver og ljåer |
+| Treskjærer Eir | Staver og ljåer, buer og armbrøster til bueskytteren |
 | Gullsmed Alva | Ringer og amuletter |
 | Urtekona Marit | Månegress og brygg som varer ett oppdrag |
 | Kremmer Falk | Tre sjeldne ting, nye etter hver tur |
@@ -102,6 +113,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
 - `src/combat/spells.ts` er evnene man lærer av bosser og på høyere nivåer. `fuse.ts` er formlene, altså det som skjer når to evner med ulikt element brukes rett etter hverandre. Reglene for begge (låser, former, bruk på lager, formelboken) ligger i `src/game/spells.ts`, tallene i `src/game/data.ts`, og skjermen hos runemesteren i `src/ui/runes.ts`.
   - Ny evne: en rad i `ABILITIES` (med `boss` når en boss lærer den bort, ellers `lvl`), to former i `FORMS`, en `Move` i `combat/spells.ts` og et ikon i `ui/spellicons.ts`.
+- `src/combat/rogue.ts` og `archer.ts` er alt snikmorderen og bueskytteren gjør. `classes.ts` er reglene som gjelder dem i hver kamp: kutt, skjul, stikk i ryggen, merker, lange skudd og talentene som bygger på det. En ny helt trenger en rad i `CLASSES` og `KINDS` i `entities/gear.ts`, evner og talenter i `game/data.ts`, `START` i `game/items.ts` og en fil med `MOVES` her.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
@@ -115,6 +127,15 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
 
 En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
+
+## Lys og skygger
+
+- Solskyggen er skarp der noe står og mykere lenger unna. `soften()` i `pipeline.ts` lager en liten, uskarp kopi av skyggekartet, og `shadowAt()` i `shaders.ts` leser ut av den hvor langt unna det som skygger, er. Bakken er ikke med i skyggekartet.
+- `bounce()` er spillets «global illumination». Den ser på det forrige bildet, samler opp lys fra flatene rundt hvert punkt og finner ut hvor mye av himmelen som er skjult. Alt som lyser, også trolldom og vinduer, farger derfor det som er rundt. Mal ikke mørke skygger inn i teksturer der ting møtes, for da telles de to ganger.
+- De fire første lysene i listen kaster skygge. `Fx.light(..., false)` er et lys uten skygge. Et lys beholder plassen sin så lenge det brenner, og skyggen tones inn.
+- Alle som står på bakken, får en rund skygge under føttene. Nye slags figurer legges inn i `foot()` i `Game.light()`.
+- «Enkel» lys slår av alt dette unntatt den skarpe solskyggen. «God» og mobiler bruker færre prøver, og på mobil regnes lyset ut annethvert bilde.
+- `Look.grade.con` er ekstra kontrast for et kart, og `mood[0]` er hvor mørke skyskyggene er.
 
 ## Jevn bildeflyt
 

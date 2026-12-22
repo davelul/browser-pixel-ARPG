@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, LAYER, MAX_LIGHTS, MAX_RIPPLES, SPLAT_SIZE, WATER_Y } from '../engine/globals';
+import { G, LAYER, MAX_CASTERS, MAX_LIGHTS, MAX_RIPPLES, SPLAT_SIZE, WATER_Y } from '../engine/globals';
 import { beamMat, depthMat, discMat, fxMat, laserMat, ribbonMat, slimeMat, slimeUniforms } from '../engine/materials';
 import { NOISE } from '../engine/shaders';
 import { rnd } from '../engine/util';
@@ -527,6 +527,17 @@ interface Flash {
   dur: number;
 }
 
+/** A light asked for this frame. */
+interface Req {
+  p: THREE.Vector3;
+  c: THREE.Vector3;
+  r: number;
+  w: number;
+  /** Whether it may throw shadows. */
+  cast: boolean;
+}
+const DARK: Req = { p: new THREE.Vector3(0, -99, 0), c: new THREE.Vector3(), r: 0.02, w: 0, cast: false };
+
 export class Fx {
   group = new THREE.Group();
   parts: Particles;
@@ -541,7 +552,8 @@ export class Fx {
   private shelf: Record<string, FxMesh[]> = {};
   private flashes: Flash[] = [];
   private rip: THREE.Vector4[] = [];
-  private req: { p: THREE.Vector3; c: THREE.Vector3; r: number; w: number }[] = [];
+  private req: Req[] = [];
+  private seats: ({ p: THREE.Vector3; at: THREE.Vector3 } | null)[] = Array.from({ length: MAX_CASTERS }, () => null);
   constructor(mobile: boolean) {
     this.splat = new SplatMap(mobile ? 1024 : 2048);
     this.parts = new Particles(mobile ? 900 : 1900);
@@ -642,8 +654,8 @@ export class Fx {
     if (this.flashes.length > 12) this.flashes.shift();
   }
   /** Ask for a light this frame. The strongest requests win the uniform slots. */
-  light(p: THREE.Vector3, r: number, c: THREE.Vector3, w: number) {
-    this.req.push({ p, c, r, w });
+  light(p: THREE.Vector3, r: number, c: THREE.Vector3, w: number, cast = true) {
+    this.req.push({ p, c, r, w, cast });
   }
   beam(c: THREE.Color) {
     const m = this.take('beam', beamMat);
@@ -687,10 +699,12 @@ export class Fx {
       f.t += dt;
       const k = 1 - f.t / f.dur;
       if (k <= 0) return false;
-      this.req.push({ p: f.p, c: f.c.clone().multiplyScalar(k * k), r: f.r, w: 50 * k });
+      this.req.push({ p: f.p, c: f.c.clone().multiplyScalar(k * k), r: f.r, w: 50 * k, cast: true });
       return true;
     });
     this.req.sort((a, b) => b.w - a.w);
+    this.req.length = Math.min(this.req.length, MAX_LIGHTS);
+    this.seat(dt);
     for (let i = 0; i < MAX_LIGHTS; i++) {
       const q = this.req[i];
       if (q) {
@@ -702,6 +716,28 @@ export class Fx {
       }
     }
     this.req.length = 0;
+  }
+  /**
+   * Put the lights that throw shadows first. The shade is found on one picture and used on the next, so a light keeps its
+   * seat for as long as it burns, and a new one fades in.
+   */
+  private seat(dt: number) {
+    const rest = [...this.req],
+      far = (q: Req) => !q.cast || q.p.y > 40,
+      s = G.uLS.value,
+      seats = this.seats.map((o, i) => {
+        const k = o ? rest.findIndex((q) => !far(q) && (q.p === o.p || q.p.distanceToSquared(o.at) < 0.8)) : -1;
+        s.setComponent(i, k < 0 ? 0 : Math.min(1, s.getComponent(i) + dt * 5));
+        return k < 0 ? null : rest.splice(k, 1)[0];
+      });
+    for (let i = 0; i < seats.length; i++)
+      if (!seats[i]) {
+        const k = rest.findIndex((q) => !far(q));
+        if (k >= 0) seats[i] = rest.splice(k, 1)[0];
+      }
+    this.seats = seats.map((q) => q && { p: q.p, at: q.p.clone() });
+    // An empty seat goes to a light without a shadow, or to one too small to see, since the loop in the shader stops at a gap
+    this.req = [...seats.map((q) => q ?? rest.shift() ?? DARK), ...rest];
   }
   /** One of each effect, for Pipeline.warm(). */
   samples(at: THREE.Vector3) {

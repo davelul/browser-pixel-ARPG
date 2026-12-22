@@ -166,6 +166,10 @@ export class TownLife {
     }
   }
 
+  /** Where everyone in the picture stands. */
+  feet() {
+    return this.people.filter((l) => l.p.rig.mesh.visible).map((l) => l.p.pos);
+  }
   say(l: Local, txt: string) {
     this.barks = this.barks.filter((b) => b.at !== l.p.pos);
     this.barks.push({ at: l.p.pos, txt, t: 3.4 });

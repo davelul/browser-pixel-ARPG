@@ -1,6 +1,7 @@
+import { KINDS, type WeaponKind } from '../entities/gear';
 import type { Hero } from '../game/hero';
 
-export type WKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe';
+export type WKind = WeaponKind;
 export interface Weapon {
   name: string;
   /** The chain of plain attacks. A list inside the list is a coin toss. */
@@ -66,12 +67,50 @@ export const WEAPONS: Record<WKind, Weapon> = {
     shake: 1.1,
     pitch: 1.12,
   },
+  dagger: {
+    name: 'Kniver',
+    chain: ['cutR', 'cutL', ['stabR', 'stabL'], 'crosscut'],
+    sp: 1.12,
+    mul: 0.67,
+    reach: 0.86,
+    kb: 0.6,
+    poise: 0.65,
+    stop: 0.7,
+    shake: 0.7,
+    pitch: 1.4,
+  },
+  claw: {
+    name: 'Klør',
+    chain: ['cutR', 'cutL', 'crosscut', 'twirl'],
+    sp: 1.16,
+    mul: 0.65,
+    reach: 0.84,
+    kb: 0.7,
+    poise: 0.8,
+    stop: 0.8,
+    shake: 0.9,
+    pitch: 1.25,
+  },
+  bow: { name: 'Bue', chain: ['draw1', 'draw2', 'draw3'], sp: 1, mul: 1, reach: 1, kb: 1, poise: 1, stop: 1, shake: 1, pitch: 1 },
+  crossbow: {
+    name: 'Armbrøst',
+    chain: ['snap1', 'snap1', 'snap2'],
+    sp: 0.9,
+    mul: 1.22,
+    reach: 0.9,
+    kb: 1.7,
+    poise: 1.7,
+    stop: 1.3,
+    shake: 1.5,
+    pitch: 0.85,
+  },
 };
 export const wkind = (h: Hero): WKind => {
   const k = (h.gear.sword as { k?: string } | undefined)?.k;
-  return k && k in WEAPONS ? (k as WKind) : h.cls === 'mage' ? 'staff' : 'sword';
+  return k && k in WEAPONS ? (k as WKind) : KINDS[h.cls][0];
 };
 export const weapon = (h: Hero) => WEAPONS[wkind(h)];
-export const melee = (h: Hero) => wkind(h) !== 'staff';
+const FAR: WKind[] = ['staff', 'bow', 'crossbow'];
+export const melee = (h: Hero) => !FAR.includes(wkind(h));
 /** Seconds of holding before a heavy attack reaches each step. */
 export const CHARGE = [0.36, 0.82];

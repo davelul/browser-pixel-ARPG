@@ -962,6 +962,34 @@ img {
   z-index: 5;
 }
 
+.cuts {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 5px);
+  display: flex;
+  gap: 2px;
+  transform: translateX(-50%);
+}
+/* Clear of the key's name on a PC */
+.k ~ .cuts {
+  bottom: calc(100% + 9px);
+}
+.touch .cuts {
+  bottom: calc(100% - 5px);
+}
+.cuts i {
+  width: 9px;
+  height: 13px;
+  background: #4c3a48;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.cuts .f {
+  background: linear-gradient(#ffb0b8, #ff3a50);
+}
+.cuts.full .f {
+  background: linear-gradient(#ffffff, #ffc84a);
+}
+
 /* ---- panels */
 .back {
   position: absolute;
@@ -1256,9 +1284,13 @@ img {
 .tips b {
   color: var(--gold);
 }
+.p-pick,
+.p-mirror {
+  width: min(1060px, 100%);
+}
 .heroes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .bd .hero {
@@ -2213,13 +2245,21 @@ img {
     top: 128px;
   }
   .heroes {
+    grid-template-columns: 1fr 1fr;
     gap: 9px;
+  }
+  /* Four heroes fit on one phone screen when the short text does the talking */
+  .hero p {
+    display: none;
+  }
+  .hero > img {
+    width: min(100%, 158px);
+  }
+  .hero b {
+    font-size: 23px;
   }
   .bd .hero {
     padding: 6px 9px 11px;
-  }
-  .hero p {
-    font-size: 16px;
   }
   .abs {
     gap: 3px;
@@ -2437,6 +2477,19 @@ img {
   }
   .hero > img {
     width: 130px;
+  }
+  .hero p {
+    display: none;
+  }
+  .hero b {
+    font-size: 22px;
+  }
+  .bd .hero {
+    padding: 6px 8px 10px;
+  }
+  .hero em {
+    font-size: 16px;
+    text-align: center;
   }
   #card {
     bottom: 13vh;

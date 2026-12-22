@@ -163,6 +163,8 @@ export class Kit {
   obstacles: Obstacle[] = [];
   lamps: Lamp[] = [];
   smokes: THREE.Vector3[] = [];
+  /** Last touch on the colours of everything built. */
+  tone?: (g: THREE.BufferGeometry) => void;
   /** Patches in the town's paving: x, z, radius, and 1 for lawn or 2 for sand. */
   lawns: [number, number, number, number][] = [];
   private cells = new Map<string, THREE.BufferGeometry[]>();
@@ -670,6 +672,7 @@ export class Kit {
     const mat = solidMat(u);
     for (const gs of this.cells.values()) {
       const m = castAndReflect(new THREE.Mesh(merge(gs), mat));
+      this.tone?.(m.geometry);
       m.geometry.computeBoundingSphere();
       group.add(m);
     }

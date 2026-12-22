@@ -1,4 +1,4 @@
-import type { Cls } from '../entities/gear';
+import { CLASSES, type Cls } from '../entities/gear';
 import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
@@ -36,6 +36,7 @@ import {
   type ShopId,
   type Slot,
   type Stat,
+  type Stock,
 } from '../game/items';
 import { sheet, STYLE } from '../game/stats';
 import type { Net } from '../net';
@@ -43,6 +44,7 @@ import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { ultOf } from '../game/spells';
 import { runesAct, runesPanel } from './runes';
 import type { SpotId } from '../world/town';
+import { CLASS } from './classes';
 import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
 import { BINDS, keyName } from './input';
@@ -83,7 +85,7 @@ const TITLES: Partial<Record<Panel, string>> = {
   smith: 'Smeden Brage',
   armor: 'Rustningsmaker Sigrun',
   tailor: 'Skredder Liv',
-  staves: 'Stavmaker Eir',
+  staves: 'Treskjærer Eir',
   jewel: 'Gullsmed Alva',
   herbs: 'Urtekona Marit',
   trader: 'Kremmer Falk',
@@ -122,21 +124,13 @@ const GREET: Record<ShopId, string> = {
   smith: 'Alt her har en spiss ende. Finn den før den finner deg.',
   armor: 'Du kommer hit i det der? Nei, vet du hva. Prøv noe.',
   tailor: 'Stå stille, jeg måler. Så tynn du er!',
-  staves: 'Treet velger magikeren. Så forhandler vi om prisen.',
+  staves: 'Treet velger hvem som får bære det. Så forhandler vi om prisen.',
   jewel: 'Se, men ikke pust på dem.',
   trader: 'Ett av hvert, og aldri igjen. Jeg er borte før du har angret.',
 };
 const SHOPS = Object.keys(GREET) as ShopId[];
 /** Panels with a list on one side and the chosen thing on the other. */
 const WIDE: Panel[] = [...SHOPS, 'runes', 'bag'];
-const CLASS: Record<Cls, { n: string; t: string; d: string }> = {
-  knight: { n: 'Ridderen', t: 'Nærkamp, tåler mye', d: 'Slår komboer, samler fiender og knuser alt magikeren har frosset eller tent på.' },
-  mage: {
-    n: 'Magikeren',
-    t: 'Avstand, stor skade',
-    d: 'Legger ild, is og lyn på hele skjermen. Tåler lite, men lader fiendene for ridderen.',
-  },
-};
 const num = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ','),
   time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
@@ -782,7 +776,7 @@ export class Menus {
         break;
       }
       case 'buy': {
-        const st = v.stock[this.cur as ShopId],
+        const st = v.stock[this.shelf(this.cur as ShopId)],
           it = st?.items.find((i) => i?.id === +a);
         if (!st || !it || v.gold < this.cost(it) || v.bag.length >= BAG) {
           ok('wrong');
@@ -804,7 +798,7 @@ export class Menus {
           return;
         }
         v.gold -= p;
-        delete v.stock[this.cur as ShopId];
+        delete v.stock[this.shelf(this.cur as ShopId)];
         this.sel = null;
         ok('buy');
         break;
@@ -928,7 +922,7 @@ export class Menus {
         !i.uniq &&
         !i.set &&
         !i.up &&
-        (i.cls ? [i.cls] : (['knight', 'mage'] as Cls[]).filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
+        (i.cls ? [i.cls] : CLASSES.filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
           const e = v.chars[c].eq[i.slot];
           return e && score(e) >= score(i);
         }),
@@ -953,14 +947,21 @@ export class Menus {
   private brewCost(id: BrewId) {
     return Math.round(BREW[id].cost * (1 + this.g.char.lvl * 0.35));
   }
+  /** Every hero has shelves of their own, so changing hero never brings new goods. Only the jeweller serves all alike. */
+  private shelf(id: ShopId) {
+    return (id === 'jewel' ? id : `${id}-${this.g.save.cls}`) as ShopId;
+  }
   private stock(id: ShopId) {
     const v = this.g.save,
-      old = v.stock[id];
-    // the tailor and the trader cut their goods for whoever walks in
-    if (old && ((id !== 'tailor' && id !== 'trader') || old.cls === v.cls)) return old.items;
-    const s = (v.stock[id] = fillShelf(id, this.g.char.lvl, v.cls));
-    store(v);
-    return s.items;
+      all = v.stock as Partial<Record<string, Stock>>,
+      key = this.shelf(id);
+    if (!all[key]) {
+      // Saves from before had one shelf per shop. Keep it if it was made for this hero.
+      const old = v.stock[id];
+      all[key] = old?.cls === v.cls ? old : fillShelf(id, this.g.char.lvl, v.cls);
+      store(v);
+    }
+    return all[key]!.items;
   }
 
   // ---- drawing
@@ -1034,7 +1035,7 @@ export class Menus {
       case 'lost':
         return this.lostBody();
       case 'reset':
-        return `<p>Begge heltene, alt utstyr og alle fremskritt på denne enheten blir borte. Det kan ikke angres.</p><div class="row">${btn('wipe', 'Ja, slett alt', { c: 'bad' })}${btn('close', 'Behold spillet mitt', { c: 'main' })}</div>`;
+        return `<p>Alle heltene, alt utstyr og alle fremskritt på denne enheten blir borte. Det kan ikke angres.</p><div class="row">${btn('wipe', 'Ja, slett alt', { c: 'bad' })}${btn('close', 'Behold spillet mitt', { c: 'main' })}</div>`;
       default:
         return '';
     }
@@ -1046,15 +1047,13 @@ export class Menus {
   }
   private heroes() {
     const g = this.g;
-    return `<div class="heroes">${(['knight', 'mage'] as Cls[])
-      .map((c) => {
-        const ch = g.save.chars[c],
-          on = this.cur === 'mirror' && c === g.save.cls;
-        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
-      })
-      .join(
-        '',
-      )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
+    return `<div class="heroes">${CLASSES.map((c) => {
+      const ch = g.save.chars[c],
+        on = this.cur === 'mirror' && c === g.save.cls;
+      return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
+    }).join(
+      '',
+    )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
   }
   /** The hero as dressed, or as they would look with `on` as well. */
   private pic(c: Cls, on?: Item) {
@@ -1069,9 +1068,9 @@ export class Menus {
       name = `<label class="fld">Navnet ditt<input id="name" value="${esc(g.save.name)}" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false"></label>`,
       err = n.error ? `<p class="err">${n.error}</p>` : '';
     if (s === 'open' || s === 'joined')
-      return `${name}<div class="code"><small>${s === 'open' ? 'Romkoden din' : 'Du er med i rommet'}</small><b>${n.code}</b>${this.shareBtn('main')}</div><ul class="mates">${[...g.heroes.values()].map((h) => `<li>${img(h.cls === 'mage' ? 'staff' : 'attack')}<b>${esc(h.name)}</b><span>${CLASS[h.cls].n}, nivå ${h.lvl}</span></li>`).join('')}</ul><p class="dim">${s === 'open' ? 'Vennen din åpner lenken eller skriver koden. Fiender og bosser tilpasser seg antall spillere, og alle får sin egen loot.' : `Verten velger oppdrag i porten.${n.ping ? ` Forsinkelse ${n.ping} ms.` : ''}`}</p>${btn('quitroom', s === 'open' ? 'Lukk rommet' : 'Forlat rommet')}`;
+      return `${name}<div class="code"><small>${s === 'open' ? 'Romkoden din' : 'Du er med i rommet'}</small><b>${n.code}</b>${this.shareBtn('main')}</div><ul class="mates">${[...g.heroes.values()].map((h) => `<li>${img(CLASS[h.cls].hit)}<b>${esc(h.name)}</b><span>${CLASS[h.cls].n}, nivå ${h.lvl}</span></li>`).join('')}</ul><p class="dim">${s === 'open' ? 'Vennen din åpner lenken eller skriver koden. Fiender og bosser tilpasser seg antall spillere, og alle får sin egen loot.' : `Verten velger oppdrag i porten.${n.ping ? ` Forsinkelse ${n.ping} ms.` : ''}`}</p>${btn('quitroom', s === 'open' ? 'Lukk rommet' : 'Forlat rommet')}`;
     if (s === 'opening' || s === 'joining') return `<p class="wait">${s === 'opening' ? 'Åpner et rom' : `Kobler til ${n.code}`} …</p>`;
-    return `${err}${name}<div class="two"><div><h3>Lag et rom</h3><p class="dim">Du får en kode på fire bokstaver som du deler med opptil tre venner.</p>${btn('host', 'Åpne rom', { c: 'main' })}</div><div><h3>Bli med en venn</h3><label class="fld">Romkode<input id="code" value="${esc(this.codeIn)}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>${btn('join', 'Bli med')}</div></div><button class="mini" data-do="open:${g.mode === 'title' ? 'pick' : 'mirror'}">${img(g.save.cls === 'mage' ? 'staff' : 'attack')}Du spiller ${CLASS[g.save.cls].n.toLowerCase()}. Bytt helt</button><p class="dim">Best sammen: magikeren fryser, tenner og lader fiendene. Ridderen slår til og utløser alt på én gang.</p>`;
+    return `${err}${name}<div class="two"><div><h3>Lag et rom</h3><p class="dim">Du får en kode på fire bokstaver som du deler med opptil tre venner.</p>${btn('host', 'Åpne rom', { c: 'main' })}</div><div><h3>Bli med en venn</h3><label class="fld">Romkode<input id="code" value="${esc(this.codeIn)}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>${btn('join', 'Bli med')}</div></div><button class="mini" data-do="open:${g.mode === 'title' ? 'pick' : 'mirror'}">${img(CLASS[g.save.cls].hit)}Du spiller ${CLASS[g.save.cls].n.toLowerCase()}. Bytt helt</button><p class="dim">Best sammen: is, ild og lyn setter seg på fiendene, og et godt treff med våpen utløser alt på én gang. Velg gjerne ulike helter.</p>`;
   }
   private help() {
     const m = this.g.input.mode,
@@ -1367,7 +1366,7 @@ export class Menus {
         .map((n, j) => {
           const r = t[n.id] ?? 0,
             lock = r ? '' : talentLock(b, n, t);
-          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(TALENT_ICON[n.id] ?? n.id)}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
+          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(n.id === 'edge' ? CLASS[g.save.cls].hit : (TALENT_ICON[n.id] ?? n.id))}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
         })
         .join('')}</div></section>`;
     };

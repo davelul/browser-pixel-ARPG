@@ -1,4 +1,4 @@
-import { MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
+import { MAX_CASTERS, MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
 
 export const NOISE = /* glsl */ `
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -35,15 +35,38 @@ uniform vec2 uPix; uniform mat4 uShadowMat; uniform highp sampler2DShadow uShado
 uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec3 uLC[${MAX_LIGHTS}]; uniform float uClipY;
 uniform vec4 uRip[${MAX_RIPPLES}],uFogR,uKind; uniform vec2 uRes; uniform vec3 uHero,uHeroPx;
 uniform sampler2D uArea; uniform float uAreaSize; uniform vec4 uMood;
+uniform sampler2D uSoft,uGI,uLV; uniform mat4 uGIMat; uniform float uGIOn; uniform vec4 uLS;
 ${NOISE}
 /** x = ground height, y = metres to the edge of the walkable ground, negative inside. */
 vec2 areaAt(vec2 p){ return texture(uArea,p/uAreaSize+.5).rg; }
 float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.055+uTime*vec2(.035,.02))*.7+noise(p*.16-uTime*vec2(.03,.05))*.3):1.; }
+/**
+ * Sun shadow, 1 in the light. Close to what casts it the edge is crisp, further away it widens the way a real one does.
+ * uSoft is a blurred copy of the shadow map: how much is covered, then depth and depth squared. Together they tell how far
+ * away the thing in the way is, and how much of the sun it hides.
+ */
 float shadowAt(vec3 p){
-  vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0012;
+  vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0008;
   if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) return 1.;
+  // Most of a picture is either in the open or in the wide shade of something far away. Both are settled by one lookup.
+  vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r>=0.&&m.r<.0004) return 1.;
+  float far=1.,w=0.;
+  if(m.r>.01){ float z=m.g/m.r,d=(c.z-.5)*89.-z;
+    if(d>.05){ float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d); far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.)); far=smoothstep(.34,.96,far); // firmer than a plain blur, so leaves still draw patterns
+      w=smoothstep(.7,3.4,(v+d*d)/d); if(w>.99) return far; } }
   float o=uShadowPx*.75;
-  return (texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
+  float near=(texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
+  return mix(near,far,w);
+}
+/**
+ * Light that reaches a place by way of other surfaces, and in w how open it is to the sky. lv tells how much of each of the
+ * first lamps gets here past whatever stands in the way. Both were found on the last picture.
+ */
+vec4 bounceAt(vec3 P,out vec4 lv){
+  lv=vec4(1); if(uGIOn<.5||uClipY>-50.) return vec4(0,0,0,1);
+  vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(0,0,0,1);
+  if(uLS.x+uLS.y+uLS.z+uLS.w>0.) lv=mix(lv,textureLod(uLV,u,0.),uLS);
+  return textureLod(uGI,u,0.);
 }
 vec3 envCol(vec3 R){
   float tree=noise(vec2(atan(R.z,R.x)*5.,R.y*3.))*.45;
@@ -53,34 +76,40 @@ vec3 envCol(vec3 R){
 }
 /** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
 void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
-  base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao; vec3 pl=vec3(0);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
+  vec4 lv,gi=bounceAt(P,lv); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
+  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(a<=0.) continue; if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
   base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
   sun=uSunCol*(k+smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*.55);
 }
+/** What shade() found out about its place, for surfaces that add a shine of their own. */
+vec4 seenLamps; float seenOpen;
 /** Soft cel lighting: sun + shadow map + sky ambient + point lights. */
 vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   float sh=shadowAt(P+N*.05);
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=max(k,trans)*sh*cloudAt(P.xz);
-  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+uSunCol*k;
-  vec3 pl=vec3(0);
+  vec4 lv,gi=bounceAt(P,lv); ao*=gi.a; seenLamps=lv; seenOpen=gi.a;
+  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k*(.6+.4*gi.a);
+  vec3 pl=vec3(0),all=vec3(0),glint=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
     vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r));
     if(a<=0.) continue;
-    float q=a*a*(dot(N,normalize(d))*.6+.4);
-    pl+=uLC[i]*max(0.,q);
+    d=normalize(d); a*=a;
+    vec3 q=uLC[i]*max(0.,a*(dot(N,d)*.6+.4)); all+=q; if(i<${MAX_CASTERS}){ q*=lv[i]; a*=lv[i]; } pl+=q;
+    if(i>=${MAX_CASTERS}) continue; // only real lamps leave a glint, not the light that follows a hero
+    if(gloss>.04&&a*uLS[i]>.002){ float m=dot(N,normalize(d+uView)); if(m>.7) glint+=uLS[i]*uLC[i]*a*pow(m,mix(20.,120.,gloss)); }
   }
-  pl*=1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
+  // Where many lamps meet the sum is held back. What the shadows take away must not count, or they would fill up again.
+  pl*=(.15+.85*gi.a)*1.35/max(1.35,max(all.r,max(all.g,all.b)));
   vec3 c=alb*(lit+pl);
   vec3 H=normalize(uSunDir+uView);
   float s=pow(max(dot(N,H),0.),mix(14.,80.,gloss));
   if(metal>0.){
-    vec3 e=envCol(reflect(-uView,N))*(.45+.55*sh)+pl*.7;
+    vec3 e=envCol(reflect(-uView,N))*(.45+.55*sh)*(.4+.6*gi.a)+pl*.7+gi.rgb;
     c=mix(c,c*.35+(alb*1.15+.04)*e*1.5,metal);
   }
-  c+=uSunCol*smoothstep(.28,.62,s)*gloss*sh*.9;
+  c+=uSunCol*smoothstep(.28,.62,s)*gloss*sh*.9+glint*gloss*.8;
   float rim=pow(1.-max(dot(N,uView),0.),3.);
   c+=alb*uSunCol*smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*sh*.55;
   return c;
@@ -447,29 +476,31 @@ void main(){
   float gloss=0.,wet=max(uKind.w*smoothstep(.45,.7,noise(p*.8+60.)),1.-smoothstep(uWaterY+.0,uWaterY+.12,vP.y));
   if(kind==3) wet=0.;
   // Paving: ruin slabs, grave slabs, basalt, void tiles or town cobbles
-  float sc=kind==5?2.3:kind==6?.55:kind==9?.8:kind==7?.72:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
-  if(kind==5&&road<.17){ // setts: rings round the fountain, running bond along the streets, a kerb between
-    vec2 u=d<9.25&&length(way5.yz-vec2(-p.y,p.x)/max(d,.1))<.01?vec2(atan(p.y,p.x),d*2.6):vec2(dot(p,way5.yz)*1.75,dot(p,vec2(-way5.z,way5.y))*2.6);
-    float r=floor(u.y); if(u.y==d*2.6) u.x*=floor((r+.5)/2.6*1.75); u.x+=mod(r,2.)*.5+hash(vec2(r,5.))*.16; vec2 id=vec2(floor(u.x),r),f=fract(u);
-    if(road>-.05){ f=vec2(fract(dot(p,way5.yz)*.9),.5); id=vec2(floor(dot(p,way5.yz)*.9),77.); }
-    vec2 e=min(f,1.-f)*vec2(1.,.67); float c=min(e.x,e.y)-max(0.,.16-length(e))*.35; v=vec3(max(0.,c)*1.7+.012,hash(id),hash(id+9.)); dir=(.5-f)*.7; dir=way5.yz*dir.x+vec2(-way5.z,way5.y)*dir.y; }
+  float sc=kind==5?1.85:kind==6?.55:kind==9?.8:kind==7?.72:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
+  if(kind==5&&d<6.95){ // the square: broad flags laid in rings round the fountain
+    float ri=d*1.45,r=floor(ri),n=floor(6.2832*(r+.5)/1.45/1.05),u=(atan(p.y,p.x)/6.2832+.5)*n+hash(vec2(r,5.)); vec2 id=vec2(mod(floor(u),n),r),f=vec2(fract(u),fract(ri));
+    f.x=fract(f.x+.0); vec2 e=min(f,1.-f)*vec2(1.15,.85); float c=min(e.x,e.y)-max(0.,.10-length(e))*.5; v=vec3(max(0.,c)*1.5+.01,hash(id),hash(id+9.)); vec2 o=p/max(d,.1); dir=o*(.5-f.y)+vec2(-o.y,o.x)*(.5-f.x); }
   if(kind==10){ // squares of dark and pale marble, laid along the walls
     vec2 u=vec2(p.x+p.y,p.x-p.y)*.36,id=floor(u),f=fract(u),e=min(f,1.-f); float ch=mod(id.x+id.y,2.); v=vec3(min(e.x,e.y)+.035+.10*cut(.12,hash(id+2.)),hash(id)*.3+.35,ch*.75+hash(id+9.)*.25); dir=(.5-f)*.5; }
   float calm=max(way,smoothstep(-3.,-9.,A.y)*.75);
   float keep=kind==5?path:kind==10?1.:kind==6?smoothstep(.56,.64,noise(p*.17+31.)*.7+noise(p*.6+4.)*.3+A.w*.28-way*.2):kind==3||kind==4?smoothstep(.30,.42,noise(p*.13+31.)*.75+noise(p*.5+4.)*.25+(v.y-.5)*.16+A.w*.12):kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7-(1.-A.w)*(1.3-way*.55));
-  float seam=kind==5?.055+.03*noise(p*6.):.07+.05*noise(p*6.);
+  float seam=kind==5?.025+.03*noise(p*6.):.07+.05*noise(p*6.);
   if(keep>.2&&v.x>seam){
     float n=noise(p*5.+v.y*30.),n2=noise(p*17.+v.z*9.); vec3 st=mix(uStoneA,uStoneB,v.z)*(.78+.35*band(n,4.))*(.92+.17*cut(.58,n2));
     st*=1.-.42*cut(abs(noise(p*2.4+v.y*50.)-.5),.018)*cut(.45,v.z);
-    if(kind!=3&&kind!=4&&kind!=10) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.16:1.));
+    if(kind!=3&&kind!=4&&kind!=10) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.30*smoothstep(-.4,1.6,road):1.));
     float bev=smoothstep(seam,seam+.13,v.x); alb=st*(.7+.3*bev);
     N=normalize(N+vec3(v.y-.5,0.,v.z-.5)*.2-vec3(dir.x,0.,dir.y)*(1.-bev)*.9); gloss=kind==4?.35:kind==10?.6:kind==6?.7:kind==7?.45:.12;
     if(kind==6){ float k=abs(noise(p*1.1+v.y*9.)-.5); st=mix(uStoneA,uStoneB,band(fbm(p*.9+v.y*3.),6.)); st=mix(st,vec3(.8,.92,1.),cut(k,.012)*.5); st=mix(st,uMoss,smoothstep(.56,.7,noise(p*.8+5.)+noise(p*5.)*.12)); alb=st*(.8+.2*bev); }
     if(kind==10){ float vn=abs(noise(p*1.2+fbm(p*1.6)*2.5+v.y*40.)-.5); alb*=1.+.7*smoothstep(.03,.0,vn)*(v.z>.5?-.35:1.); }
-    if(kind==5){ alb*=road<0.?vec3(1.2,1.13,1.04):vec3(.90,.92,1.); alb*=.86+.3*v.y; float kerb=cut(-.05,road)*(1.-cut(.17,road)); alb=mix(alb,uStoneB*(1.5+.35*v.y),kerb*.85); if(road<0.&&abs(d-5.15)<.2) alb*=vec3(1.24,1.12,.9); }
+    if(kind==5){ // quiet stones: broad patches of tone, worn pale where people walk, one ring of light stone
+      st=mix(uStoneA,uStoneB,.25+.5*v.z)*(.9+.2*n)*(.93+.12*cut(.6,n2)); float broad=fbm(p*.23+4.),worn=smoothstep(1.2,-.9,road+(broad-.5)*1.6);
+      st*=.72+.42*broad+.26*worn; st=mix(st,st*vec3(1.16,1.05,.9),worn*.6); st=mix(st,uMoss*(.7+.4*n2),smoothstep(.56,.76,noise(p*.8+11.)+.12*n)*.5*(1.-worn));
+      if(d<6.95&&d>5.35&&d<6.25) st=mix(st,uStoneB*(1.25+.3*v.y),.7);
+      alb=st*(.78+.22*bev); }
     if(kind==0||kind==4||kind==5||kind==9||kind==10){ float rr=kind==5?9.:abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=cut(.5,rune)*cut(.6,noise(p*8.+v.y*9.))*cut(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4||kind>=9) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
   } else if(keep>.2){
-    alb*=kind==5?.72:.52;
+    alb*=.52; if(kind==5) alb=mix(uStoneA*.42,uMoss*.6,smoothstep(.45,.6,noise(p*1.1+11.)));
     if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62*(1.-calm*.93)*smoothstep(.42,.6,noise(p*.16+12.)+smoothstep(-5.,0.,A.y)*.25); }
     if(kind==10) { alb=uStoneB*vec3(2.2,1.5,.6)*(.6+.6*noise(p*9.)); gloss=.9; }
     if(kind==4){ float w=pow(.5+.5*sin(d*.7-uTime*1.1),8.)*.55+.05; add+=uGlow*w*cut(v.x,seam*.55); }
@@ -499,7 +530,12 @@ void main(){
       if(th<.42) alb*=.55;
     }
   }
+  if(kind==5&&th<.32&&vP.y>uWaterY+.12) gloss=.03; // its own shine follows below
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
+  if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
+    float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
+    for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; float m=dot(M,normalize(normalize(l)+uView)); if(m<.82) continue; a*=seenOpen; if(i<${MAX_CASTERS}) a*=seenLamps[i]; g5+=uLC[i]*a*pow(m,42.); }
+    c+=min(g5,vec3(1.6))*damp*.42*step(seam,v.x); }
   if(th>.32) c+=goo*goo*.045;
   if(wet>.05){
     vec2 uv=gl_FragCoord.xy/uRes+N.xz*.05; vec4 r=texture(uRefl,uv);
@@ -586,7 +622,7 @@ void main(){
   float body=ndv*.9;
   vec3 c=mix(uCol*1.15,uDeep,body*.72);
   float k=smoothstep(-.3,.9,dot(N,uSunDir));
-  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
+  vec4 lv,gi=bounceAt(vP,lv); vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5*gi.a+gi.rgb+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
   for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
   c*=min(lit,vec3(3.4));
   if(vCut>.5){
@@ -761,7 +797,7 @@ void main(){
     float ring=abs(r-.34-.1*(noise(vec2(an*3.,uSeed))-.5)); float br=cut(ring,.012)*cut(.45,noise(vec2(an*4.,uSeed+5.)))*smoothstep(0.,.1,uK); float in1=max(cut(s,w),br); float h=1.-smoothstep(.05,.85,uK),fade=1.-smoothstep(.72,1.,uK); float glow=smoothstep(w+.09,w,s)*step(r,len)*h*.4;
     c=mix(vec3(.018,.013,.01),ramp(uCol,(.25+.62*smoothstep(w,w*.2,s))*(1.15-r*.6)),h*h*(.35+.65*smoothstep(w,.0,s))); a=in1*fade; c=c*a+ramp(uCol,.35)*glow*(1.-in1)*fade; a=max(a,glow*.25*fade); if(a<.01) discard; o=vec4(c,a); return; }
   else if(kind==2){ // danger circle, or a cone when uArc is below pi
-    float w=abs(atan(vUv.x,vUv.y)); if(w>uArc) discard; float e=cut(1.-px*2.5,r); if(uArc<3.1) e=max(e,cut((uArc-w)*r,px*2.)); float f=cut(r,uK); a=max(e*.95,f*.34+(1.-f)*.12*cut(.5,fract((vUv.x+vUv.y)*uRad*1.6-uTime*.6))); a=max(a,cut(abs(r-uK),px*2.)*.8); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; }
+    float w=abs(atan(vUv.x,vUv.y)); if(w>uArc) discard; float e=cut(1.-px*2.5,r); if(uArc<3.1) e=max(e,cut((uArc-w)*r,px*2.)); float f=cut(r,uK); a=max(e*.95,f*.34+(1.-f)*.12*cut(.5,fract((vUv.x+vUv.y)*uRad*1.6-uTime*.6))); a=max(a,cut(abs(r-uK),px*2.)*.8); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; c*=1.3/max(1.3,max(c.r,max(c.g,c.b))); }
   else if(kind==3){ // a drawn circle of power
     float t=uTime*.35,b=an+t; float n=floor(clamp(uRad*8.,14.,34.)),q=(b/6.28318+.5)*n,id=floor(q); float cw=6.28318*.885/n; vec2 g=vec2((fract(q)-.5)*cw,r-.885)/.052;
     a=line(r-.972,.009)+line(r-.80,.006)+glyph(g,id+floor(uSeed))*(.75+.35*sin(uTime*5.+id*2.4))*cut(abs(r-.885),.075); float in1=cut(r,.80);
@@ -780,7 +816,7 @@ void main(){
   else if(kind==8){ // travelling ring, uK is the radius
     vec2 d=vUv/max(r,.001); float n=noise(d*9.+uSeed),m=noise(d*23.+uSeed); float q=uK-r; a=smoothstep(.026,.0,abs(q))*1.1+smoothstep(.22,0.,q)*step(0.,q)*(.15+.75*m); a*=(.7+.5*n)*(1.-uK*uK*.6); c=ramp(uCol,a*.95); a=min(a,1.); }
   else if(kind==9){ // danger strip: x -1..1, y 0..1
-    if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(cut(.94,abs(vUv.x)),cut(.985,vUv.y)); float f=cut(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*cut(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; }
+    if(abs(vUv.x)>1.||vUv.y<0.||vUv.y>1.) discard; float e=max(cut(.94,abs(vUv.x)),cut(.985,vUv.y)); float f=cut(vUv.y,uK); a=max(e*.95,f*.36+(1.-f)*.12*cut(.5,fract(vUv.y*uRad*.9-uTime*.8+abs(vUv.x)*.4))); a*=mix(.45,1.,smoothstep(.1,.32,a)); al=.15; c*=1.3/max(1.3,max(c.r,max(c.g,c.b))); }
   else if(kind==11){ // scorched ground that glows in the cracks while it cools
     float n=fbm(vUv*3.4+uSeed); vec3 v=cells(vUv*uRad*1.5+uSeed+n); float e=1.-smoothstep(.45,.98,r+n*.55-.22); float cool=1.-smoothstep(.0,.62,uK); float w=.16*cool+.01; float hot=cool*smoothstep(w,0.,v.y)*smoothstep(.85,.25,r+n*.3); float af=(e*(1.-smoothstep(.6,1.,uK)))*.74; if(af<=.004) discard; vec3 dk=vec3(.014,.011,.012)*(.7+n); o=vec4(mix(dk*af,ramp(uCol*1.1,hot*1.1),min(1.,hot*1.3)*smoothstep(.1,.4,af)),af); return; }
   else if(kind==12){ // everything runs towards the middle

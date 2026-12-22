@@ -60,6 +60,15 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     hpK += t('bulwark') * 0.08 + t('titan') * 0.3;
     s.armor *= 1 + t('bulwark') * 0.25;
     s.cdr += t('quick') * 5;
+  } else if (cls === 'rogue' || cls === 'archer') {
+    s.dmg *= 1 + t('edge') * 0.06;
+    s.crit += t('eye') * 4 + (cls === 'rogue' ? 4 : 0);
+    s.critDmg += t('cruel') * 12;
+    hpK += t('tough') * 0.07;
+    s.armor += cls === 'rogue' ? 3 : 0;
+    s.move += t('swift') * 4 + (cls === 'rogue' ? 5 : 0);
+    s.power += t('might') * 8;
+    s.cdr += t('quick') * 5;
   } else {
     hpK += t('ward') * 0.06;
     s.armor += t('ward') * 5;
@@ -81,7 +90,12 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     cls,
     lvl: c.lvl,
     s,
-    hp: Math.round(((cls === 'knight' ? 118 : 88) + (c.lvl - 1) * 8 + s.hp) * hpK),
+    hp: Math.round(
+      ({ knight: 118, mage: 88, rogue: 100, archer: 92 }[cls] +
+        (c.lvl - 1) * { knight: 8, mage: 10.5, rogue: 7, archer: 9.5 }[cls] +
+        s.hp) *
+        hpK,
+    ),
     uniq,
     pow,
     t,

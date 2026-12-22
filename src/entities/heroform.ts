@@ -1,10 +1,10 @@
+import type { Cls } from './gear';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { part, type PartOpts } from '../engine/util';
 import { clay, type Sculpt } from './monsters/sculpt';
 
 type G = THREE.BufferGeometry;
-type Cls = 'knight' | 'mage';
 const W = '#ffffff';
 /** Phones draw the hero a few centimetres tall, so fewer sides are enough there. */
 const PHONE = matchMedia('(pointer: coarse)').matches,
@@ -211,6 +211,49 @@ export const formTorso = (cls: Cls) =>
           { k: 0.045 },
         )
         .dig([0, 0.075, 0.127], [0.01, 0.013, 0.02], '#8a5048', { k: 0.012 });
+    if (cls === 'archer')
+      return c
+        .limb(
+          [
+            [0, 0.0, 0, 0.128],
+            [0, 0.15, 0, 0.108],
+          ],
+          W,
+          { k },
+        )
+        .ball([0, 0.3, -0.012], [0.176, 0.165, 0.118], W, { k: 0.08 })
+        .both((s, q) =>
+          q
+            .ball([s * 0.074, 0.315, 0.082], [0.074, 0.066, 0.064], W, { k: 0.035 })
+            .ball([s * 0.14, 0.29, -0.04], [0.05, 0.12, 0.066], W, { k: 0.05 })
+            .limb(
+              [
+                [s * 0.05, 0.495, -0.02, 0.042],
+                [s * 0.2, 0.42, -0.01, 0.06],
+              ],
+              W,
+              { k: 0.05 },
+            )
+            .limb(
+              [
+                [s * 0.028, 0.44, 0.088, 0.009],
+                [s * 0.17, 0.455, 0.055, 0.008],
+              ],
+              W,
+              { k: 0.02 },
+            )
+            .each(2, (i, z) => z.ball([s * 0.034, 0.18 - i * 0.055, 0.098], [0.03, 0.026, 0.016], W, { k: 0.018 })),
+        )
+        .limb(
+          [
+            [0, 0.46, -0.012, 0.058],
+            [0, 0.56, 0.005, 0.053],
+          ],
+          W,
+          { k: 0.05 },
+        )
+        .dig([0, 0.25, -0.138], [0.01, 0.2, 0.03], DIM, { k: 0.04 })
+        .dig([0, 0.068, 0.122], [0.009, 0.013, 0.02], '#8a5048', { k: 0.012 });
     return (
       c
         .limb(
@@ -417,15 +460,27 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
     () => {
       const dk = '#' + new THREE.Color(skin).multiplyScalar(0.66).getHexString(),
         warm = '#' + new THREE.Color(skin).multiply(new THREE.Color(RED)).getHexString(),
-        old = cls === 'mage';
+        old = cls === 'mage',
+        fine = cls === 'archer',
+        lean = cls === 'rogue';
       const c = clay(0.0108 * GRAIN)
         .ball([0, 0.15, -0.008], [0.127, 0.138, 0.138], skin, { k: 0.03 })
-        .ball([0, 0.062, 0.036], old ? [0.088, 0.085, 0.092] : [0.1, 0.085, 0.096], skin, { k: 0.05 })
-        .ball([0, 0.012, 0.09], old ? [0.034, 0.028, 0.03] : [0.05, 0.032, 0.032], skin, { k: 0.03 })
+        .ball(
+          [0, 0.062, 0.036],
+          old ? [0.088, 0.085, 0.092] : fine ? [0.088, 0.082, 0.09] : lean ? [0.091, 0.088, 0.093] : [0.1, 0.085, 0.096],
+          skin,
+          { k: 0.05 },
+        )
+        .ball(
+          [0, 0.012, 0.09],
+          old ? [0.034, 0.028, 0.03] : fine ? [0.034, 0.028, 0.03] : lean ? [0.038, 0.034, 0.034] : [0.05, 0.032, 0.032],
+          skin,
+          { k: 0.03 },
+        )
         .limb(
           [
-            [0, -0.06, -0.012, 0.06],
-            [0, 0.05, -0.012, 0.06],
+            [0, -0.06, -0.012, fine ? 0.049 : 0.06],
+            [0, 0.05, -0.012, fine ? 0.05 : 0.06],
           ],
           skin,
           { k: 0.03 },
@@ -447,15 +502,18 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
         .limb(
           [
             [0, 0.146, 0.138, 0.012],
-            [0, 0.098, old ? 0.176 : 0.164, old ? 0.0195 : 0.0165],
+            [0, fine ? 0.102 : 0.098, old ? 0.176 : fine ? 0.157 : lean ? 0.169 : 0.164, old ? 0.0195 : fine ? 0.0125 : 0.0155],
           ],
           skin,
           { k: 0.014 },
         )
         .both((s, q) => q.ball([s * 0.015, 0.093, 0.15], 0.0125, warm, { k: 0.01 }))
         .dig([0, 0.05, 0.137], [0.036, 0.0045, 0.018], '#6a2a28', { k: 0.012 })
-        .ball([0, 0.04, 0.127], [0.026, 0.009, 0.013], '#b86a5c', { k: 0.012 });
-      if (!old)
+        .ball([0, 0.04, 0.127], [fine ? 0.024 : 0.026, fine ? 0.0115 : 0.009, 0.013], fine ? '#b8483e' : '#b86a5c', { k: 0.012 });
+      if (lean)
+        // someone was nearly quick enough
+        c.dye([-0.062, 0.125, 0.13], [0.006, 0.062, 0.04], '#f0c0a4', { k: 0.006, rot: [0, 0, 0.28] });
+      if (!old && !fine)
         // three days without a razor
         c.dye([0, 0.018, 0.075], [0.105, 0.045, 0.085], '#' + new THREE.Color(skin).lerp(new THREE.Color(hair), 0.42).getHexString(), {
           k: 0.045,
@@ -515,7 +573,70 @@ export const formHair = (cls: Cls, cap: boolean) =>
         c.ball([0, 0.325, -0.05], [0.056, 0.05, 0.056], W, { k: 0.012 }).ball([0, 0.289, -0.045], [0.046, 0.014, 0.046], '#6a8ad0', {
           k: 0.006,
         });
-    } else if (!cap)
+    } else if (cls === 'archer') {
+      // parted at the side, and a braid down the back
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI + (i - 4) * 0.4,
+          x = Math.sin(a),
+          z = Math.cos(a);
+        c.limb(
+          [
+            [x * 0.1, 0.27, z * 0.09 - 0.02, 0.03],
+            [x * 0.136, 0.16, z * 0.134 - 0.012, 0.024],
+            [x * 0.1, 0.055, -0.1 + z * 0.03, 0.022],
+          ],
+          i % 2 ? '#d0d0d0' : W,
+          { k: 0.012 },
+        );
+      }
+      for (let i = 0; i < 7; i++)
+        c.ball(
+          [(i % 2 ? 1 : -1) * 0.013, 0.045 - i * 0.042, -0.142 - Math.sin(i * 0.5) * 0.014],
+          [0.034 - i * 0.002, 0.03, 0.03 - i * 0.0015],
+          i % 2 ? '#d0d0d0' : W,
+          {
+            k: 0.006,
+            rot: [0, 0, i % 2 ? 0.5 : -0.5],
+          },
+        );
+      c.ball([0, -0.255, -0.143], [0.021, 0.013, 0.021], '#5a8a4a', { k: 0.003 }).limb(
+        [
+          [0, -0.26, -0.143, 0.018],
+          [0.004, -0.315, -0.138, 0.005],
+        ],
+        W,
+        { k: 0.004 },
+      );
+      if (!cap)
+        for (let i = 0; i < 5; i++)
+          c.limb(
+            [
+              [0.05 - i * 0.012, 0.292 - i * 0.004, 0.02 + i * 0.012, 0.024],
+              [-0.03 - i * 0.02, 0.272 - i * 0.014, 0.1 - i * 0.012, 0.02],
+              [-0.116 - i * 0.004, 0.18 - i * 0.026, 0.07 - i * 0.014, 0.008],
+            ],
+            i % 2 ? '#d0d0d0' : W,
+            { k: 0.012 },
+          );
+    } else if (cls === 'rogue' && !cap)
+      // cut with a knife, by feel
+      for (let i = 0; i < 19; i++) {
+        const a = i * 2.4,
+          r = Math.sqrt(i / 19),
+          x = Math.sin(a) * r,
+          z = Math.cos(a) * r,
+          y = 0.3 - r * r * 0.1;
+        c.limb(
+          [
+            [x * 0.1, y - 0.02, z * 0.1 - 0.03, 0.03],
+            [x * 0.135 + 0.012, y + 0.018, z * 0.135 - 0.028, 0.022],
+            [x * 0.168 + 0.02, y + 0.012 - r * 0.045, z * 0.162 - 0.012, 0.005],
+          ],
+          i % 2 ? '#b8b8b8' : W,
+          { k: 0.01 },
+        );
+      }
+    else if (!cap)
       // swept back from the forehead in thick locks
       for (let i = 0; i < 13; i++) {
         const x = ((i * 5) % 13) / 6 - 1,

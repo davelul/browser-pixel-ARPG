@@ -3,10 +3,13 @@ import type { Sound } from '../audio';
 import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
 import { showBreak, showSlam } from '../combat/impact';
+import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
+import '../combat/rogue';
+import '../combat/archer';
 import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
-import { G, MAX_PUSH, WATER_Y } from '../engine/globals';
+import { G, MAX_FEET, MAX_PUSH, WATER_Y } from '../engine/globals';
 import type { Pipeline } from '../engine/pipeline';
 import { clamp, damp, pick, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
@@ -16,7 +19,7 @@ import '../entities/wilder';
 import '../entities/nests';
 import { Enemy, ENEMIES } from '../entities/enemy';
 import { HELP, prepare } from '../entities/models';
-import type { Cls, Gear } from '../entities/gear';
+import { CLASSES, type Cls, type Gear } from '../entities/gear';
 import { DISC, Fx, Ribbon, SHAPE, type Disc } from '../fx/fx';
 import type { Input } from '../ui/input';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
@@ -231,7 +234,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
-    for (const c of ['knight', 'mage'] as const) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
@@ -334,11 +337,15 @@ export class Game {
         ? 'equipweapon'
         : it.slot === 'amulet' || it.slot === 'ring'
           ? 'equipjewel'
-          : it.cls !== 'knight' || !it.v
-            ? 'equipcloth'
-            : it.v === 1
+          : it.cls === 'rogue' || it.cls === 'archer'
+            ? it.v
               ? 'equipleather'
-              : 'equipmetal',
+              : 'equipcloth'
+            : it.cls !== 'knight' || !it.v
+              ? 'equipcloth'
+              : it.v === 1
+                ? 'equipleather'
+                : 'equipmetal',
     );
     this.onEvent('worn', it);
     return true;
@@ -429,7 +436,13 @@ export class Game {
           h.forms[e.a] = e.n;
           h.run(e.a, MOVES[e.a](h, this, e));
           spellCast(this, h, e);
+          classAct(this, h, e);
         }
+        break;
+      }
+      case 'veil': {
+        const h = hero(e.p);
+        if (h?.alive) veil(this, h, e.n);
         break;
       }
       case 'fuse': {
@@ -1330,7 +1343,8 @@ export class Game {
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
       talentKill(this, me, e, p);
-      powerKill(this, me, p);
+      classKill(this, me, e, p);
+      powerKill(this, me, e, p);
       this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
       this.kick(v.x, v.z, Math.min(9, v.f + 1));
       const boom = (r: number, hit: Hit) =>
@@ -1439,7 +1453,7 @@ export class Game {
   /** Legendaries this player already has, worn or packed away. */
   private owned() {
     const s = this.save;
-    return new Set([...s.bag, ...Object.values(s.chars.knight.eq), ...Object.values(s.chars.mage.eq)].flatMap((i) => i?.uniq ?? []));
+    return new Set([...s.bag, ...CLASSES.flatMap((c) => Object.values(s.chars[c].eq))].flatMap((i) => i?.uniq ?? []));
   }
   /** Finds are few, so each should be worth stopping for: something new to try, or better than what is worn. */
   private roll(o: Partial<RollOpts> = {}, luck = 0) {
@@ -1885,6 +1899,11 @@ export class Game {
         this.snd.play('epic');
         this.pop(h.pos, 'SISTE SKANSE', '#7ac8ff', 1.2);
       }
+      if (S.t('escape')) {
+        h.standCd = 40;
+        h.inv = 1;
+        hide(this, h, 4);
+      }
       if (S.t('refuge')) {
         h.standCd = 40;
         h.inv = 1;
@@ -1925,6 +1944,7 @@ export class Game {
     if (this.run) this.run.perfect++;
     const S = h.sheet;
     powerPerfect(this, h);
+    classPerfect(this, h);
     if (S.uniq.has('raven')) {
       const near = this.enemies
         .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
@@ -2117,7 +2137,10 @@ export class Game {
     this.combat.update(dt);
     this.crescents(dt);
     this.haz.update(dt);
-    this.jobs = this.jobs.filter((j) => j(dt));
+    // A job that ends may start another, so the new ones are gathered on the side.
+    const jobs = this.jobs;
+    this.jobs = [];
+    this.jobs = [...jobs.filter((j) => j(dt)), ...this.jobs];
     this.pieces.update(dt);
     this.loot.update(dt, me.pos, me.alive, (p, r) => this.map.keep(p, r));
     this.props = this.props.filter((p) => {
@@ -2179,6 +2202,7 @@ export class Game {
       return;
     }
     powerTick(this, me, dt);
+    classTick(this, me, dt);
     if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];
@@ -2284,11 +2308,21 @@ export class Game {
     }
     if (L.heroLight)
       for (const h of this.heroes.values())
-        this.fx.light(h.pos.clone().setY(h.pos.y + 1.9), 7.5, V(1.4, 1.2, 1).multiplyScalar(L.heroLight), h.mine ? 45 : 9);
+        this.fx.light(h.pos.clone().setY(h.pos.y + 1.9), 7.5, V(1.4, 1.2, 1).multiplyScalar(L.heroLight), h.mine ? 45 : 9, false);
     const push: THREE.Vector4[] = [];
     for (const h of this.heroes.values()) push.push(new THREE.Vector4(h.pos.x, h.pos.y + h.model.lift, h.pos.z, 0.62));
     for (const e of this.enemies) if (e.y < 0.6 && !e.hidden) push.push(new THREE.Vector4(e.pos.x, e.pos.y, e.pos.z, e.r * 1.25));
     G.uPush.value.forEach((v, i) => (i < Math.min(MAX_PUSH, push.length) ? v.copy(push[i]) : v.set(0, -99, 0, 0.001)));
+    let n = 0;
+    const T = G.uFeet.value,
+      foot = (p: THREE.Vector3, r: number, up = 0) => {
+        if (n < MAX_FEET && r > 0 && up < 1.5 && Math.hypot(p.x - t.x, p.z - t.z) < 16)
+          T[n++].set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y), p.z, r * (1 - up * 0.4));
+      };
+    for (const h of this.heroes.values()) if (h.alive) foot(h.pos, 0.85, h.model.lift);
+    for (const e of this.enemies) if (!e.hidden) foot(e.pos, e.r * 1.8, e.y);
+    for (const p of this.life?.feet() ?? []) foot(p, 0.8);
+    for (; n < MAX_FEET; n++) T[n].w = 0;
     for (const s of this.map.smokes)
       if (Math.random() < 0.06)
         this.fx.parts.add({
@@ -2315,7 +2349,7 @@ export class Game {
     else if (!this.cine.update(f)) {
       this.pushZoom.t -= f;
       const b = this.bossE,
-        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.94 : b ? 0.88 : 0.96;
+        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? (this.mobile ? 0.86 : 0.76) : b ? 0.88 : 0.96;
       P.zoom /= 1 + this.punched;
       this.cine.rest(f, z);
       this.punch *= Math.exp(-9 * f);

@@ -2,7 +2,11 @@ import * as THREE from 'three';
 
 /** Uniforms shared by reference between every material in the game. */
 export const MAX_LIGHTS = 12;
+/** How many of the lights throw shadows. They always sit first in the list. */
+export const MAX_CASTERS = 4;
 export const MAX_PUSH = 12;
+/** Everyone who gets a soft shade under their feet. */
+export const MAX_FEET = 24;
 export const MAX_RIPPLES = 14;
 
 const v4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, -99, 0, 0.001));
@@ -30,6 +34,18 @@ function noiseTexture() {
   t.needsUpdate = true;
   return t;
 }
+
+/** One pixel that changes nothing, for passes that are switched off. */
+const plain = (r: number, g: number, b: number, a: number) => {
+  const h = THREE.DataUtils.toHalfFloat,
+    t = new THREE.DataTexture(new Uint16Array([h(r), h(g), h(b), h(a)]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.needsUpdate = true;
+  return t;
+};
+export const NO_BOUNCE = plain(0, 0, 0, 1),
+  NO_SHADE = plain(1, 1, 1, 1),
+  /** Less than nothing covered: use the sharp shadow map alone. */
+  NO_SOFT = plain(-1, 0, 0, 1);
 
 export const G = {
   uTime: { value: 0 },
@@ -67,8 +83,19 @@ export const G = {
   uShadowMat: { value: new THREE.Matrix4() },
   uShadowMap: { value: null as THREE.Texture | null },
   uShadowPx: { value: 1 / 2048 },
+  /** Blurred depth from the sun, for shadows that soften with distance. */
+  uSoft: { value: NO_SOFT as THREE.Texture },
+  /** Light from surface to surface and how open a place is, then the shade from the first lamps, both from the last picture. */
+  uGI: { value: NO_BOUNCE as THREE.Texture },
+  uLV: { value: NO_SHADE as THREE.Texture },
+  uGIMat: { value: new THREE.Matrix4() },
+  uGIOn: { value: 0 },
+  /** How dark the shadow of each of those lamps is, so that one can fade in when a lamp takes its place. */
+  uLS: { value: new THREE.Vector4() },
   uLP: { value: v4s(MAX_LIGHTS) },
   uLC: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
+  /** x, height of the ground, z and radius of each. A radius of 0 ends the list. */
+  uFeet: { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector4()) },
   uPush: { value: v4s(MAX_PUSH) },
   uRip: { value: v4s(MAX_RIPPLES) },
   uClipY: { value: -100 },
