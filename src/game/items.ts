@@ -542,7 +542,7 @@ export function resting(): Save[] {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i)!;
-      if (!k.startsWith(REST)) continue;
+      if (!k.startsWith(REST) || k === REST + localStorage.getItem(WHO)) continue;
       try {
         all.push(revive(JSON.parse(localStorage.getItem(k)!) as Save));
       } catch {

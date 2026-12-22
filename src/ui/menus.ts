@@ -18,7 +18,6 @@ import {
   liftCost,
   loreOf,
   MAT_NAME,
-  powerText,
   price,
   RARITY,
   resting,
@@ -32,7 +31,6 @@ import {
   statOf,
   STAT_NAME,
   store,
-  UNIQUE,
   upCost,
   wipe,
   xpNeed,
@@ -57,6 +55,7 @@ import { heroSrc, icon, img, itemIcon, itemSrc, portrait, prepare, pump } from '
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
 import { patch } from './patch';
+import { gains, perkLines, perks } from './perks';
 import { chipHelp, settings } from './settings';
 
 type Panel =
@@ -465,6 +464,7 @@ export class Menus {
       this.tier = Math.min(this.g.save.tiers[this.map] ?? 0, 0);
     }
     this.tab = 'buy';
+    if (SHOPS.includes(id as ShopId)) this.tidy(id as ShopId);
     this.g.snd.play(
       id === 'runes' || id === 'mentor' ? 'page' : id === 'tavern' ? 'door' : id === 'mirror' || id === 'portal' ? 'open' : 'shopbell',
       0.7,
@@ -868,6 +868,7 @@ export class Menus {
         }
         v.gold -= p;
         delete v.stock[this.shelf(this.cur as ShopId)];
+        this.tidy(this.cur as ShopId);
         this.sel = null;
         ok('buy');
         break;
@@ -1060,7 +1061,7 @@ export class Menus {
     }
     const v = this.g.save;
     if (from !== p) this.still = !!from && from !== 'title';
-    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}${KEEPER[p] && !(p === 'runes' && !this.master) ? `<small>${KEEPER[p]}</small>` : ''}</h2>${p === 'bag' ? btn('open:runes', 'Abilities', { c: 'hop' }) : ''}${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
+    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}${KEEPER[p] && !(p === 'runes' && !this.master) ? `<small>${KEEPER[p]}</small>` : ''}</h2>${p === 'bag' ? btn('open:runes', 'Abilities', { c: 'hop' }) : ''}${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => `<span class="mat">${img(m)}${v.mats[m]}</span>`).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
     if (from !== p) {
       e.innerHTML = html;
       return;
@@ -1298,7 +1299,6 @@ export class Menus {
       e = worn || other || next ? undefined : own[it.slot],
       up = next && it.up < 10 ? { ...it, up: it.up + 1 } : undefined,
       keys = [...new Set([...Object.keys(it.stats), ...Object.keys(e?.stats ?? {})])] as Stat[],
-      pow = it.pow ? powerText(it.pow) : '',
       set = it.set ? SETS[it.set] : undefined,
       n = it.set ? setCount(own, it.set) : 0,
       // The set box below already names the set
@@ -1310,22 +1310,23 @@ export class Menus {
           : next
             ? ''
             : !own[it.slot]
-              ? '<span class="tag up">You have nothing here</span>'
+              ? `<span class="tag up">You wear no ${SLOT_NAME[it.slot].toLowerCase()} yet</span>`
               : this.better(it)
                 ? '<span class="tag up">Better than yours</span>'
                 : '<span class="tag dn">Weaker than yours</span>';
-    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" ${me} alt="">` : ''}<img ${itemSrc(g.pipe, it, g.save.cls)} alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}. Nivå ${it.lvl}</small>${say}</div></div><table>${keys
+    const loss = e ? perks(e) : [];
+    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" ${me} alt="">` : ''}<img ${itemSrc(g.pipe, it, g.save.cls)} alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}, level ${it.lvl}</small>${say}</div></div>${perkLines(it)}${loss.map((p) => `<p class="perk off">You give up: ${p.t}</p>`).join('')}<table><tr><th>${SLOT_NAME[it.slot]}</th><td>${up ? 'Now' : 'This'}</td><td>${up ? `+${it.up + 1}` : e ? 'Change' : ''}</td></tr>${keys
       .map((k) => {
         const a = statOf(it, k),
           d = up ? statOf(up, k) - a : e ? a - statOf(e, k) : 0,
-          pc = STAT_NAME[k].startsWith('% ') ? ' %' : '';
-        return `<tr class="${a ? '' : 'gone'}"><th>${cap(STAT_NAME[k].replace('% ', ''))}</th><td>${a ? `+${num(a)}${pc}` : 'ingen'}</td><td class="${d > 0 ? 'up' : 'dn'}">${Math.abs(d) > 0.05 ? `${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}` : ''}</td></tr>`;
+          pc = STAT_NAME[k].startsWith('% ') ? '%' : '';
+        return `<tr class="${a ? '' : 'gone'}"><th>${cap(STAT_NAME[k].replace('% ', ''))}</th><td>${a ? `+${num(a)}${pc}` : 'none'}</td><td class="${d > 0 ? 'up' : 'dn'}">${Math.abs(d) > 0.05 ? `${d > 0 ? '▲' : '▼'} ${num(Math.abs(d))}` : ''}</td></tr>`;
       })
-      .join('')}</table>${it.uniq ? `<p class="uniq">${UNIQUE[it.uniq].text}</p>` : ''}${pow ? `<p class="uniq">${pow}</p>` : ''}${
+      .join('')}</table>${
       set
         ? `<div class="set" style="--c:${set.col}"><b>${set.name}</b> <span>${n} of ${set.slots.length} on you</span><p>${set.slots.map((k) => `<i class="${own[k]?.set === it.set ? 'lit' : ''}">${SLOT_NAME[k]}</i>`).join(' ')}</p>${set.bonus.map((b) => `<p class="${n >= b.n ? 'lit' : ''}">${b.n} pieces: ${b.text}</p>`).join('')}</div>`
         : ''
-    }${e ? `<p class="dim vs">The arrows show the difference from ${esc(e.name)}${e.up ? ` +${e.up}` : ''}, which you are wearing.${e.uniq ? ` It also has: ${UNIQUE[e.uniq].text}` : ''}</p>` : ''}${lore ? `<p class="lore">${lore}</p>` : ''}<div class="row">${acts}</div></div>`;
+    }${e ? `<p class="dim vs">Compared with ${esc(e.name)}${e.up ? ` +${e.up}` : ''}, which you are wearing.</p>` : ''}${lore ? `<p class="lore">${lore}</p>` : ''}<div class="row">${acts}</div></div>`;
   }
   /** A price that shows what is missing in red. */
   private bill(q: { gold: number; gel: number; core: number }) {
@@ -1395,6 +1396,31 @@ export class Menus {
         : `<div class="bar2"><span>${s.bag.length} of ${BAG} slots used</span>${btn('best', 'Wear the best', { off: !s.bag.some((i) => this.better(i)) })}</div>${this.bagCells(list, this.kind === 'all' ? 16 : 0)}${list.length ? '' : '<p class="dim">None of this in your bag.</p>'}`
     }</div><aside class="side">${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, act) : sum}</aside></div>`;
   }
+  /** One line of a shop: what it is, what it would change, and what it costs. */
+  private ware(i: Item) {
+    const g = this.g,
+      mine = fits(i, g.save.cls),
+      worn = g.char.eq[i.slot],
+      p = this.cost(i),
+      say = !mine
+        ? `<em>Only for the ${CLASS[i.cls!].n.toLowerCase()}</em>`
+        : `${gains(i, worn)
+            .map((q) => `<em class="${q.up ? 'up' : 'dn'}">${q.t}</em>`)
+            .join('')}`;
+    return `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${mine ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img ${itemSrc(g.pipe, i, g.save.cls)} alt=""><span><b>${esc(i.name)}</b><small>${kindOf(i)}, level ${i.lvl}</small><span class="gain">${say}</span>${perks(
+      i,
+    )
+      .map((q) => `<small class="perk ${q.deal ? 'deal' : ''}">${q.t}</small>`)
+      .join(
+        '',
+      )}</span><span class="buy">${mine ? (this.better(i) ? '<i class="up">Better</i>' : '<i>Weaker</i>') : ''}<span class="cost ${g.save.gold < p ? 'dn' : ''}">${img('coin')}${p}</span></span></button></li>`;
+  }
+  /** What the hero can use and is better comes first. Only on the way in, so nothing moves while you look. */
+  private tidy(id: ShopId) {
+    const q = this.stock(id),
+      v = (i: Item | null) => (!i ? 0 : !fits(i, this.g.save.cls) ? 1 : this.better(i) ? 3 : 2);
+    q.sort((a, b) => v(b) - v(a) || (a && b ? score(b) - score(a) : 0));
+  }
   /** Shelves with real things on them. Tap one to see it on. */
   private shop(id: ShopId) {
     const g = this.g,
@@ -1415,13 +1441,9 @@ export class Menus {
         : !st.includes(it)
           ? ''
           : `${mine ? btn(`buy:${it.id}:wear`, `Buy and wear ${cost({ gold: this.cost(it) })}`, { c: 'main', off: poor || full }) : ''}${btn(`buy:${it.id}`, mine ? 'Put in bag' : `Buy ${cost({ gold: this.cost(it) })}`, { off: poor || full })}${full ? '<p class="err">Your bag is full.</p>' : poor ? `<p class="dn">You are missing ${this.cost(it) - s.gold} gold.</p>` : ''}`,
-      say = `<p class="say">«${GREET[id]}»</p>`;
+      say = `<p class="say">“${GREET[id]}”</p>`;
     return `${tabs}<div class="split ${it ? '' : 'none'}"><div class="list">${say}<ul class="wares">${st
-      .map((i) =>
-        i
-          ? `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${fits(i, s.cls) ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img ${itemSrc(g.pipe, i, s.cls)} alt=""><span><b>${esc(i.name)}</b><small>${SLOT_NAME[i.slot]}. ${RARITY[i.rar].name}</small>${fits(i, s.cls) ? (this.better(i) ? '<em class="up">▲ Better than yours</em>' : '<em>Weaker than yours</em>') : `<em>For the ${CLASS[i.cls!].n.toLowerCase()}</em>`}</span><span class="cost ${s.gold < this.cost(i) ? 'dn' : ''}">${img('coin')}${this.cost(i)}</span></button></li>`
-          : '<li class="sold">Sold</li>',
-      )
+      .map((i) => (i ? this.ware(i) : '<li class="sold">Sold</li>'))
       .join(
         '',
       )}</ul>${id === 'trader' ? '' : `<div class="bar2"><span>New goods arrive after every mission.</span>${btn('restock', `Restock now ${cost({ gold: this.restock })}`, { off: s.gold < this.restock })}</div>`}</div><aside class="side"><figure class="try"><img ${this.pic(s.cls, mine ? it : undefined)} alt="">${it ? '' : '<figcaption>Tap an item to see it on you.</figcaption>'}</figure>${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, acts, false, mine ? this.pic(s.cls, it) : '') : ''}</aside></div>`;
@@ -1453,7 +1475,7 @@ export class Menus {
   }
   private herbs() {
     const s = this.g.save;
-    return `<p class="say">"Three moongrass in a bottle. The rest is just warm water and good faith."</p><p class="dim">Each drink uses three moongrass. You have enough for ${Math.floor(s.mats.herb / 3)}, and the flask holds four per trip.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} moongrass ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brews</h3><p class="dim">You can have one brew in you at a time. It lasts until you are home from your next mission.</p><ul class="wares">${(
+    return `<p class="say">“Three moongrass in a bottle. The rest is just warm water and good faith.”</p><p class="dim">Each drink uses three moongrass. You have enough for ${Math.floor(s.mats.herb / 3)}, and the flask holds four per trip.</p><div class="row">${[3, 9, 30].map((n) => btn(`herb:${n}`, `${n} moongrass ${cost({ gold: this.herbCost(n) })}`, { off: s.gold < this.herbCost(n) })).join('')}</div><h3>Brews</h3><p class="dim">You can have one brew in you at a time. It lasts until you are home from your next mission.</p><ul class="wares">${(
       Object.keys(BREW) as BrewId[]
     )
       .map((k) => {

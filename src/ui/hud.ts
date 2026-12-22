@@ -1,3 +1,4 @@
+import { perks, trade } from './perks';
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
@@ -6,7 +7,7 @@ import { ABILITIES, spent } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
+import { RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
 import { heightAt } from '../world/terrain';
@@ -189,7 +190,11 @@ export class Hud {
     } else if (e === 'loot') {
       const it = d as Item;
       const row = this.feed(
-        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
+        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span><b style="color:${RARITY[it.rar].col}">${esc(it.name)}</b>${perks(
+          it,
+        )
+          .map((p) => `<small class="${p.deal ? 'deal' : ''}">${p.t}</small>`)
+          .join('')}</span>`,
       );
       this.picture(row, it);
       $('#bagBtn').classList.add('new');
@@ -199,7 +204,7 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Better ${SLOT_NAME[it.slot].toLowerCase()}. Wear</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b>${trade(it, g.char.eq[it.slot])}</span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
     } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
