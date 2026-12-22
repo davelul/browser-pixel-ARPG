@@ -351,7 +351,6 @@ export class Hud {
     const g = this.g,
       J = g.map.def.journey,
       two = (a: string, b: string) => `${a}<small>${b}</small>`;
-    if (g.mode === 'town') return 'Lyktheim';
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
       z = J.zones[g.quest.i];

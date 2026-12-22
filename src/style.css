@@ -110,7 +110,10 @@ img {
 .menu #acts,
 .menu #stick,
 .menu #near,
-.menu #say {
+.menu #say,
+.menu #wave,
+.menu #purse,
+.menu[data-mode='town'] #hud {
   visibility: hidden;
 }
 #vitals {
@@ -1387,39 +1390,6 @@ img {
   width: 22px;
 }
 
-.gear {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 16px;
-}
-.doll {
-  display: flex;
-  align-items: center;
-  background: radial-gradient(circle at 50% 45%, #3c3450, var(--well) 62%);
-  padding: 8px;
-}
-.doll > div {
-  display: grid;
-  gap: 7px;
-}
-.doll figure {
-  position: relative;
-  margin: 0;
-}
-.doll figure img {
-  width: 224px;
-  margin: 0 -22px;
-}
-.doll figcaption {
-  position: absolute;
-  inset: auto 0 -2px;
-  text-align: center;
-  font-size: 16px;
-  color: var(--dim);
-}
-.doll .sl {
-  width: 52px;
-}
 .say {
   font-size: 20px;
   color: var(--gold);
@@ -1427,27 +1397,8 @@ img {
 .lore {
   color: var(--dim);
 }
-.det.on {
-  grid-template-columns: 170px 1fr;
-}
-.det.on > img {
-  width: 170px;
-  background: radial-gradient(circle at 50% 45%, #3c3450, transparent 64%);
-}
 .sl.no img {
   opacity: 0.4;
-}
-.sheet {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 3px 16px;
-  align-content: center;
-}
-.sheet dt {
-  color: var(--dim);
-}
-.sheet dd {
-  text-align: right;
 }
 .grid {
   display: grid;
@@ -1515,48 +1466,6 @@ img {
   height: 8px;
   background: var(--gold);
 }
-.det {
-  display: grid;
-  grid-template-columns: 84px 1fr;
-  gap: 14px;
-  padding: 13px;
-  background: var(--well);
-  box-shadow: inset 0 0 0 2px var(--c, var(--line));
-}
-.det.thin {
-  display: block;
-  min-height: 78px;
-}
-.det > img {
-  width: 84px;
-}
-.det h3 {
-  color: var(--c);
-}
-.det.thin h3 {
-  color: var(--gold);
-}
-.det small {
-  color: var(--dim);
-  font-size: 16px;
-}
-.det ul {
-  list-style: none;
-  padding: 0;
-  margin: 7px 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 1px 12px;
-}
-.det li s {
-  color: var(--dim);
-}
-.det li i {
-  font-size: 16px;
-}
-.det .row {
-  margin-top: 10px;
-}
 .uniq {
   color: #ffb060;
 }
@@ -1569,56 +1478,9 @@ img {
 .bar2 b {
   font-size: 22px;
 }
-.bar2 span {
+.bar2 > span:not(.cost) {
   color: var(--dim);
   margin-right: auto;
-}
-.tabs {
-  display: flex;
-  gap: 7px;
-}
-.tabs button {
-  flex: 1;
-}
-.shop {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
-}
-.ware {
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  min-height: 150px;
-}
-.bd .ware {
-  box-shadow: inset 0 0 0 2px var(--c, var(--line));
-  background: var(--well);
-  padding: 9px 6px;
-}
-.bd .ware.on {
-  outline: 3px solid #fff;
-}
-.ware img {
-  width: 66px;
-}
-.ware .cost img {
-  width: 19px;
-}
-.ware b {
-  line-height: 1.05;
-  color: var(--c);
-}
-.ware small {
-  color: var(--dim);
-}
-.ware .cost {
-  margin: auto 0 0;
-  font-size: 19px;
-}
-.sold {
-  place-items: center;
-  color: var(--dim);
 }
 .abil {
   list-style: none;
@@ -1689,7 +1551,7 @@ img {
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
-.branches {
+.bd .branches {
   display: none;
 }
 .tree section {
@@ -1706,6 +1568,15 @@ img {
 .tree h3 small,
 .talent h3 small {
   color: var(--dim);
+}
+/* The view already names the map in the list beside it */
+@media (min-width: 641px) {
+  .view h3 {
+    display: none;
+  }
+  .view {
+    font-size: 24px;
+  }
 }
 .tree section > p {
   margin: 0 0 6px;
@@ -1930,6 +1801,349 @@ img {
   }
 }
 
+/* ---- a list beside the chosen thing: bag, shops, abilities */
+.pan.wide {
+  width: min(1060px, 100%);
+  height: min(700px, 100%);
+}
+.pan.wide .bd {
+  flex: 1;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 370px);
+  gap: 18px;
+  align-items: start;
+}
+.list,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.side {
+  position: sticky;
+  top: 0;
+  max-height: calc(min(700px, 100dvh - 16px) - 146px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #5e4a2e transparent;
+}
+/* What you can do with the thing stays in reach however much there is to read */
+.side .det > .row:not(:has(.deal)) {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: -14px;
+  padding: 8px 0 14px;
+  background: var(--well);
+  box-shadow: inset 0 -2px var(--c, var(--line));
+}
+.bd .side .hush {
+  display: none;
+}
+.det .hd .me {
+  display: none;
+}
+.kinds button {
+  position: relative;
+}
+.kinds i {
+  position: absolute;
+  right: 2px;
+  top: -5px;
+  min-width: 20px;
+  padding: 0 5px;
+  font-size: 15px;
+  line-height: 19px;
+  text-align: center;
+  color: #241606;
+  background: var(--gold);
+}
+.doll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: radial-gradient(circle at 50% 45%, #3c3450, var(--well) 62%);
+  padding: 10px 8px 8px;
+}
+.doll > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 10px;
+}
+.doll > div:first-child {
+  direction: rtl;
+}
+.doll > div > span {
+  display: grid;
+  justify-items: center;
+  width: 70px;
+  font-size: 15px;
+  line-height: 1.1;
+  color: var(--dim);
+  direction: ltr;
+}
+.doll .sl {
+  width: 58px;
+}
+.doll figure {
+  position: relative;
+  margin: 0;
+}
+.doll figure img {
+  width: 232px;
+  margin: -14px -24px -6px;
+}
+.doll figcaption,
+.try figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: center;
+  font-size: 16px;
+  color: #cfc8d8;
+}
+.det {
+  padding: 13px 14px 14px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 2px var(--c, var(--line));
+}
+.det > * + * {
+  margin-top: 9px;
+}
+.det .hd {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.det .hd img {
+  width: 72px;
+}
+.det h3 {
+  color: var(--c, var(--gold));
+}
+.det.thin h3,
+.det.sum h3 {
+  color: var(--gold);
+}
+.det.thin {
+  min-height: 78px;
+}
+.det small {
+  display: block;
+  color: var(--dim);
+  font-size: 16px;
+}
+.det table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.det tr + tr {
+  box-shadow: inset 0 1px #2a2536;
+}
+.det th {
+  font-weight: 600;
+  text-align: left;
+  color: #cfc8d8;
+}
+.det td {
+  padding: 3px 0 3px 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+.det:not(.sum) td:last-child {
+  width: 66px;
+}
+.det .gone th,
+.det .gone td:nth-child(2) {
+  color: var(--dim);
+}
+.det .vs,
+.det .lore {
+  font-size: 16px;
+}
+.det:not(.talent) .row .main {
+  flex: 1 1 auto;
+}
+.tag {
+  font-size: 17px;
+  color: #cfc8d8;
+}
+.tag.up {
+  color: var(--good);
+}
+.tag.dn {
+  color: var(--bad);
+}
+.set {
+  padding: 8px 11px;
+  background: #17151f;
+  box-shadow: inset 3px 0 0 var(--c);
+}
+.set b {
+  color: var(--c);
+}
+.set span,
+.set p {
+  color: var(--dim);
+}
+.set i {
+  margin-right: 5px;
+}
+.set .lit {
+  color: var(--good);
+}
+.try {
+  position: relative;
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  background: radial-gradient(circle at 50% 45%, #3c3450, var(--well) 64%);
+}
+.try img {
+  width: 190px;
+  margin: -12px 0 -6px;
+}
+.none .try img {
+  width: 270px;
+  margin: 0 0 24px;
+}
+.wares,
+.goods {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+.bd .ware,
+.goods li {
+  width: 100%;
+  min-height: 68px;
+  display: grid;
+  grid-template-columns: 62px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 3px 14px 3px 8px;
+  text-align: left;
+  background: var(--well);
+  box-shadow: inset 4px 0 0 var(--c, var(--line));
+}
+.bd .ware:hover {
+  background: #1e1b28;
+}
+.bd .ware.on {
+  background: #2e2517;
+  box-shadow:
+    inset 4px 0 0 var(--c),
+    inset 0 0 0 2px var(--gold);
+}
+.ware > img {
+  width: 62px;
+}
+.ware.no > img {
+  opacity: 0.45;
+}
+.ware b,
+.goods b {
+  font-size: 20px;
+  line-height: 1.05;
+  color: var(--c);
+}
+.ware small,
+.goods small {
+  display: block;
+  font-size: 16px;
+  color: var(--dim);
+}
+.ware em {
+  font-size: 16px;
+  color: var(--dim);
+}
+.ware em.up {
+  color: var(--good);
+}
+.ware > .cost {
+  font-size: 22px;
+}
+.sold {
+  min-height: 40px;
+  padding: 9px 14px;
+  color: var(--dim);
+  background: #0e0d1480;
+}
+.goods li {
+  grid-template-columns: 48px 1fr auto;
+  min-height: 60px;
+}
+.goods > li > img {
+  width: 48px;
+}
+.goods i {
+  color: var(--ink);
+}
+.spoils {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.spoils > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 5px;
+  background: var(--well);
+  box-shadow: inset 3px 0 0 var(--c);
+}
+.spoils img {
+  width: 34px;
+}
+.spoils b {
+  color: var(--c);
+}
+.deal {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.deal + .deal {
+  padding-top: 11px;
+  box-shadow: inset 0 2px #2a2536;
+}
+.bill {
+  display: grid;
+  gap: 2px;
+}
+.bill span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bill img {
+  width: 21px;
+}
+.invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--well);
+}
+.invite small {
+  display: block;
+  color: var(--dim);
+}
+.invite b {
+  font-size: 38px;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 @media (max-width: 640px) {
   .back {
     place-items: end center;
@@ -1978,40 +2192,10 @@ img {
   .view {
     height: 130px;
   }
-  .gear {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  .doll {
-    justify-content: center;
-  }
-  .doll figure img {
-    width: min(210px, 50vw);
-    margin: 0 -6px;
-  }
-  .det.on {
-    grid-template-columns: 118px 1fr;
-  }
-  .det.on > img {
-    width: 118px;
-  }
   .touch #quick,
   #quick {
     bottom: auto;
     top: 128px;
-  }
-  .sheet {
-    grid-template-columns: 1fr auto 1fr auto;
-    gap: 2px 10px;
-    font-size: 17px;
-  }
-  .det {
-    grid-template-columns: 60px 1fr;
-    gap: 10px;
-    padding: 11px;
-  }
-  .det > img {
-    width: 60px;
   }
   .heroes {
     gap: 9px;
@@ -2028,9 +2212,6 @@ img {
   .abs img {
     width: 25px;
   }
-  .shop {
-    grid-template-columns: 1fr 1fr;
-  }
   .abil li {
     grid-template-columns: 44px 1fr;
     gap: 9px;
@@ -2046,8 +2227,8 @@ img {
     justify-content: space-between;
     align-items: center;
   }
-  .branches {
-    display: flex;
+  .bd .branches {
+    display: grid;
   }
   .tree {
     display: block;
@@ -2063,6 +2244,125 @@ img {
   }
   .grade b {
     font-size: 90px;
+  }
+  .pan.wide {
+    height: 100%;
+  }
+  .split {
+    display: block;
+  }
+  .none .side {
+    display: none;
+  }
+  .p-bag .none .side {
+    display: block;
+    margin-top: 12px;
+  }
+  .split > .side {
+    position: sticky;
+    top: auto;
+    bottom: -16px;
+    z-index: 3;
+    max-height: 50vh;
+    margin: 12px -14px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 -10px 18px #08070bcc;
+  }
+  .p-bag .none > .side {
+    position: static;
+    max-height: none;
+    margin-inline: 0;
+    box-shadow: none;
+  }
+  .bd .side .hush {
+    display: block;
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    z-index: 1;
+    width: 44px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .side .hd {
+    padding-right: 34px;
+  }
+  .side .try {
+    display: none;
+  }
+  .side .det .lore {
+    display: none;
+  }
+  .doll > div {
+    grid-template-columns: auto;
+    gap: 3px;
+  }
+  .doll > div > span {
+    width: 58px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .doll .sl {
+    width: 46px;
+  }
+  .doll figure img {
+    width: min(230px, 56vw);
+    margin: 0 -10px;
+  }
+  .pan.wide .bd {
+    display: flex;
+    flex-direction: column;
+  }
+  .split {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .split > .side {
+    margin-top: auto;
+  }
+  /* In a shop the hero in the new gear takes the place of the thing alone */
+  .det .hd:has(.me) img {
+    display: none;
+  }
+  .det .hd:has(.me) .me {
+    display: block;
+    width: 112px;
+    margin: -8px 0 -4px -8px;
+  }
+  .det .hd:has(.me) {
+    grid-template-columns: 100px 1fr;
+  }
+  .det .hd {
+    grid-template-columns: 56px 1fr;
+  }
+  .det .hd img {
+    width: 56px;
+  }
+  .kinds {
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .bd .kinds button {
+    font-size: 17px;
+    padding: 6px 1px;
+  }
+  .bd .ware {
+    grid-template-columns: 54px 1fr auto;
+    gap: 9px;
+    padding-right: 10px;
+  }
+  .ware > img {
+    width: 54px;
+  }
+  .tree h3 {
+    font-size: 0;
+  }
+  .tree h3 small {
+    font-size: 16px;
   }
 }
 @media (max-width: 760px) and (orientation: portrait) {
@@ -2140,8 +2440,8 @@ img {
     grid-column: 1 / -1;
     margin: 0;
   }
-  .branches {
-    display: flex;
+  .bd .branches {
+    display: grid;
   }
   .tree {
     display: block;
@@ -2375,5 +2675,100 @@ img {
     max-height: 47vh;
     margin-top: 12px;
     overflow: auto;
+  }
+}
+/* A phone on its side: everything lower, the hero in new gear next to its name */
+@media (max-height: 480px) and (min-width: 641px) {
+  .split > .side {
+    max-height: calc(100dvh - 134px);
+  }
+  .p-bag .split > .side {
+    max-height: calc(100dvh - 78px);
+  }
+  .side .det > .row {
+    flex-wrap: nowrap;
+  }
+  .side .det > .row button {
+    padding: 6px 9px;
+    font-size: 17px;
+  }
+  .pan header {
+    padding: 8px 10px 2px 18px;
+  }
+  .pan h2 {
+    font-size: 25px;
+  }
+  .pan .x {
+    height: 42px;
+  }
+  .bd > * + *,
+  .list,
+  .side {
+    margin-top: 0;
+    gap: 9px;
+  }
+  .bd > * + * {
+    margin-top: 9px;
+  }
+  .bd .tabs button {
+    min-height: 40px;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+    gap: 12px;
+  }
+  .split .try {
+    display: none;
+  }
+  .none .try {
+    display: grid;
+  }
+  .none .try img {
+    width: 200px;
+  }
+  .det .hd:has(.me) img {
+    display: none;
+  }
+  .det .hd:has(.me) .me {
+    display: block;
+    width: 108px;
+    margin: -8px 0 -4px -8px;
+  }
+  .det .hd:has(.me) {
+    grid-template-columns: 96px 1fr;
+  }
+  .side .det .lore {
+    display: none;
+  }
+  .doll {
+    padding: 6px;
+  }
+  .doll > div {
+    gap: 3px 4px;
+  }
+  .doll > div > span {
+    width: 54px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .doll .sl {
+    width: 44px;
+  }
+  .doll figure img {
+    width: 184px;
+    margin: -8px -20px;
+  }
+  .bd .kinds button {
+    font-size: 17px;
+    padding: 4px 1px;
+  }
+  .p-pause {
+    width: min(620px, 100%);
+  }
+  .p-pause .col {
+    grid-template-columns: 1fr 1fr;
+  }
+  .p-pause .col .main {
+    grid-column: 1 / -1;
   }
 }

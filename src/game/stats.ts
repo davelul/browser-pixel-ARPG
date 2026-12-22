@@ -1,7 +1,7 @@
 import type { Cls } from '../entities/gear';
 import { ABILITIES } from './data';
-import { SETS, SLOTS, statOf, type BrewId, type Char, type PowerId, type SetId, type Stat, type Unique } from './items';
 import { bookPower } from './spells';
+import { SETS, SLOTS, statOf, type BrewId, type Char, type PowerId, type SetId, type Stat, type Unique } from './items';
 
 /** Everything combat needs to know about one hero, worked out once when gear or talents change. */
 export interface Sheet {
