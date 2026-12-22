@@ -106,9 +106,11 @@ export const ANIMS = [
  * How hard the world hits back. The first map lets people learn, and from the second one on a hero who does not dodge,
  * or has not used what the last trip gave, is likely to fall.
  */
-const steep = (lvl: number, first: number, full: number) =>
-  // Past the fifth map a hero owns powers and high ranks, so the world picks up speed once more.
-  (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * (1 + 0.03 * Math.max(0, Math.min(lvl, 22) - 13));
+const steep = (lvl: number, first: number, full: number) => {
+  // The middle maps meet a hero who has just found powers and high ranks. After them the levels alone are steep enough.
+  const late = lvl < 14 ? 1 : lvl < 24 ? 1.1 : 0.85;
+  return (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * late;
+};
 
 /** How much an affix makes a monster grow. */
 const BIG = 1.32;
