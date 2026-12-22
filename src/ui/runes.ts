@@ -96,7 +96,7 @@ export function runesPanel(g: Game): string {
   if (ABILITIES[st.sel]?.cls !== cls) st.sel = g.char.slots.find(Boolean) || A[0].id;
   const tabs = `<div class="tabs">${btn('sptab:evner', 'Evner', st.tab === 'evner' ? 'on' : '')}${btn('sptab:bok', 'Formelbok', st.tab === 'bok' ? 'on' : '')}</div>`;
   if (st.tab === 'bok') return tabs + book(g);
-  return `${tabs}<div class="split sp-split"><div class="list sp-list"><div class="sp-grid">${A.map((a) => tile(g, a)).join('')}</div><h4>Den store evnen</h4><div class="sp-grid">${U.map((a) => tile(g, a)).join('')}</div></div><aside class="side sp-side">${detail(g, ABILITIES[st.sel])}</aside></div>`;
+  return `${tabs}<div class="sp-split"><div class="sp-list"><div class="sp-grid">${A.map((a) => tile(g, a)).join('')}</div><h4>Den store evnen</h4><div class="sp-grid">${U.map((a) => tile(g, a)).join('')}</div></div><aside class="sp-side">${detail(g, ABILITIES[st.sel])}</aside></div>`;
 }
 /** Handles a press on this screen. Returns the sound to play, or nothing when the press belongs elsewhere. */
 export function runesAct(g: Game, c: string, a: string, b: string): string {

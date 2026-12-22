@@ -1,4 +1,4 @@
-# Slimskogen
+# Lyktevokterne
 
 Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
@@ -61,11 +61,13 @@ Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, br
 
 Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen, hode, skuldre, kropp, hender, bein, føtter, kappe, amulett og ring. Alt som tas på, synes på figuren, også for medspillerne.
 
-Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 21 legendariske endrer en regel i spillet. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 27 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+
+Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid en egen kraft, og hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen |
 | Skredder Liv | Kapper til alle, klær til magikeren |
 | Stavmaker Eir | Staver og ljåer |
@@ -98,6 +100,8 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
+- `src/combat/spells.ts` er evnene man lærer av bosser og på høyere nivåer. `fuse.ts` er formlene, altså det som skjer når to evner med ulikt element brukes rett etter hverandre. Reglene for begge (låser, former, bruk på lager, formelboken) ligger i `src/game/spells.ts`, tallene i `src/game/data.ts`, og skjermen hos runemesteren i `src/ui/runes.ts`.
+  - Ny evne: en rad i `ABILITIES` (med `boss` når en boss lærer den bort, ellers `lvl`), to former i `FORMS`, en `Move` i `combat/spells.ts` og et ikon i `ui/spellicons.ts`.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.

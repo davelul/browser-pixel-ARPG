@@ -106,7 +106,11 @@ export const ANIMS = [
  * How hard the world hits back. The first map lets people learn, and from the second one on a hero who does not dodge,
  * or has not used what the last trip gave, is likely to fall.
  */
-const steep = (lvl: number, first: number, full: number) => first + (full - first) * Math.min(1, (lvl - 1) / 5);
+const steep = (lvl: number, first: number, full: number) => {
+  // The middle maps meet a hero who has just found powers and high ranks. After them the levels alone are steep enough.
+  const late = lvl < 13 ? 1 : lvl < 16 ? 0.93 : lvl < 24 ? 1.1 : lvl < 28 ? 0.78 : 0.88;
+  return (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * late;
+};
 
 /** How much an affix makes a monster grow. */
 const BIG = 1.32;
@@ -199,7 +203,7 @@ export class Enemy {
     this.max = this.hp =
       d.hp *
       Math.pow(1.135, lvl - 1) *
-      steep(lvl, 1.2, 1.8) *
+      steep(lvl, 1.2, 2.1) *
       (d.boss ? 1.95 * (1 + 0.75 * (n - 1)) : 1.2 * (1 + 0.3 * (n - 1)) * scale * scale) *
       (affix ? 3.4 : 1);
     this.pos.set(x, heightAt(x, z), z);
@@ -215,7 +219,7 @@ export class Enemy {
   get dmg() {
     // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
     const n = this.lvl - 1;
-    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * steep(this.lvl, 1.5, 2.5) * (this.affix ? 1.3 : 1);
+    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * steep(this.lvl, 1.5, 3.3) * (this.affix ? 1.3 : 1);
   }
   get fast() {
     return this.affix === 'rask' ? 1.5 : 1;

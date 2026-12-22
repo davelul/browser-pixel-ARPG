@@ -77,7 +77,7 @@ for (const land of Object.keys(LANDS) as Land[]) {
     l = LVL[land];
   HAUL[land] = [rows[0][0], rows[1][0], rows[2][0]];
   rows.forEach(([id, name, text, col, shape], i) => {
-    const value = (6 + l * 1.5) * [1, 5, 30][i];
+    const value = (5 + l) * [1, 5, 30][i];
     GOODS[id] = { name, text, col, shape, land, rar: [0, 2, 3][i], value: value < 60 ? Math.round(value) : Math.round(value / 5) * 5 };
   });
 }

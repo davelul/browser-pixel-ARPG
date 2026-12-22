@@ -6,6 +6,7 @@ import { pieceGeo } from '../entities/gear';
 import { solidMat, solidUniforms } from '../engine/materials';
 import { LAYER } from '../engine/globals';
 import { DISC, SHAPE } from '../fx/fx';
+import { ORB } from '../fx/orbs';
 import type { Hero, Move, Script } from '../game/hero';
 import type { Game } from '../game/game';
 import { ABILITIES } from '../game/data';
@@ -262,10 +263,10 @@ export const puff = (g: Game, p: THREE.Vector3, n: number, s: number) => {
     g.fx.parts.burst(n, p.clone().setY(p.y + 0.1), s, 0.9, {
       shape: SHAPE.PUFF,
       add: 0,
-      life: 0.5,
+      life: 0.75,
       drag: 4,
-      s0: 0.25,
-      s1: 0.75,
+      s0: 0.35,
+      s1: 1.05,
       r: 0.26,
       g: 0.22,
       b: 0.17,
@@ -319,6 +320,7 @@ export const thump = (g: Game, h: Hero, d: number, r: number) => {
   g.combat.shake(f, 3 + r * 2);
   g.fx.disc(DISC.CRACK, f, r, 1.6, new THREE.Color(1.8, 1.1, 0.5));
   g.fx.disc(DISC.WAVE, f, r * 1.3, 0.3, new THREE.Color(1.1, 0.8, 0.4));
+  g.fx.disc(DISC.RAYS, f, r * 1.5, 0.32, new THREE.Color(1.9, 1.35, 0.6));
   g.fx.chunks.burst(f, Math.round(3 + r * 3), 2.6 + r, 4 + r, 0.1);
   puff(g, f, 9, 1.4 + r * 0.6);
   g.snd.play('land', 0.8, 0.6);
@@ -456,11 +458,22 @@ const wind: Move = function* (h, g, a) {
   h.model.play(melee(h) ? 'windup' : 'gather', 1, true);
   h.guard = 1 - 0.2 * (h.sheet?.t('wall') ?? 0) - 0.15;
   let step = 0;
+  const core = {};
   yield* until(h, 5, (t) => {
     h.steer = 0.38;
     const u = t * a.sp,
       tip = h.model.tip,
       c = paint(h, g);
+    if (step > 0 || !melee(h))
+      g.fx.orbs.keep(core, {
+        kind: melee(h) ? ORB.PLASMA : ORB.MAGIC,
+        x: tip.x,
+        y: tip.y,
+        z: tip.z,
+        size: 0.14 + Math.min(0.34, u * 0.16) + step * 0.05,
+        col: c,
+        k: melee(h) ? 0.6 : 0.9,
+      });
     if (Math.random() < h.dt * (22 + step * 24)) {
       const b = rnd(6.28),
         d = rnd(0.7, 1.3);
@@ -473,6 +486,7 @@ const wind: Move = function* (h, g, a) {
         life: 0.26,
         s0: 0.05,
         s1: 0.1,
+        stretch: 0.35,
         r: c.r,
         g: c.g,
         b: c.b,
@@ -494,6 +508,7 @@ const wind: Move = function* (h, g, a) {
         g: 2.6,
         b: 2.2,
       });
+      g.fx.orbs.add({ kind: ORB.SHELL, x: tip.x, y: tip.y, z: tip.z, size: 0.8 + step * 0.4, col: c, life: 0.28 });
       if (step === 2) puff(g, h.pos, 8, 2);
       if (h.mine) {
         g.snd.play('tick', 1, step === 1 ? 1 : 1.6);
@@ -536,6 +551,7 @@ const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
   }
   if (n < 2) return;
   g.shock(at.clone().setY(at.y + 0.6), 0.45);
+  g.fx.disc(DISC.RAYS, at, 3.4, 0.45, paint(h, g, 0.9));
   if (h.mine) g.pipe.flash = Math.max(g.pipe.flash, 0.1);
   const S = h.sheet;
   if (S?.t('quake'))
@@ -845,7 +861,27 @@ const ray: Move = function* (h, g, a) {
       );
     };
   go(1);
-  g.fx.flash(h.model.tip.clone(), 6 + n, 0.3, [2.2, 1, 3.6]);
+  const tip = h.model.tip,
+    far = fwd(h, L);
+  g.fx.flash(tip.clone(), 6 + n, 0.3, [2, 0.9, 3.4]);
+  g.fx.orbs.add({ kind: ORB.MAGIC, x: tip.x, y: tip.y, z: tip.z, size: 0.45 + n * 0.1, col: c, life: 0.3 });
+  g.fx.orbs.add({ kind: ORB.SHELL, x: far.x, y: far.y + 0.9, z: far.z, size: 1.2 + n * 0.25, col: c, life: 0.35 });
+  for (let i = 0; i < 10 + n * 4; i++) {
+    const p = fwd(h, rnd(0.8, L));
+    g.fx.parts.add({
+      x: p.x + rnd(-0.3, 0.3),
+      y: p.y + rnd(0.6, 1.2),
+      z: p.z + rnd(-0.3, 0.3),
+      vy: rnd(0.4, 1.6),
+      life: rnd(0.4, 0.9),
+      s0: 0.3,
+      s1: 0.1,
+      shape: SHAPE.GLYPH,
+      r: c.r,
+      g: c.g,
+      b: c.b,
+    });
+  }
   for (let i = 1; i <= n + 1; i++) {
     const p = fwd(h, (L * i) / (n + 2));
     g.fx.disc(DISC.WAVE, p, 1.2, 0.35, new THREE.Color(1.6, 0.8, 2.4));
@@ -874,9 +910,9 @@ const pillar: Move = function* (h, g, a) {
   b.position.copy(p);
   g.jobs.push((dt) => {
     t += dt;
-    b.scale.set(R * 1.5 * Math.max(0, 1 - t / 0.4), 7, 1);
-    b.material.uniforms.uK.value = Math.max(0, 1 - t / 0.4);
-    if (t < 0.4) return true;
+    b.scale.set(R * 2.2 * Math.max(0, 1 - (t / 0.55) ** 2), 8, 1);
+    b.material.uniforms.uK.value = Math.max(0, 1 - t / 0.55);
+    if (t < 0.55) return true;
     g.fx.drop({ m: b });
     return false;
   });
@@ -906,17 +942,25 @@ const orb: Move = function* (h, g, a) {
     t += dt;
     p.addScaledVector(d, dt * 5.2);
     const y = heightAt(p.x, p.z) + 0.85;
-    g.fx.parts.add({ x: p.x, y, z: p.z, life: 0.06, s0: R * 1.35, s1: R * 1.1, shape: SHAPE.GLOW, r: 0.55, g: 0.18, b: 0.95 });
-    g.fx.parts.add({ x: p.x, y, z: p.z, life: 0.05, s0: 0.75 + n * 0.12, s1: 0.75, shape: SHAPE.SPARK, rot: t * 14, r: 3, g: 2, b: 3.6 });
+    g.fx.orbs.keep(p, {
+      kind: ORB.MAGIC,
+      x: p.x,
+      y,
+      z: p.z,
+      size: (0.62 + n * 0.1) * Math.min(1, 0.4 + t * 4),
+      col: [2.4, 0.9, 3.4],
+      k: 1.1,
+    });
     for (let i = 0; i < 2; i++) {
       const b = t * 16 + i * 3.14;
       g.fx.parts.add({
         x: p.x + Math.cos(b) * R * 0.7,
         y: y + Math.sin(b * 0.7) * 0.3,
         z: p.z + Math.sin(b) * R * 0.7,
-        life: 0.25,
-        s0: 0.12,
+        life: 0.4,
+        s0: i ? 0.13 : 0.3,
         s1: 0.03,
+        shape: i ? SHAPE.PIXEL : SHAPE.GLYPH,
         r: 2.2,
         g: 0.9,
         b: 3.4,
@@ -987,6 +1031,7 @@ const bolt = (clip: ClipName): Move =>
           u = h.sheet?.uniq;
         g.snd.play('bolt', h.mine ? 0.8 : 0.4, clip === 'bolt1' ? 1 : 1.12);
         g.fx.flash(p.clone(), 2.6, 0.12, [1.4, 0.7, 2.2]);
+        g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 0.5, col: [2.4, 0.9, 3.4], life: 0.18 });
         if (h.mine) h.vel.set(-Math.sin(a.f) * 1.2, 0, -Math.cos(a.f) * 1.2);
         g.combat.shot(h, {
           x: h.pos.x + Math.sin(a.f) * 0.5,
@@ -1028,6 +1073,7 @@ const shove: Move = function* (h, g, a) {
       g.snd.play('heavy', 1, 1.2);
       const f = fwd(h, 1.4);
       g.fx.disc(DISC.WAVE, f, 2.1, 0.4, new THREE.Color(1.8, 1.0, 2.6));
+      g.fx.orbs.add({ kind: ORB.SHELL, x: f.x, y: f.y + 0.4, z: f.z, size: 1.9, col: [2.3, 1, 3.3], life: 0.32 });
       g.fx.flash(f.clone().setY(f.y + 0.6), 4, 0.2, [1.6, 0.8, 2.4]);
       puff(g, f, 8, 2.4);
       for (let i = 0; i < 16; i++) {
@@ -1079,8 +1125,31 @@ const dash: Move = function* (h, g, a) {
   h.model.play('dash');
   g.snd.play(mage ? 'blink' : 'dash', h.mine ? 1 : 0.5);
   puff(g, h.pos, 9, 1.8);
-  const burst = () =>
-    g.fx.parts.burst(22, h.pos.clone().setY(h.pos.y + 0.8), 2.4, 2.4, { life: 0.5, drag: 3, s0: 0.12, s1: 0.03, r: 1.8, g: 0.9, b: 3 });
+  const burst = () => {
+    const p = h.pos;
+    g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y + 0.8, z: p.z, size: 1.05, col: [2, 0.9, 3.3], life: 0.3, k: 1.1 });
+    g.fx.disc(DISC.SWIRL, p, 1.3, 0.4, new THREE.Color(2, 0.9, 3.2));
+    g.fx.parts.burst(9, p.clone().setY(p.y + 0.8), 1.4, 2.2, {
+      life: 0.7,
+      drag: 2,
+      s0: 0.3,
+      s1: 0.1,
+      shape: SHAPE.GLYPH,
+      r: 1.8,
+      g: 0.9,
+      b: 3,
+    });
+    g.fx.parts.burst(16, p.clone().setY(p.y + 0.8), 4, 2.4, {
+      life: 0.4,
+      drag: 3,
+      s0: 0.08,
+      s1: 0.02,
+      stretch: 0.25,
+      r: 1.8,
+      g: 0.9,
+      b: 3,
+    });
+  };
   if (mage) {
     burst();
     g.fx.flash(h.pos.clone().setY(1), 4, 0.25, [1.6, 0.9, 3]);
@@ -1147,6 +1216,7 @@ const whirl: Move = function* (h, g) {
       g.map.grass?.cut(h.pos.x, h.pos.z, 2.2, 0, 9, []);
       if (waterDepth(h.pos.x, h.pos.z) > 0.03) g.fx.splash(h.pos.x + rnd(-1, 1), h.pos.z + rnd(-1, 1), 1);
     }
+    if (Math.random() < h.dt * 7) g.fx.disc(DISC.SWIRL, h.pos, R + 0.3, 0.45, paint(h, g, 0.45), { follow: h.pos });
     const inf = g.combat.infuse(h.pos).el,
       c: RGB = inf === 'fire' || h.buff.rune > 0 ? [3.2, 1.1, 0.2] : inf === 'ice' ? [0.8, 2.2, 3.4] : [1.8, 1.5, 0.9];
     for (let q = 0; q < 2; q++)
@@ -1162,9 +1232,9 @@ const whirl: Move = function* (h, g) {
           vy: rnd(0.8, 2.6),
           drag: 1.5,
           life: 0.55,
-          s0: 0.12,
-          s1: 0.06,
-          spin: 9,
+          s0: 0.09,
+          s1: 0.03,
+          stretch: 0.2,
           r: c[0],
           g: c[1],
           b: c[2],
@@ -1200,6 +1270,8 @@ const slam: Move = function* (h, g, a) {
   g.combat.boom(p, 3.5, 'phys', 1.3);
   g.fx.disc(DISC.CRACK, p, 3.4, 3.2, new THREE.Color(2.6, 1.2, 0.35));
   g.fx.chunks.burst(p, 20, 6, 10, 0.17);
+  g.fx.disc(DISC.RAYS, p, 5.2, 0.55, new THREE.Color(3, 1.7, 0.5));
+  g.fx.orbs.add({ kind: ORB.BLAST, x: p.x, y: p.y + 0.3, z: p.z, size: 1.7, col: [3, 1.5, 0.4], life: 0.5 });
   g.snd.play('slam');
   g.combat.blast(
     h,
@@ -1249,13 +1321,18 @@ const charge: Move = function* (h, g, a) {
   h.guard = 0.25;
   h.model.play('charge', 1, true);
   g.snd.play('dash', 1, 0.7);
-  const set = new Set<unknown>();
+  const set = new Set<unknown>(),
+    bow = {};
   puff(g, h.pos, 14, 2.6);
   if (h.mine) h.inv = Math.max(h.inv, 0.25);
   yield* until(h, 0.46, () => {
     if (h.mine) h.vel.set(Math.sin(a.f) * 16.5, 0, Math.cos(a.f) * 16.5);
     g.combat.arc(h, 1.5, 1.4, a.f, pow(h, 'charge', { kb: 15, po: 4, cut: 'd', stop: 0.05, shake: 6, st: { stun: 1.1, sunder: 6 } }), set);
-    const s = rnd(-0.5, 0.5);
+    const s = rnd(-0.5, 0.5),
+      f = fwd(h, 0.35);
+    g.fx.orbs.keep(bow, { kind: ORB.SHELL, x: f.x, y: h.pos.y + 0.1, z: f.z, size: 1.5, col: [3, 2, 0.8], k: 1.6 });
+    if (Math.random() < h.dt * 30) puff(g, h.pos, 2, 1);
+    if (Math.random() < h.dt * 22) h.ghosts.snap();
     g.fx.parts.add({
       x: h.pos.x + Math.cos(a.f) * s,
       y: h.pos.y + rnd(0.3, 1.3),
@@ -1274,6 +1351,7 @@ const charge: Move = function* (h, g, a) {
   });
   if (h.mine) h.vel.multiplyScalar(0.25);
   g.fx.disc(DISC.WAVE, fwd(h, 0.8), 2.2, 0.35, new THREE.Color(2.4, 1.8, 0.9));
+  g.fx.disc(DISC.RAYS, fwd(h, 0.9), 2.4, 0.35, new THREE.Color(2.8, 1.9, 0.8));
 };
 const runeblade: Move = function* (h, g) {
   h.model.play('shout', 1.5);
@@ -1281,8 +1359,29 @@ const runeblade: Move = function* (h, g) {
   h.buff.rune = 8;
   h.runeN = 0;
   g.fx.disc(DISC.RUNE, h.pos, 1.7, 1, new THREE.Color(3, 1, 0.2), { follow: h.pos });
-  g.fx.flash(h.pos.clone().setY(1.2), 6, 0.5, [4, 1.5, 0.3]);
-  g.fx.parts.burst(30, h.pos, 1.6, 6, { life: 0.8, s0: 0.3, s1: 0.03, shape: SHAPE.FLAME, r: 3.2, g: 1.1, b: 0.2 });
+  g.fx.flash(h.pos.clone().setY(1.2), 6, 0.5, [3.4, 1.2, 0.25]);
+  g.fx.orbs.add({ kind: ORB.SHELL, x: h.pos.x, y: h.pos.y, z: h.pos.z, size: 2.1, col: [3.4, 1.1, 0.2], life: 0.45, k: 1.2 });
+  for (let i = 0; i < 22; i++) {
+    // Flames stand in a ring and close around the blade
+    const b = (i / 22) * 6.283,
+      d = 1.25;
+    g.fx.parts.add({
+      x: h.pos.x + Math.cos(b) * d,
+      y: h.pos.y + 0.15,
+      z: h.pos.z + Math.sin(b) * d,
+      vx: -Math.cos(b) * 1.6 - Math.sin(b) * 3,
+      vz: -Math.sin(b) * 1.6 + Math.cos(b) * 3,
+      vy: rnd(1.2, 2.6),
+      life: rnd(0.5, 0.85),
+      s0: 0.62,
+      s1: 0.15,
+      shape: SHAPE.FLAME,
+      r: 3.2,
+      g: 1.1,
+      b: 0.2,
+    });
+  }
+  g.fx.parts.burst(18, h.pos, 2, 7, { life: 0.8, grav: 5, s0: 0.08, s1: 0.02, stretch: 0.2, r: 3.2, g: 1.1, b: 0.2 });
   yield* until(h, 0.36, (t) => {
     h.steer = 0.5;
     if (t > 0.2) h.open = h.loose = true;
@@ -1294,6 +1393,20 @@ const shout: Move = function* (h, g) {
   g.snd.play('horn', 1, 1.3);
   g.fx.disc(DISC.RING, h.pos, 8, 0.6, new THREE.Color(3, 1.9, 0.5));
   g.fx.disc(DISC.RUNE, h.pos, 2.4, 1.2, new THREE.Color(3, 2, 0.6), { follow: h.pos });
+  g.fx.disc(DISC.RAYS, h.pos, 6, 0.55, new THREE.Color(2.6, 1.7, 0.5));
+  for (let i = 0; i < 3; i++)
+    g.combat.later(i * 0.09, () =>
+      g.fx.orbs.add({
+        kind: ORB.SHELL,
+        x: h.pos.x,
+        y: h.pos.y,
+        z: h.pos.z,
+        size: 3 + i * 0.9,
+        col: [3, 1.9, 0.5],
+        life: 0.45,
+        k: 0.9 - i * 0.2,
+      }),
+    );
   g.combat.shake(h.pos, 7);
   g.combat.blast(h, h.pos.x, h.pos.z, 4, pow(h, 'shout', { kb: 9 }));
   if (h.mine) g.emit({ t: 'shout', p: h.id, x: h.pos.x, z: h.pos.z });
@@ -1360,8 +1473,7 @@ const doom: Move = function* (h, g, a) {
         z: p.z + Math.sin(b) * d,
         vy: rnd(3, 9),
         life: 0.7,
-        s0: 0.12,
-        s1: 0.03,
+        ...(Math.random() < 0.5 ? { s0: 0.42, s1: 0.15, shape: SHAPE.GLYPH } : { s0: 0.09, s1: 0.02, stretch: 0.2 }),
         r: 3,
         g: 2.3,
         b: 0.9,
@@ -1377,7 +1489,7 @@ const doom: Move = function* (h, g, a) {
   let gt = 0;
   g.jobs.push((dt) => {
     gt += dt;
-    glow.scale.set(3.4 * Math.max(0, 1 - gt / 0.7), 14, 1);
+    glow.scale.set(5 * Math.max(0, 1 - (gt / 0.7) ** 2), 15, 1);
     glow.material.uniforms.uK.value = Math.max(0, 1 - gt / 0.7);
     if (gt < 0.7) return true;
     g.fx.drop({ m: glow });
@@ -1385,6 +1497,8 @@ const doom: Move = function* (h, g, a) {
   });
   g.combat.boom(p, 6, 'phys', 2);
   g.fx.disc(DISC.CRACK, p, 5.5, 4, new THREE.Color(3, 2, 0.6));
+  g.fx.disc(DISC.RAYS, p, 9, 0.8, new THREE.Color(3.2, 2.2, 0.8));
+  g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 5.4, col: [3.2, 2.1, 0.7], life: 0.6, k: 1.2 });
   g.fx.chunks.burst(p, 40, 9, 13, 0.2);
   g.fx.flash(p.clone().setY(2), 13, 0.6, [4.5, 3.2, 1.2]);
   if (h.mine) g.pipe.flash = 0.35;
@@ -1427,7 +1541,8 @@ const fireball: Move = function* (h, g, a) {
   });
   g.snd.play('fire');
   const r = 2.6 * (h.sheet?.blast ?? 1);
-  g.fx.flash(h.model.tip.clone(), 5, 0.25, [4, 1.5, 0.3]);
+  g.fx.flash(h.model.tip.clone(), 5, 0.25, [3.4, 1.2, 0.25]);
+  g.fx.orbs.add({ kind: ORB.BLAST, x: h.model.tip.x, y: h.model.tip.y, z: h.model.tip.z, size: 0.7, col: [3.4, 1.2, 0.2], life: 0.35 });
   if (h.mine) h.vel.set(-Math.sin(a.f) * 3.4, 0, -Math.cos(a.f) * 3.4);
   for (const o of h.sheet?.t('twinball') ? [0, -0.34, 0.34] : [0])
     g.combat.shot(h, {
@@ -1456,41 +1571,45 @@ const fireball: Move = function* (h, g, a) {
 const nova: Move = function* (h, g) {
   cast(h, 'raise', h.face, 1.7);
   yield* until(h, 0.18);
-  const k = wide(h, 'nova'),
-    go = () => {
-      const p = h.pos;
-      g.snd.play('ice', 1, 0.8);
-      g.snd.play('frostnova');
-      g.fx.chunks.ring(p, 3.9 * k, 20, 1.15);
-      g.fx.chunks.ring(p, 2.1, 9, 0.7);
-      g.fx.disc(DISC.ICE, p, 4.3 * k, 1.8, new THREE.Color(0.8, 2.0, 3.2));
-      g.fx.disc(DISC.RING, p, 4.6 * k, 0.35, new THREE.Color(1.4, 3, 4));
-      g.fx.flash(p.clone().setY(1), 9, 0.5, [1.4, 3.4, 5.4]);
-      g.combat.shake(p, 6);
-      g.shock(p, 0.6);
-      for (let i = 0; i < 46; i++) {
-        const a = rnd(6.28),
-          v = rnd(4, 12);
-        g.fx.parts.add({
-          x: p.x,
-          y: p.y + rnd(0.1, 0.8),
-          z: p.z,
-          vx: Math.cos(a) * v,
-          vz: Math.sin(a) * v,
-          vy: rnd(0, 3),
-          drag: 3,
-          grav: 5,
-          life: rnd(0.4, 0.9),
-          s0: rnd(0.1, 0.24),
-          s1: 0.03,
-          shape: i % 3 ? SHAPE.PIXEL : SHAPE.SNOW,
-          r: 1.2,
-          g: 2.6,
-          b: 3.6,
-        });
-      }
-      g.combat.blast(h, p.x, p.z, 4.4 * k, pow(h, 'nova', { kb: 4, stop: 0.06, st: { chill: 1.3 } }));
-    };
+  const k = wide(h, 'nova');
+  const go = () => {
+    const p = h.pos;
+    g.snd.play('ice', 1, 0.8);
+    g.snd.play('frostnova');
+    g.fx.chunks.ring(p, 3.9 * k, 20, 1.15);
+    g.fx.chunks.ring(p, 2.1, 9, 0.7);
+    g.fx.disc(DISC.ICE, p, 4.3 * k, 1.8, new THREE.Color(0.8, 2.0, 3.2));
+    g.fx.disc(DISC.RING, p, 4.6 * k, 0.35, new THREE.Color(1.4, 3, 4));
+    g.fx.flash(p.clone().setY(1), 9, 0.5, [0.9, 2.2, 3.8]);
+    g.fx.disc(DISC.RAYS, p, 5.4 * k, 0.5, new THREE.Color(1, 2.4, 3.6));
+    g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 4 * k, col: [0.9, 2.3, 3.4], life: 0.5, k: 1.3 });
+    g.combat.shake(p, 6);
+    g.shock(p, 0.6);
+    for (let i = 0; i < 46; i++) {
+      const a = rnd(6.28),
+        v = rnd(4, 12);
+      g.fx.parts.add({
+        x: p.x,
+        y: p.y + rnd(0.1, 0.8),
+        z: p.z,
+        vx: Math.cos(a) * v,
+        vz: Math.sin(a) * v,
+        vy: rnd(0, 3),
+        drag: 3,
+        grav: 5,
+        life: rnd(0.4, 0.9),
+        s0: i % 3 ? rnd(0.2, 0.42) : 0.26,
+        s1: 0.05,
+        stretch: i % 3 ? 0.05 : 0,
+        spin: i % 3 ? 0 : 3,
+        shape: i % 3 ? SHAPE.SHARD : SHAPE.SNOW,
+        r: 1.2,
+        g: 2.6,
+        b: 3.6,
+      });
+    }
+    g.combat.blast(h, p.x, p.z, 4.4 * k, pow(h, 'nova', { kb: 4, stop: 0.06, st: { chill: 1.3 } }));
+  };
   go();
   if (h.sheet?.t('echo')) g.combat.later(0.6, go);
   yield* tail(h, 0.34);
@@ -1529,28 +1648,38 @@ export const fall = (
 ) => {
   const c = EL[el].c,
     p = new THREE.Vector3(x, heightAt(x, z), z),
-    from = new THREE.Vector3(x - 7, 15, z - 5);
+    from = new THREE.Vector3(x - 7, 15, z - 5),
+    way = p.clone().sub(from).normalize();
   let t = 0;
   g.jobs.push((dt) => {
     t += dt;
     const u = Math.min(1, t / T),
       q = from.clone().lerp(p, u * u);
+    g.fx.orbs.keep(from, {
+      kind: el === 'fire' ? ORB.METEOR : el === 'ice' ? ORB.ICE : ORB.PLASMA,
+      x: q.x,
+      y: q.y,
+      z: q.z,
+      size: (el === 'ice' ? 1.1 : 0.72) * size,
+      col: c,
+      dir: way,
+    });
     for (let i = 0; i < 3; i++)
-      g.fx.parts.add({
-        x: q.x + rnd(-0.2, 0.2) * size,
-        y: q.y + rnd(-0.2, 0.2) * size,
-        z: q.z + rnd(-0.2, 0.2) * size,
-        vx: -1.5,
-        vy: 2,
-        life: rnd(0.2, 0.55),
-        s0: 0.65 * size,
-        s1: 0.05,
-        shape: el === 'fire' ? SHAPE.FLAME : SHAPE.GLOW,
-        r: c[0],
-        g: c[1],
-        b: c[2],
-      });
-    g.fx.parts.add({ x: q.x, y: q.y, z: q.z, life: 0.05, s0: 0.8 * size, s1: 0.8 * size, shape: SHAPE.GLOW, r: 2.6, g: 2, b: 1.5 });
+      if (Math.random() < dt * 60)
+        g.fx.parts.add({
+          x: q.x + rnd(-0.35, 0.35) * size,
+          y: q.y + rnd(-0.35, 0.35) * size,
+          z: q.z + rnd(-0.35, 0.35) * size,
+          vx: -way.x * 2 + rnd(-1, 1),
+          vy: -way.y * 2 + rnd(-1, 1),
+          vz: -way.z * 2 + rnd(-1, 1),
+          life: rnd(0.3, 0.8),
+          ...(i === 2 && el === 'fire'
+            ? { s0: 0.5 * size, s1: 1.1 * size, shape: SHAPE.PUFF, add: 0, r: 0.08, g: 0.07, b: 0.07, a: 0.5 }
+            : i || el !== 'fire'
+              ? { s0: 0.1, s1: 0.02, stretch: 0.2, r: c[0], g: c[1], b: c[2] }
+              : { s0: 0.8 * size, s1: 0.1, shape: SHAPE.FLAME, r: c[0], g: c[1], b: c[2] }),
+        });
     g.fx.light(q, 6 * size, new THREE.Vector3(...c), 40);
     if (u >= 1) {
       land(p);
@@ -1615,7 +1744,38 @@ const blizzard: Move = function* (h, g, a) {
           d = Math.sqrt(Math.random()) * R,
           x = a.tx + Math.cos(b) * d,
           z = a.tz + Math.sin(b) * d;
-        g.fx.parts.add({ x: x - 1.2, y: 6.5, z, vx: 2.4, vy: -13, life: 0.5, s0: 0.09, s1: 0.07, stretch: 0.3, r: 0.7, g: 1.5, b: 2.2 });
+        g.fx.parts.add({
+          x: x - 1.2,
+          y: 6.5,
+          z,
+          vx: 2.4,
+          vy: -13,
+          life: 0.5,
+          s0: i ? 0.1 : 0.34,
+          s1: i ? 0.06 : 0.3,
+          stretch: i ? 0.3 : 0.1,
+          shape: i ? SHAPE.PIXEL : SHAPE.SHARD,
+          r: 0.8,
+          g: 1.8,
+          b: 2.7,
+        });
+        if (i === 1 && Math.random() < 0.35)
+          g.fx.parts.add({
+            x,
+            y: heightAt(x, z) + rnd(0.2, 1),
+            z,
+            vx: 2.5,
+            vz: 1,
+            life: 1.1,
+            s0: 1,
+            s1: 2,
+            shape: SHAPE.PUFF,
+            add: 0.3,
+            r: 0.16,
+            g: 0.24,
+            b: 0.32,
+            a: 0.35,
+          });
         if (i === 0)
           g.fx.parts.add({ x, y: heightAt(x, z) + 0.1, z, vy: 1, life: 0.35, s0: 0.4, s1: 0.1, shape: SHAPE.SNOW, r: 1.1, g: 2.1, b: 2.8 });
       }
@@ -1641,7 +1801,19 @@ const beam: Move = function* (h, g, a) {
     la.a.copy(h.model.tip);
     const e = fwd(h, L);
     la.b.set(e.x, heightAt(e.x, e.z) + 0.8, e.z);
-    la.m.material.uniforms.uK.value = Math.min(1, t * 8, (2.3 - t) * 6);
+    const k0 = Math.min(1, t * 8, (2.3 - t) * 6);
+    la.m.material.uniforms.uK.value = k0;
+    g.fx.orbs.keep(la.a, {
+      kind: ORB.MAGIC,
+      x: la.a.x,
+      y: la.a.y,
+      z: la.a.z,
+      size: 0.36 + 0.04 * Math.sin(t * 40),
+      col: [2.4, 0.8, 3.4],
+      k: k0,
+    });
+    g.fx.orbs.keep(la.b, { kind: ORB.PLASMA, x: la.b.x, y: la.b.y, z: la.b.z, size: 0.75, col: [2.4, 0.8, 3.4], k: k0 });
+    if (Math.random() < h.dt * 9) g.fx.disc(DISC.WAVE, fwd(h, rnd(2, L)), 0.9, 0.35, new THREE.Color(1.6, 0.6, 2.4));
     tick -= h.dt;
     if (tick <= 0) {
       tick = 0.13;
@@ -1656,9 +1828,10 @@ const beam: Move = function* (h, g, a) {
       vx: rnd(-1.5, 1.5),
       vy: rnd(-0.5, 1.5),
       vz: rnd(-1.5, 1.5),
-      life: 0.4,
-      s0: 0.12,
+      life: 0.5,
+      s0: k > 0.6 ? 0.28 : 0.1,
       s1: 0.03,
+      shape: k > 0.6 ? SHAPE.GLYPH : SHAPE.PIXEL,
       r: 2.5,
       g: 1,
       b: 3.4,
@@ -1688,7 +1861,8 @@ const starfall: Move = function* (h, g, a) {
   g.cineZoom(1.12, 1.2);
   g.fx.disc(DISC.RUNE, h.pos, 3, 1.2, new THREE.Color(2.4, 1, 3.4), { follow: h.pos });
   yield* until(h, 0.55);
-  if (h.mine) g.pipe.flash = 0.35;
+  g.fx.orbs.add({ kind: ORB.SHELL, x: h.pos.x, y: h.pos.y, z: h.pos.z, size: 3.4, col: [2.4, 1, 3.4], life: 0.6, k: 1.2 });
+  if (h.mine) g.pipe.flash = 0.2;
   const S = seeded(a.r),
     n = 16,
     els = ['fire', 'ice', 'arc'] as const;
@@ -1758,7 +1932,7 @@ const spirit: Move = function* (h, g, a) {
     p.y = heightAt(p.x, p.z) + 0.85;
     m.position.copy(p);
     m.rotation.set(Math.PI / 2, 0, t * 24);
-    g.fx.slashes.add(p, t * 24, 0, { a0: -1.4, a1: 1.4, r0: 0.4, r1: R + 0.2, dur: 0.13, col: c.clone().multiplyScalar(0.35) });
+    g.fx.slashes.add(p, t * 24, 0, { a0: -1.4, a1: 1.4, r0: 0.4, r1: R + 0.2, dur: 0.15, col: c.clone().multiplyScalar(0.5) });
     if ((snd -= dt) < 0) {
       snd = 0.13;
       g.snd.play('swing', 0.35, 1.4);
@@ -1823,7 +1997,8 @@ const hole: Move = function* (h, g, a) {
     T = 2.2;
   g.snd.play('bubble', 1, 0.5);
   g.snd.play('rumble', 0.8);
-  g.fx.disc(DISC.SCORCH, p, R * 0.7, T + 1.4, new THREE.Color(1.6, 0.5, 2.8));
+  g.fx.disc(DISC.SWIRL, p, R, T, new THREE.Color(1.9, 0.6, 3));
+  g.combat.later(T, () => g.fx.disc(DISC.SCORCH, p, R * 0.7, 1.6, new THREE.Color(1.6, 0.5, 2.8)));
   let t = 0,
     tick = 0;
   g.jobs.push((dt) => {
@@ -1847,19 +2022,13 @@ const hole: Move = function* (h, g, a) {
         b: 3.2,
       });
     }
-    g.fx.parts.add({ x: p.x, y: p.y + 1, z: p.z, life: 0.06, s0: 2.5 * k, s1: 2.3 * k, shape: SHAPE.GLOW, r: 1.5, g: 0.5, b: 2.6 });
-    g.fx.parts.add({
+    g.fx.orbs.keep(p, {
+      kind: ORB.VOID,
       x: p.x,
-      y: p.y + 1,
+      y: p.y + 1.1,
       z: p.z,
-      life: 0.05,
-      s0: 1.15 * k,
-      s1: 1.15 * k,
-      shape: SHAPE.PUFF,
-      add: 0,
-      r: 0.005,
-      g: 0,
-      b: 0.012,
+      size: 0.95 * k * (t > T - 0.25 ? Math.max(0.2, (T - t) * 4) : 1),
+      col: [2.2, 0.75, 3.4],
     });
     g.fx.light(new THREE.Vector3(p.x, p.y + 1, p.z), 6, new THREE.Vector3(1.6, 0.6, 3), 40);
     if ((tick -= dt) <= 0) {

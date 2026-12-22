@@ -240,9 +240,11 @@ function* lanterns(e: Enemy, w: Arena): Brain {
     const seen = ps.map((q) => q.hits);
     let next = 0,
       bad = false,
+      slips = 0,
+      calm = 0,
       t = 0,
       th = 2;
-    while (next < n && !bad && t < 16) {
+    while (next < n && !bad && t < 20) {
       t += e.dt;
       th -= e.dt;
       if (th <= 0) {
@@ -253,15 +255,23 @@ function* lanterns(e: Enemy, w: Arena): Brain {
           lob(e, w, h.pos.x + rnd(-1, 1), h.pos.z + rnd(-1, 1), 1.2, 1.1, { c: 'poison' }, 0.5);
         }
       }
-      for (let i = 0; i < n; i++)
-        if (ps[i].hits > seen[i]) {
-          seen[i] = ps[i].hits;
-          if (order[next] === i) {
-            w.setProp(ps[i].id, 1);
-            w.sound('chime', 1, 0.8 + next * 0.18);
-            next++;
-          } else if (ps[i].s !== 1) bad = true;
+      // Bolts and blasts often clip a neighbour, so the right lantern wins, rests the others for a moment, and one slip is forgiven.
+      calm -= e.dt;
+      const hit = ps.map((q, i) => q.hits > seen[i]);
+      ps.forEach((q, i) => (seen[i] = q.hits));
+      if (next < n && hit[order[next]]) {
+        w.setProp(ps[order[next]].id, 1);
+        w.sound('chime', 1, 0.8 + next * 0.18);
+        next++;
+        calm = 0.6;
+      } else if (calm <= 0 && hit.some((h, i) => h && ps[i].s !== 1)) {
+        calm = 0.6;
+        if (slips++) bad = true;
+        else {
+          w.sound('wrong', 0.5, 1.3);
+          w.say('Ikke den! Én feil til, så må du se på nytt.', '#ffb84a');
         }
+      }
       yield;
     }
     if (next >= n) break;
@@ -682,6 +692,6 @@ Object.assign(ENEMIES, {
   mother: D('Sporemoren', 1100, 15, 0, 180, 30, 1.35, 4, '#c77bff', 'spore', mother, { boss: true }),
   bell: D('Klokkeren', 1150, 16, 2.2, 240, 30, 0.9, 3.6, '#8fb8ff', 'mist', bell, { boss: true, fly: true }),
   smith: D('Smeltesmeden', 1250, 18, 1.8, 320, 30, 1.1, 3.2, '#ff7a2a', 'magma', smith, { boss: true }),
-  eye: D('Det Som Ser', 1350, 18, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
+  eye: D('Det Som Ser', 1150, 13.5, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
 });
 export { adds, crawl, solved, spot, summon, under };
