@@ -142,6 +142,8 @@ export class Combat {
       this.deal(h, e, fall ? { ...hit, mul: hit.mul * (1 - Math.min(fall, (fall * d) / (r + 0.01))) } : hit, dx / d, dz / d);
       n++;
     }
+    // What goes off by itself, such as gear powers and burning ground, must not spoil a puzzle
+    if (hit.quiet) return n;
     for (const p of this.g.props)
       if (p.hit && !set.has(p) && Math.hypot(p.pos.x - x, p.pos.z - z) < r * 0.8 + p.r) {
         set.add(p);
@@ -689,7 +691,7 @@ export class Combat {
               break;
             }
           }
-      if (!end)
+      if (!end && !s.hit.quiet)
         for (const p of this.g.props)
           // A lantern that is lit already is done, and lets the shot through to the one behind.
           if (p.hit && p.s !== 1 && Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < s.r + p.r) {

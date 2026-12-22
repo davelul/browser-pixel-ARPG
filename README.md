@@ -56,11 +56,13 @@ Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, br
 
 Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen, hode, skuldre, kropp, hender, bein, føtter, kappe, amulett og ring. Alt som tas på, synes på figuren, også for medspillerne.
 
-Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 21 legendariske endrer en regel i spillet. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 27 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+
+Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid en egen kraft, og hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen |
 | Skredder Liv | Kapper til alle, klær til magikeren |
 | Stavmaker Eir | Staver og ljåer |
