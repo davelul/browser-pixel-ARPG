@@ -9,6 +9,7 @@ import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt, waterDepth } from '../world/terrain';
 import { powerDamage, powerHit, powerStatus } from './powers';
+import { classDamage, classHit, classSure } from './classes';
 import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
 import { weapon } from './weapons';
 
@@ -40,6 +41,12 @@ export interface Hit {
   /** Balance damage, and upward speed for blows that send the enemy flying. */
   po?: number;
   up?: number;
+  /** Always critical, always counts as a stab in the back, or comes from a trap. */
+  sure?: boolean;
+  back?: boolean;
+  trap?: boolean;
+  /** Exactly this much, whatever the hero is worth. */
+  flat?: number;
   /** Part of the hero's life won back. */
   leech?: number;
 }
@@ -71,7 +78,9 @@ export interface ShotOpts {
   blast?: number;
   grav?: number;
   hop?: number;
-  look?: 'bolt' | 'fire' | 'shard' | 'slime';
+  look?: 'bolt' | 'fire' | 'shard' | 'slime' | 'arrow' | 'knife';
+  /** Homes in on this one and no other. */
+  tgt?: Enemy;
   onHit?: (e: Enemy | null, s: Shot) => void;
 }
 export interface Shot extends ShotOpts {
@@ -211,7 +220,8 @@ export class Combat {
       S = h.sheet,
       s = S.s,
       u = S.uniq,
-      crit = Math.random() * 100 < s.crit + (e.frozen > 0 ? 20 : 0) + talentCrit(h, e),
+      sure = classSure(h, hit),
+      crit = sure || Math.random() * 100 < s.crit + (e.frozen > 0 ? 20 : 0) + talentCrit(h, e),
       crush = !!hit.hv && e.broken > 0;
     let d = s.dmg * hit.mul * rnd(0.92, 1.08);
     if (hit.power) d *= 1 + s.power / 100;
@@ -225,8 +235,9 @@ export class Combat {
     if (u.has('hang') && e.hp < e.max / 3) d *= 1.6;
     if (u.has('berserk')) d *= 1 + 0.6 * (1 - h.hp / h.max);
     if (hit.basic) d *= 1 + h.flow * 0.05;
-    d *= talentDamage(g, h, e, hit) * powerDamage(g, h, e, hit);
+    d *= talentDamage(g, h, e, hit) * powerDamage(g, h, e, hit) * classDamage(g, h, e, hit, dx, dz);
     if (crush) d *= 1.8;
+    if (hit.flat) d = hit.flat;
     const st: St = { ...hit.st };
     if (hit.el === 'phys' && !hit.quiet) {
       const i = this.infuse(h.pos).st ?? this.infuse(e.pos).st;
@@ -298,6 +309,7 @@ export class Combat {
     });
     if (hit.basic) this.procs(h, e, at);
     if (!hit.quiet) talentHit(g, h, e, hit, dx, dz, at);
+    classHit(g, h, e, hit, d, dx, dz);
     powerHit(g, h, e, hit);
   }
   private poise(h: Hero, hit: Hit) {
@@ -727,16 +739,17 @@ export class Combat {
     this.shots = this.shots.filter((s) => {
       s.t += dt;
       if (s.home) {
-        let b: Enemy | null = null,
+        let b: Enemy | null = s.tgt && !s.tgt.away && !s.seen.has(s.tgt) ? s.tgt : null,
           best = 7;
-        for (const e of this.live())
-          if (!s.seen.has(e)) {
-            const d = Math.hypot(e.pos.x - s.x, e.pos.z - s.z) - e.r;
-            if (d < best && (s.home > 5 || Math.abs(angDiff(Math.atan2(e.pos.x - s.x, e.pos.z - s.z), s.a)) < 1.1)) {
-              best = d;
-              b = e;
+        if (!b)
+          for (const e of this.live())
+            if (!s.seen.has(e)) {
+              const d = Math.hypot(e.pos.x - s.x, e.pos.z - s.z) - e.r;
+              if (d < best && (s.home > 5 || Math.abs(angDiff(Math.atan2(e.pos.x - s.x, e.pos.z - s.z), s.a)) < 1.1)) {
+                best = d;
+                b = e;
+              }
             }
-          }
         if (b) s.a += angDiff(Math.atan2(b.pos.x - s.x, b.pos.z - s.z), s.a) * Math.min(1, dt * s.home);
       }
       s.x += Math.sin(s.a) * s.sp * dt;
@@ -794,6 +807,53 @@ export class Combat {
     if (look === 'slime') {
       P.add({ ...at, life: 0.05, s0: 0.5, s1: 0.5, shape: SHAPE.PUFF, add: 0, r: 0.25, g: 0.9, b: 0.12, a: 1 });
       P.add({ ...at, life: 0.05, s0: 0.3, s1: 0.3, shape: SHAPE.GLOW, r: 0.4, g: 1.6, b: 0.2 });
+      return;
+    }
+    if (look === 'arrow' || look === 'knife') {
+      const L = look === 'arrow' ? 0.95 : 0.42,
+        w = (look === 'arrow' ? 0.055 : 0.1) * z,
+        v = { vx: dir.x * s.sp, vy: dir.y * s.sp, vz: dir.z * s.sp },
+        st = (k: number, q: number) => (k * z) / (q * s.sp);
+      // the shaft, the edge of light on it, and the air it cuts
+      P.add({ ...at, ...v, life: 0.05, s0: w, s1: w, stretch: st(L, w), add: 0, r: 0.75, g: 0.66, b: 0.55 });
+      P.add({
+        ...at,
+        ...v,
+        life: 0.05,
+        s0: w * 0.8,
+        s1: w * 0.8,
+        stretch: st(L * 0.8, w * 0.8),
+        r: c[0] * 0.8,
+        g: c[1] * 0.8,
+        b: c[2] * 0.8,
+      });
+      const q = 0.035 * z;
+      P.add({
+        x: s.x - dir.x * L * 0.6,
+        y: s.y - dir.y * L * 0.6,
+        z: s.z - dir.z * L * 0.6,
+        vx: v.vx * 0.12,
+        vz: v.vz * 0.12,
+        life: 0.2,
+        s0: q,
+        s1: 0.008,
+        stretch: (L * 1.3) / (q * s.sp * 0.12),
+        r: c[0] * 0.55,
+        g: c[1] * 0.55,
+        b: c[2] * 0.55,
+      });
+      if (s.hit.el !== 'phys' && Math.random() < dt * 60)
+        P.add({
+          ...at,
+          vy: rnd(-0.5, 1),
+          life: 0.35,
+          s0: s.hit.el === 'fire' ? 0.3 : 0.12,
+          s1: 0.03,
+          shape: s.hit.el === 'fire' ? SHAPE.FLAME : s.hit.el === 'ice' ? SHAPE.SNOW : SHAPE.SPARK,
+          r: c[0],
+          g: c[1],
+          b: c[2],
+        });
       return;
     }
     const kind = look === 'fire' ? ORB.FIRE : look === 'shard' ? ORB.ICE : s.hit.el === 'arc' ? ORB.PLASMA : ORB.MAGIC;

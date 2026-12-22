@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { powerCast } from '../combat/powers';
-import { ATK, charged, heavyOf, RANGE } from '../combat/actions';
+import { ATK, BASIC, charged, heavyOf, RANGE } from '../combat/actions';
+import { classCast } from '../combat/classes';
 import { talentCast } from '../combat/talents';
 import { melee, weapon } from '../combat/weapons';
 import { angDiff, clamp, damp, pick, rnd } from '../engine/util';
@@ -125,7 +126,7 @@ export class Control {
   private dashAttack(h: Hero) {
     const m = melee(h),
       t = this.aim(m ? 5 : 8);
-    this.send(m ? 'dashcut' : 'scatter', t.a, t.x, t.z, 1);
+    this.send(h.cls === 'rogue' ? 'lungecut' : h.cls === 'archer' ? 'snapfan' : m ? 'dashcut' : 'scatter', t.a, t.x, t.z, 1);
     this.combo = 1;
     this.comboT = 1.1;
   }
@@ -142,7 +143,7 @@ export class Control {
     const R = RANGE[id] ?? 9,
       t = this.aim(R, !!RANGE[id], drag),
       p = new THREE.Vector3(t.x, 0, t.z);
-    if (id === 'slam' || id === 'rewind') {
+    if (id === 'slam' || id === 'rewind' || id === 'snare' || id === 'frostmine') {
       g.map.bar(h.pos, p);
       g.map.collide(p, 0.5, 0.7);
     }
@@ -151,6 +152,7 @@ export class Control {
     this.send(id, t.a, p.x, p.z, 1, form);
     this.combo = 0;
     talentCast(g, h, id);
+    classCast(g, h);
     powerCast(g, h, id);
     g.onEvent('cast', id);
     return true;
@@ -212,11 +214,12 @@ export class Control {
     const free = !h.act;
     if (this.buf && this.bufT > 0) {
       let ok = false;
-      if (this.buf === 'dash') ok = !['crush', 'slam', 'charge', 'doom', 'dash', 'shadowstep'].includes(h.actId) && this.dash(h);
-      else if (
-        fight &&
-        (free || h.open || (h.actId in ATK && h.t > 0.1) || h.actId.startsWith('bolt') || h.actId === 'shove' || h.actId === 'wind')
-      )
+      if (this.buf === 'dash')
+        ok =
+          !['crush', 'slam', 'charge', 'doom', 'dash', 'shadowstep', 'pounce', 'plunge', 'stormstep', 'thousand', 'execution'].includes(
+            h.actId,
+          ) && this.dash(h);
+      else if (fight && (free || h.open || (BASIC.has(h.actId) && (!(h.actId in ATK) || h.t > 0.1)) || h.actId === 'wind'))
         ok = this.cast(this.buf === 'ult' ? ultOf(g.char, h.cls) : g.char.slots[+this.buf[1]], this.bufAim);
       if (ok) this.buf = '';
     }
@@ -231,7 +234,7 @@ export class Control {
     } else if (fight && h.actId === 'wind') {
       // The shortest load is long enough to see the weapon come back.
       if ((!i.heavy && h.t > 0.1) || h.t > 2.4) this.release(h);
-    } else if (fight && this.hT < 0.3 && (!h.act || h.open || (h.actId in ATK && h.t > 0.16))) {
+    } else if (fight && this.hT < 0.3 && (!h.act || h.open || (BASIC.has(h.actId) && h.t > 0.16))) {
       this.hT = 9;
       this.heavy(h);
     } else if (fight && (i.attack || near || this.tapT < 0.12) && (!h.act || h.open)) this.basic(h);
@@ -245,9 +248,9 @@ export class Control {
         turn = 9 * dt;
       h.face += clamp(angDiff(t.a, h.face), -turn, turn);
     }
-    if (h.actId === 'beam') {
+    if (h.actId === 'beam' || h.actId === 'arrowstorm') {
       const t = this.aim(9),
-        turn = 3.4 * dt;
+        turn = (h.actId === 'beam' ? 3.4 : 6) * dt;
       h.face += clamp(angDiff(t.a, h.face), -turn, turn);
     }
     if (h.actId !== 'dash' && h.actId !== 'charge') {
@@ -267,7 +270,7 @@ export class Control {
       p = h.pos;
     p.x += h.vel.x * dt;
     p.z += h.vel.z * dt;
-    if (h.actId !== 'slam') {
+    if (h.actId !== 'slam' && h.actId !== 'pounce') {
       g.map.collide(p, 0.32);
       for (const q of g.props)
         if (q.solid && !q.gone) {
