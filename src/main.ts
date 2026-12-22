@@ -14,7 +14,7 @@ import type { MapDef } from './world/maps';
 const query = new URLSearchParams(location.search),
   mobile = matchMedia('(pointer: coarse)').matches,
   stage = $<HTMLCanvasElement>('#game');
-const snd = new Sound(),
+const snd = new Sound(mobile),
   pipe = new Pipeline(stage, mobile),
   input = makeInput(stage, () => snd.unlock()),
   game = new Game(pipe, input, snd, mobile),
@@ -161,8 +161,17 @@ document.addEventListener('visibilitychange', background);
 addEventListener('pagehide', () => store(game.save));
 
 menus.open('title');
-const room = query.get('rom');
-if (room) menus.invite(room);
+const room = query.get('rom'),
+  back = net.memory();
+if (back) menus.rejoin(back.code, back.now);
+else if (room) menus.invite(room);
+/** The system can take the graphics away when memory is short. If it does not come back, start the page again. */
+stage.addEventListener('webglcontextlost', () => {
+  store(game.save);
+  setTimeout(() => {
+    if (!document.hidden && pipe.renderer.getContext().isContextLost()) location.reload();
+  }, 4000);
+});
 if (import.meta.env.DEV || query.has('debug')) Object.assign(window, { dbg: { game, pipe, input, hud, net, menus, frame } });
 void document.fonts.ready.then(() => {
   hud.resize();

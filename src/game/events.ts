@@ -86,7 +86,8 @@ export type Ev =
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
   | { t: 'wave'; n: number; of: number; cursed: boolean }
-  | { t: 'boss'; id: number }
+  /** `q` skips the entrance, for someone who joins while the fight is on. */
+  | { t: 'boss'; id: number; q?: boolean }
   | { t: 'bossdead'; x: number; z: number }
   /** The next place to go (go), or the task that starts there (do). i past the last zone is the boss. */
   | { t: 'zone'; i: number; s: 'go' | 'do' }
@@ -97,7 +98,10 @@ export type Ev =
   | { t: 'clear'; n: number }
   | { t: 'win' }
   | { t: 'lose' }
-  | { t: 'map'; id: MapId; tier: number; seed: number }
+  /** `re` means the team is already there, so a hero coming back carries on the same trip. */
+  | { t: 'map'; id: MapId; tier: number; seed: number; re?: boolean }
+  /** Stand here, `s` seconds into the trip. Sent to a hero who joins along the way. */
+  | { t: 'put'; p: number; x: number; z: number; s: number }
   | { t: 'prop'; id: number; k: PropKind; x: number; z: number; s: number }
   | { t: 'pset'; id: number; s: number }
   | { t: 'pdrop'; k?: string }
@@ -130,8 +134,9 @@ export type Msg =
   | { t: 'evs'; e: Ev[] }
   /** A position packet, sent this way only while the fast channel is not open. */
   | { t: 'pos'; d: number[] }
-  | { t: 'hi'; v: number; look: LookEv }
-  | { t: 'welcome'; p: number; looks: LookEv[] }
+  /** `k` is the same for one browser tab even after a reload, so the host knows who is back. */
+  | { t: 'hi'; v: number; k: string; look: LookEv }
+  | { t: 'welcome'; p: number; looks: LookEv[]; map: Extract<Ev, { t: 'map' }> }
   | { t: 'full'; why: string }
   | { t: 'ping'; at: number }
   | { t: 'pong'; at: number };
