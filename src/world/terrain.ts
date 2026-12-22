@@ -47,37 +47,35 @@ const smin = (a: number, b: number, k: number) => {
   const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1);
   return lerp(b, a, h) - k * h * (1 - h);
 };
-/** Signed distance to the edge of the walkable ground. Negative inside. */
+/** The parts of a map that lie close to the block being baked: clearings as x, z, r and stretches of path as ax, az, ux, uz, 1/len², w. */
+let discs: number[][] = [],
+  strips: number[][] = [];
+const toStrip = (s: number[], x: number, z: number) => {
+  const X = x - s[0],
+    Z = z - s[1],
+    q = (X * s[2] + Z * s[3]) * s[4],
+    t = q < 0 ? 0 : q > 1 ? 1 : q,
+    dx = X - s[2] * t,
+    dz = Z - s[3] * t;
+  return Math.sqrt(dx * dx + dz * dz);
+};
+/** Signed distance to the edge of the walkable ground. Negative inside. Leaves the distance to the nearest path in `way`. */
+let way = 40;
 function edge(x: number, z: number) {
-  const { arena, clearings, paths, seed } = cur;
-  let d = Math.hypot(x, z) - arena;
+  const { arena, clearings, seed } = cur,
+    c0 = Math.sqrt(x * x + z * z);
+  let d = c0 - arena;
+  way = 40;
   if (!clearings) return d;
-  for (const c of clearings) d = smin(d, Math.hypot(x - c.x, z - c.z) - c.r, 2);
-  for (const p of paths ?? [])
-    for (let i = 1; i < p.pts.length; i++) {
-      const [ax, az] = p.pts[i - 1],
-        [bx, bz] = p.pts[i],
-        ux = bx - ax,
-        uz = bz - az,
-        t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1);
-      d = smin(d, Math.hypot(x - ax - ux * t, z - az - uz * t) - p.w, 2);
-    }
+  for (const c of discs) d = smin(d, Math.sqrt((x - c[0]) ** 2 + (z - c[1]) ** 2) - c[2], 2);
+  for (const s of strips) {
+    const l = toStrip(s, x, z);
+    if (l < way) way = l;
+    d = smin(d, l - s[5], 2);
+  }
   // A ragged border everywhere except around the boss, whose attacks expect a true circle.
-  const k = smooth(arena + 1, arena + 5, Math.hypot(x, z));
-  return d > 12 ? d : d + (vnoise(x * 0.24 + seed, z * 0.24 + 31) - 0.5) * 2.6 * k;
-}
-/** Distance to the middle of the nearest path. */
-function track(x: number, z: number) {
-  let d = 40;
-  for (const p of cur.paths ?? [])
-    for (let i = 1; i < p.pts.length; i++) {
-      const [ax, az] = p.pts[i - 1],
-        ux = p.pts[i][0] - ax,
-        uz = p.pts[i][1] - az,
-        t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), 0, 1);
-      d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t));
-    }
-  return d;
+  const k = smooth(arena + 1, arena + 5, c0);
+  return d > 12 || k <= 0 ? d : d + (vnoise(x * 0.24 + seed, z * 0.24 + 31) - 0.5) * 2.6 * k;
 }
 function paved(x: number, z: number) {
   if (!cur.clearings) return 1;
@@ -116,17 +114,48 @@ export function setTerrain(def: TerrainDef) {
   area = new Float32Array(N * N);
   trail = new Float32Array(N * N).fill(40);
   pave = new Float32Array(N * N);
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      const x = (i + 0.5) * cell - size / 2,
-        z = (j + 0.5) * cell - size / 2,
-        d = edge(x, z);
-      area[j * N + i] = Math.min(FAR, d);
-      if (d < 6) {
-        trail[j * N + i] = track(x, z);
-        pave[j * N + i] = paved(x, z);
+  const allDiscs = (def.clearings ?? []).map((c) => [c.x, c.z, c.r]),
+    allStrips = (def.paths ?? []).flatMap((p) =>
+      p.pts.slice(1).map(([bx, bz], i) => {
+        const [ax, az] = p.pts[i],
+          ux = bx - ax,
+          uz = bz - az;
+        return [ax, az, ux, uz, 1 / (ux * ux + uz * uz || 1), p.w];
+      }),
+    ),
+    B = 8,
+    half = B * cell * 0.71;
+  // Block by block, so each spot is only measured against what can reach it.
+  for (let J = 0; J < N; J += B)
+    for (let I = 0; I < N; I += B) {
+      const cx = (I + B / 2) * cell - size / 2,
+        cz = (J + B / 2) * cell - size / 2,
+        dd = allDiscs.map((c) => Math.hypot(cx - c[0], cz - c[1]) - c[2]),
+        ds = allStrips.map((q) => toStrip(q, cx, cz)),
+        least = Math.min(Math.hypot(cx, cz) - def.arena, ...dd, ...ds.map((l, i) => l - allStrips[i][5])),
+        reach = least + half * 2 + 5;
+      if (def.size && least > RIM + 5) {
+        for (let j = J; j < J + B; j++)
+          for (let i = I; i < I + B; i++) {
+            area[j * N + i] = Math.min(FAR, least);
+            grid[j * N + i] = def.rise;
+          }
+        continue;
       }
-      grid[j * N + i] = def.size && d > RIM + 2 ? def.rise : raw(x, z, d);
+      discs = allDiscs.filter((_, i) => dd[i] < reach);
+      strips = allStrips.filter((q, i) => ds[i] - q[5] < reach || ds[i] < 9);
+      for (let j = J; j < J + B; j++)
+        for (let i = I; i < I + B; i++) {
+          const x = (i + 0.5) * cell - size / 2,
+            z = (j + 0.5) * cell - size / 2,
+            d = edge(x, z);
+          area[j * N + i] = Math.min(FAR, d);
+          if (d < 6) {
+            trail[j * N + i] = way;
+            pave[j * N + i] = paved(x, z);
+          }
+          grid[j * N + i] = def.size && d > RIM + 2 ? def.rise : raw(x, z, d);
+        }
     }
 }
 function sample(g: Float32Array, x: number, z: number) {

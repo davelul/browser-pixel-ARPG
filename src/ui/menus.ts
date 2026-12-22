@@ -269,6 +269,7 @@ export class Menus {
   }
   /** Move the focus with a gamepad or the arrow keys: nearest button in the pushed direction. */
   update(dt: number) {
+    if (this.cur === 'lost' && !this.g.allDown()) this.close(true);
     if (!this.cur || this.g.input.mode === 'touch') return;
     this.navT -= dt;
     const p = navigator.getGamepads?.().find((q) => q?.connected),

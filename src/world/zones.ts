@@ -5,7 +5,7 @@ export type Goal = 'waves' | 'nests' | 'hold' | 'hunt';
 export interface Zone extends Clearing {
   name: string;
   goal: Goal;
-  /** Waves to clear, nests to burn, or seconds to hold. */
+  /** Waves to clear (a champion leads the last one of a hunt), nests to burn, or seconds to hold. */
   n: number;
 }
 /** A detour with something worth finding. Never needed to finish. */

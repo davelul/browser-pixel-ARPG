@@ -1,11 +1,15 @@
 import { AFFIX } from '../entities/enemy';
+import { isNest } from '../entities/nests';
 import { spent, ULT } from '../game/data';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { kindOf, RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
+import { heightAt } from '../world/terrain';
 import { SPOTS } from '../world/town';
+import { GOAL } from '../world/zones';
+import { Chart, guide } from './chart';
 import { img, itemIcon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -23,6 +27,9 @@ export class Hud {
   private flow = 0;
   private bubbles = new Map<Hero, { t: number; txt: string }>();
   private rdy: Record<string, number> = {};
+  private chart = new Chart();
+  /** Middle and radius of the round map. */
+  private spot = { x: 0, y: 0, r: 0 };
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
     $('#menuBtn').innerHTML = img('gear');
@@ -43,6 +50,14 @@ export class Hud {
     o.width = innerWidth * r;
     o.height = innerHeight * r;
     this.x.setTransform(r, 0, 0, r, 0, 0);
+    this.place();
+  }
+  /** Low screens get the map beside the buttons, all others below them. */
+  private place() {
+    const b = $('#top').getBoundingClientRect(),
+      low = innerHeight <= 480,
+      m = low || innerWidth <= 760 ? 46 : 68;
+    this.spot = low ? { x: b.left - 14 - m, y: b.top + m, r: m } : { x: b.right - m, y: b.bottom + 14 + m, r: m };
   }
   emote(n: number) {
     $('#emotes').classList.add('hide');
@@ -123,13 +138,23 @@ export class Hud {
     const g = this.g;
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
-      this.banner(
-        w.cursed ? 'Forbannet bølge' : `Bølge ${w.n} av ${w.of}`,
-        w.cursed ? 'De er mange, og de er sinte' : '',
-        w.cursed ? '#ff8a8a' : '',
-      );
-    } else if (e === 'clear') this.banner('Stille igjen', g.wave >= g.waveMax ? 'Noe stort rører på seg' : 'Pust ut et øyeblikk');
-    else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
+      if (w.cursed) this.banner('Forbannet kamp', 'De er mange, og de er sinte', '#ff8a8a');
+      else if (g.map.def.journey?.zones[g.quest.i]?.goal === 'hunt') {
+        if (w.n === w.of) this.banner('Vokteren kommer', 'Fell den, så er stedet deres', '#ffb84a');
+      } else if (w.of > 1 && w.n > 1) this.banner(`Bølge ${w.n} av ${w.of}`, w.n === w.of ? 'Den siste her' : '');
+    } else if (e === 'clear') {
+      const J = g.map.def.journey!,
+        next = J.zones[(d as number) + 1];
+      this.banner('Lykten brenner', next ? `Veien til ${next.name} er åpen` : 'Noe stort rører på seg', '#ffe08a');
+    } else if (e === 'zone') {
+      const q = d as { i: number; s: string },
+        z = g.map.def.journey?.zones[q.i];
+      if (z && q.s === 'do') this.banner(z.name, `${GOAL[z.goal].t}. ${GOAL[z.goal].s}.`);
+    } else if (e === 'side') {
+      const q = d as { i: number; s: number },
+        c = g.map.def.journey!.sides[q.i];
+      this.banner(c.name, q.s ? 'Skatten er din' : 'Noen vokter det som ligger her', q.s ? '#ffe08a' : '#d8a8ff');
+    } else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
     else if (e === 'streak') {
       const n = d as number;
       if (n >= 4) {
@@ -209,18 +234,10 @@ export class Hud {
     this.set('mode', g.mode + g.coop, () => {
       document.body.dataset.mode = g.mode;
       $('#chatBtn').classList.toggle('hide', !g.coop);
+      this.place();
     });
-    this.set(
-      'wv',
-      `${g.mode}|${g.wave}|${g.left}|${!!g.bossE}|${g.won}`,
-      () =>
-        ($('#wave').innerHTML =
-          g.mode === 'town'
-            ? 'Lyktheim'
-            : g.mode === 'run' && g.wave && !g.bossE && !g.won
-              ? `Bølge ${g.wave} av ${g.waveMax}<small>${g.left ? `${g.left} igjen` : 'neste bølge samler seg'}</small>`
-              : ''),
-    );
+    const task = this.task();
+    this.set('wv', task, () => ($('#wave').innerHTML = task));
     const b = g.bossE;
     this.set('bs', b ? (b.hp / b.max).toFixed(3) + (b.shield > 0) + (b.vuln > 0) + g.cine.on : '', () => {
       const e = $('#boss');
@@ -293,6 +310,26 @@ export class Hud {
     if ((this.sayT -= dt) < 0) $('#say').classList.remove('on');
     this.flowT -= dt;
     this.overlay(dt);
+  }
+
+  /** Where we are and what is left to do here, for the top of the screen. */
+  private task() {
+    const g = this.g,
+      J = g.map.def.journey,
+      two = (a: string, b: string) => `${a}<small>${b}</small>`;
+    if (g.mode === 'town') return 'Lyktheim';
+    if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
+    const to = guide(g),
+      z = J.zones[g.quest.i];
+    if (to) return two(z ? z.name : 'Siste kamp', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m igjen` : 'Du er framme');
+    if (!z) return '';
+    if (z.goal === 'hold') return two('Vokt lykten', `${Math.floor(g.prog * 100)} %`);
+    if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
+    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
+    return two(
+      z.goal === 'waves' ? `Bølge ${Math.max(1, g.wave)} av ${z.n}` : 'Rydd opp',
+      g.left ? `${g.left} igjen` : 'Neste bølge samler seg',
+    );
   }
 
   private text(t: string, x: number, y: number, size: number, col: string, edge = '#120c0c') {
@@ -391,8 +428,12 @@ export class Hud {
           x.fillRect(q.x - 26 + i * 11, q.y, 8, 4);
         }
       }
-      if (g.mode === 'run') this.arrows(S);
-      else this.signs(S);
+      if (g.mode === 'run') {
+        this.arrows(S);
+        if (!(g.bossE && innerWidth < innerHeight)) {
+          this.chart.draw(x, g, this.spot.x, this.spot.y, this.spot.r);
+        }
+      } else this.signs(S);
     }
     for (const p of g.pops) {
       P.toScreen(p.p, q);
@@ -483,7 +524,42 @@ export class Hud {
       };
     for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
     if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
-    else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
+    else if (g.nests) {
+      for (const e of g.enemies) if (isNest(e.kind)) mark(e.pos.x, e.pos.z, 0.8, '#ff5a4a');
+    } else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
+    const to = guide(g);
+    if (to && !(to.far <= 0)) {
+      // golden chevrons that run from the hero towards the next place
+      const p = g.me.pos,
+        L = Math.hypot(to.x - p.x, to.z - p.z) || 1,
+        ux = (to.x - p.x) / L,
+        uz = (to.z - p.z) / L,
+        t = (performance.now() / 700) % 1;
+      if (L > 3)
+        for (let i = 0; i < 3; i++) {
+          const k = 1.7 + (i + t) * 0.75,
+            y = heightAt(p.x + ux * k, p.z + uz * k) + 0.06;
+          const c = [
+            [0.24, 0],
+            [-0.12, 0.3],
+            [-0.02, 0],
+            [-0.12, -0.3],
+          ].map(([f, w]) => {
+            g.pipe.toScreen({ x: p.x + ux * (k + f) - uz * w, y, z: p.z + uz * (k + f) + ux * w } as never, q);
+            return [q.x, q.y];
+          });
+          x.globalAlpha = Math.sin(((i + t) / 3) * Math.PI) * 0.85;
+          x.fillStyle = '#ffd86a';
+          x.strokeStyle = '#1a120a';
+          x.lineWidth = 2;
+          x.beginPath();
+          c.forEach(([a, b], n) => (n ? x.lineTo(a, b) : x.moveTo(a, b)));
+          x.closePath();
+          x.stroke();
+          x.fill();
+        }
+      x.globalAlpha = 1;
+    }
     for (const d of g.loot.drops) if (d.it && d.it.rar >= 3 && d.land) mark(d.m.position.x, d.m.position.z, 0.6, RARITY[d.it.rar].col);
   }
 }

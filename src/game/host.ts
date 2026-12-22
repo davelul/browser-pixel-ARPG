@@ -360,7 +360,13 @@ export class Host implements Arena {
       z = this.zones[this.zi];
     this.queue = [];
     this.send(Math.round((7 + this.zi * 1.6 + this.wave * 3 + d.lvl * 0.3 + this.tier * 2) * this.crowd), this.elites);
-    this.g.emit({ t: 'wave', n: this.wave, of: z.goal === 'waves' ? z.n : 1, cursed: this.cursed });
+    if (z.goal === 'hunt' && this.wave === z.n) {
+      const big = d.foes.filter((f) => f[0] !== 'gold' && f[0] !== 'maw');
+      // First, so a full field cannot keep the champion waiting.
+      this.queue.unshift({ k: big[big.length - 1][0], at: 2.2, a: pick(AFFIXES), s: CHAMP });
+      this.queue.sort((a, b) => a.at - b.at);
+    }
+    this.g.emit({ t: 'wave', n: this.wave, of: z.goal === 'waves' || z.goal === 'hunt' ? z.n : 1, cursed: this.cursed });
     this.phase = 'fight';
   }
   /** Somebody stepped into the place we are here for. */
@@ -382,12 +388,6 @@ export class Host implements Arena {
       this.nestT = 3;
     }
     this.next();
-    if (z.goal === 'hunt') {
-      const big = d.foes.filter((f) => f[0] !== 'gold' && f[0] !== 'maw');
-      // First, so a full field cannot keep the champion waiting.
-      this.queue.unshift({ k: big[big.length - 1][0], at: 2.2, a: pick(AFFIXES), s: CHAMP });
-      this.queue.sort((a, b) => a.at - b.at);
-    }
   }
   /** The place is won: light it, open the way and point to the next. */
   private finish() {
@@ -606,7 +606,7 @@ export class Host implements Arena {
       }
     }
     if (this.left) return;
-    if (z.goal === 'waves' && this.wave < z.n) {
+    if ((z.goal === 'waves' || z.goal === 'hunt') && this.wave < z.n) {
       this.phase = 'breath';
       this.t = g.quick ? 0.3 : 2.4;
     } else this.finish();
