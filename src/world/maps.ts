@@ -5,7 +5,7 @@ import type { TerrainDef } from './terrain';
 import type { GateLook } from './gate';
 import { buildFrost, buildHav, buildKrone, buildSand, buildStorm } from './farlands';
 import { TITLE_MAP } from './title';
-import { buildTown, POND } from './town';
+import { buildTown, POND, terrace } from './town';
 import { buildAvgrunn, buildGloed, buildGrav, buildSol, buildSopp, ROAD } from './wilds';
 import { wild, type Journey } from './zones';
 
@@ -95,22 +95,24 @@ export const MAPS: Record<MapId, MapDef> = {
       basins: [[POND[0], POND[1], POND[2], POND[3], 0.3, -Math.PI / 4]],
       rough: 0.3,
       rise: 0.5,
+      lift: terrace,
     },
     grass: 15000,
     ambient: 'town',
     look: {
-      sun: [-0.82, 0.5, 0.2],
-      sunCol: [1.75, 0.92, 0.55],
-      hi: [0.2, 0.25, 0.46],
-      lo: [0.12, 0.12, 0.2],
-      fog: [0.07, 0.085, 0.16],
-      fogR: [24, 42, 0.9],
-      sky: ['#3a3f6a', '#d89a6a'],
+      // blue hour: the sky is the big soft light, the sun only a last streak across roofs and stones
+      sun: [-0.86, 0.42, 0.28],
+      sunCol: [0.62, 0.36, 0.32],
+      hi: [0.17, 0.26, 0.45],
+      lo: [0.055, 0.075, 0.15],
+      fog: [0.045, 0.075, 0.15],
+      fogR: [20, 42, 0.92],
+      sky: ['#24365a', '#8a86a0'],
       env: ['#141526', '#c79a86'],
-      grass: GRASS.sol,
-      dirt: ['#463c38', '#5c5048'],
-      stone: ['#5c5860', '#78717a'],
-      moss: '#41583a',
+      grass: ['#16332c', '#2f5638', '#4d6a3a'],
+      dirt: ['#33302f', '#453f3b'],
+      stone: ['#4c525c', '#6c7078'],
+      moss: '#2f4a34',
       water: ['#3f6d74', '#173a4e'],
       ground: 5,
       fluid: 0,
@@ -120,10 +122,10 @@ export const MAPS: Record<MapId, MapDef> = {
       grade: {
         shaft: [0.13, 0.07, 0.05],
         lo: [0.86, 0.94, 1.24],
-        hi: [1.08, 1.0, 0.88],
-        exp: 1.06,
-        sat: 1.18,
-        vig: 0.46,
+        hi: [1.1, 1.0, 0.86],
+        exp: 1.12,
+        sat: 1.08,
+        vig: 0.55,
       },
       heroLight: 0.3,
       flowers: ['#e8dcc0', '#c05a78', '#e0a030'],
