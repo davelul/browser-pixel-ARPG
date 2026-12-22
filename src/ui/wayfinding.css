@@ -1,4 +1,4 @@
-/* What is worth doing in town. The box also covers the round map, so a press on either opens the big one. */
+/* What is worth doing in town. A press here or on the round map opens the big map. */
 #way {
   position: absolute;
   left: 50%;
@@ -20,14 +20,13 @@
 #way:empty {
   display: none;
 }
-#way::after {
-  content: '';
-  position: fixed;
-  left: calc(var(--mx, 0px) - var(--mr, 0px));
-  top: calc(var(--my, 0px) - var(--mr, 0px));
-  width: calc(var(--mr, 0px) * 2);
-  height: calc(var(--mr, 0px) * 2);
+#waydot {
+  position: absolute;
+  padding: 0;
   border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
 }
 #way img {
   width: 34px;

@@ -70,6 +70,8 @@ export function errands(g: Game): { id: SpotId; why: string }[] {
 /** Helps the hero find the way in town: signs over the keepers, a map, and a golden trail to what is worth doing. */
 export class Wayfinder {
   private bar = document.createElement('div');
+  /** Lies unseen over the round map, so it can be pressed. */
+  private dot = document.createElement('button');
   private panel = document.createElement('div');
   private big = document.createElement('canvas');
   private open = false;
@@ -84,6 +86,7 @@ export class Wayfinder {
   private t = 0;
   private line: P[] = [];
   private html = '';
+  private place = '';
   /** Parts of the screen that belong to the bars and buttons, as left, top, right, bottom. */
   private taken: number[][] = [];
   /** Where signs stand this frame, so chatter in the street can keep off them. */
@@ -91,11 +94,14 @@ export class Wayfinder {
 
   constructor(private g: Game) {
     this.bar.id = 'way';
+    this.dot.id = 'waydot';
+    this.dot.className = 'hide';
+    this.dot.ariaLabel = 'Town map';
     this.panel.id = 'waymap';
     this.panel.className = 'hide';
-    document.querySelector('#hud')!.append(this.bar);
+    document.querySelector('#hud')!.append(this.bar, this.dot);
     document.body.append(this.panel);
-    this.bar.addEventListener('click', () => this.toggle());
+    for (const b of [this.bar, this.dot]) b.addEventListener('click', () => this.toggle());
     this.panel.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-to]');
       if (b) this.go(b.dataset.to as SpotId);
@@ -281,9 +287,9 @@ export class Wayfinder {
     this.trail(x, S * 0.85);
     this.signs(x, S, spot, write);
     this.chart(x, spot.x, spot.y, spot.r, false);
-    this.bar.style.setProperty('--mx', `${spot.x}px`);
-    this.bar.style.setProperty('--my', `${spot.y}px`);
-    this.bar.style.setProperty('--mr', `${spot.r}px`);
+    const place = `left:${spot.x - spot.r}px;top:${spot.y - spot.r}px;width:${spot.r * 2}px;height:${spot.r * 2}px`;
+    if (place !== this.place) this.dot.style.cssText = this.place = place;
+    this.dot.classList.remove('hide');
     if (this.open) {
       const w = this.big.clientWidth || 380,
         r = Math.min(devicePixelRatio || 1, 2);
@@ -295,6 +301,7 @@ export class Wayfinder {
     }
   }
   hide() {
+    this.dot.classList.add('hide');
     if (this.open) this.toggle(false);
     if (this.html) this.bar.innerHTML = this.html = '';
   }
