@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Haz } from '../combat/hazards';
 import { crashes, struck } from '../combat/impact';
 import { pick, rnd } from '../engine/util';
@@ -11,6 +12,7 @@ import type { Game } from './game';
 
 export type Phase = 'off' | 'intro' | 'roam' | 'fight' | 'breath' | 'rest' | 'boss' | 'won' | 'lost';
 /** Nests and lanterns draw monsters without end. After this many (more in a team) the rest carry nothing, so waiting there never pays. */
+const STILL = new THREE.Vector3();
 const RICH = { nests: 45, hold: 90 };
 /** How many times a team may rise again on one trip. */
 export const RISES = 2;
@@ -548,7 +550,10 @@ export class Host implements Arena {
 
   update(dt: number) {
     const g = this.g;
-    this.heroes = [...g.heroes.values()].filter((h) => h.alive);
+    // The enemies go for the spot where a hidden hero was last seen, or for the shadow that calls them.
+    this.heroes = [...g.heroes.values()]
+      .filter((h) => h.alive)
+      .map((h) => (h.buff.veil > 0 || h.buff.lure > 0 ? { id: h.id, pos: h.decoy, vel: STILL, alive: true, aggro: h.aggro } : h));
     if (this.phase === 'off') return;
     this.t -= dt;
     this.burnT -= dt;

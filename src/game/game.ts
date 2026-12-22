@@ -3,6 +3,9 @@ import type { Sound } from '../audio';
 import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
 import { showBreak, showSlam } from '../combat/impact';
+import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
+import '../combat/rogue';
+import '../combat/archer';
 import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
@@ -429,7 +432,13 @@ export class Game {
           h.forms[e.a] = e.n;
           h.run(e.a, MOVES[e.a](h, this, e));
           spellCast(this, h, e);
+          classAct(this, h, e);
         }
+        break;
+      }
+      case 'veil': {
+        const h = hero(e.p);
+        if (h?.alive) veil(this, h, e.n);
         break;
       }
       case 'fuse': {
@@ -1330,6 +1339,7 @@ export class Game {
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
       talentKill(this, me, e, p);
+      classKill(this, me, e, p);
       powerKill(this, me, p);
       this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
       this.kick(v.x, v.z, Math.min(9, v.f + 1));
@@ -1885,6 +1895,11 @@ export class Game {
         this.snd.play('epic');
         this.pop(h.pos, 'SISTE SKANSE', '#7ac8ff', 1.2);
       }
+      if (S.t('escape')) {
+        h.standCd = 40;
+        h.inv = 1;
+        hide(this, h, 4);
+      }
       if (S.t('refuge')) {
         h.standCd = 40;
         h.inv = 1;
@@ -1925,6 +1940,7 @@ export class Game {
     if (this.run) this.run.perfect++;
     const S = h.sheet;
     powerPerfect(this, h);
+    classPerfect(this, h);
     if (S.uniq.has('raven')) {
       const near = this.enemies
         .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
@@ -2179,6 +2195,7 @@ export class Game {
       return;
     }
     powerTick(this, me, dt);
+    classTick(this, me, dt);
     if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];

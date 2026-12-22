@@ -85,6 +85,8 @@ export type Ev =
   | { t: 'brk'; id: number }
   /** Two elements cast after one another made formula k, at level n. */
   | { t: 'fuse'; p: number; k: FuseId; x: number; z: number; n: number }
+  /** The rogue goes out of sight for `n` seconds. */
+  | { t: 'veil'; p: number; n: number }
   | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }

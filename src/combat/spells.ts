@@ -17,7 +17,7 @@ import { EL, type Hit, type RGB } from './combat';
 import { melee } from './weapons';
 
 /** The abilities learnt from bosses and at higher levels. Each one runs on every machine, and only the owner's hits count. */
-const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
+export const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
   on = (x: number, z: number, up = 0) => v3(x, heightAt(x, z) + up, z),
   col = (c: RGB, k = 1) => new THREE.Color(...c).multiplyScalar(k),
   vec = (c: RGB, k = 1) => new THREE.Vector3(...c).multiplyScalar(k),
@@ -30,7 +30,7 @@ const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
       .map((o) => o.e),
   chest = (e: Enemy) => v3(e.pos.x, e.pos.y + Math.min(1.2, e.r * 1.3), e.pos.z);
 /** Something that lives for T seconds beside the hero's own movement. */
-const during = (g: Game, T: number, f: (t: number, dt: number) => void | false, end?: () => void) => {
+export const during = (g: Game, T: number, f: (t: number, dt: number) => void | false, end?: () => void) => {
   let t = 0;
   g.jobs.push((dt) => {
     t += dt;
@@ -40,7 +40,7 @@ const during = (g: Game, T: number, f: (t: number, dt: number) => void | false, 
   });
 };
 /** Calls back every `gap` seconds, however long the frames are. */
-const beat = (gap: number, f: (n: number) => void, wait = 0) => {
+export const beat = (gap: number, f: (n: number) => void, wait = 0) => {
   let t = wait,
     n = 0;
   return (dt: number) => {
@@ -50,7 +50,7 @@ const beat = (gap: number, f: (n: number) => void, wait = 0) => {
     }
   };
 };
-const sparks = (g: Game, p: THREE.Vector3, r: number, c: RGB, up = 1, shape: number = SHAPE.PIXEL) => {
+export const sparks = (g: Game, p: THREE.Vector3, r: number, c: RGB, up = 1, shape: number = SHAPE.PIXEL) => {
   const a = rnd(6.28),
     d = rnd(r);
   g.fx.parts.add({
@@ -68,9 +68,24 @@ const sparks = (g: Game, p: THREE.Vector3, r: number, c: RGB, up = 1, shape: num
   });
 };
 
+/** A column of light that narrows and goes out. */
+export const pillar = (g: Game, p: THREE.Vector3, c: RGB, w: number, h: number, T: number) => {
+  const m = g.fx.beam(new THREE.Color(...c));
+  m.position.copy(p);
+  during(
+    g,
+    T,
+    (t) => {
+      m.scale.set(w * (1 - (t / T) ** 2), h, 1);
+      m.material.uniforms.uK.value = 1 - t / T;
+    },
+    () => g.fx.drop({ m }),
+  );
+};
+
 // ------------------------------------------------------------------ solid things
 const GEO: Record<string, THREE.BufferGeometry> = {};
-const merged = (...p: THREE.BufferGeometry[]) => mergeGeometries(p)!;
+export const merged = (...p: THREE.BufferGeometry[]) => mergeGeometries(p)!;
 const geo = (k: 'snow' | 'stone' | 'pole' | 'blade' | 'cloth') =>
   (GEO[k] ??=
     k === 'snow'
@@ -99,13 +114,13 @@ const geo = (k: 'snow' | 'stone' | 'pole' | 'blade' | 'cloth') =>
                 part(new THREE.OctahedronGeometry(0.2).scale(1, 1.2, 0.2).translate(0.62, 2.1, 0), '#ffd86a', { flat: true, emis: 0.5 }),
               )
             : part(new THREE.CylinderGeometry(0.05, 0.06, 2.6, 6).translate(0, 1.3, 0), '#8a6238', { flat: true }));
-interface Thing {
+export interface Thing {
   m: THREE.Mesh;
   u: SolidU;
   gone: () => void;
 }
 /** One mesh for the length of one cast. */
-const thing = (g: Game, q: THREE.BufferGeometry): Thing => {
+export const thing = (g: Game, q: THREE.BufferGeometry): Thing => {
   const u = solidUniforms(),
     mat = solidMat(u),
     m = new THREE.Mesh(q, mat);
@@ -124,7 +139,7 @@ const thing = (g: Game, q: THREE.BufferGeometry): Thing => {
 const ghostBlade = (g: Game): Thing => thing(g, geo('blade'));
 
 /** A crescent that flies: used by Ragnarok. */
-const bow = (g: Game, h: Hero, a: number, hit: Hit, c: RGB) => {
+export const bow = (g: Game, h: Hero, a: number, hit: Hit, c: RGB) => {
   const p = h.pos.clone().setY(h.pos.y + 0.8),
     set = new Set<unknown>(),
     dx = Math.sin(a),
