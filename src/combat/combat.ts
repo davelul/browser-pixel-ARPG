@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
 import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
+import { ORB } from '../fx/orbs';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
 import type { Game } from '../game/game';
@@ -318,11 +319,18 @@ export class Combat {
   strike(h: Hero, p: THREE.Vector3, r: number, hit: Hit) {
     const g = this.g,
       q = v3(p.x, heightAt(p.x, p.z), p.z);
-    g.fx.zaps.add(v3(q.x + rnd(-1.4, 1.4), q.y + 9, q.z + rnd(-1.4, 1.4)), q, new THREE.Color(1.2, 1.5, 3.8), 0.16, 0.3);
+    const sky = v3(q.x + rnd(-1.4, 1.4), q.y + 9, q.z + rnd(-1.4, 1.4)),
+      c = new THREE.Color(1.2, 1.5, 3.8);
+    g.fx.zaps.add(sky, q, c, 0.2, 0.32);
+    for (let i = 0; i < 3; i++) {
+      const a = rnd(6.28);
+      g.fx.zaps.add(q, v3(q.x + Math.cos(a) * r * 1.2, q.y + 0.1, q.z + Math.sin(a) * r * 1.2), c, 0.06, 0.26);
+    }
+    g.fx.orbs.add({ kind: ORB.PLASMA, x: q.x, y: q.y + 0.35, z: q.z, size: r * 0.75, col: c, life: 0.22 });
     g.fx.disc(DISC.SCORCH, q, r * 1.1, 1.8, new THREE.Color(1.2, 1.5, 3.6));
-    g.fx.disc(DISC.WAVE, q, r * 1.6, 0.3, new THREE.Color(1, 1.2, 2.8));
-    g.fx.flash(q.clone().setY(q.y + 1), 7, 0.3, [1.8, 2.2, 5.5]);
-    g.fx.parts.burst(12, q, 5, 6, { life: 0.4, grav: 9, s0: 0.09, s1: 0.03, stretch: 0.2, r: 1.4, g: 1.7, b: 3.8 });
+    g.fx.disc(DISC.RAYS, q, r * 1.7, 0.35, new THREE.Color(1.2, 1.5, 3.4));
+    g.fx.flash(q.clone().setY(q.y + 1), 7, 0.3, [1.6, 2, 5]);
+    g.fx.parts.burst(14, q, 5, 6, { life: 0.4, grav: 9, s0: 0.1, s1: 0.03, stretch: 0.22, r: 1.4, g: 1.7, b: 3.8 });
     g.snd.play('zap', 0.8, 0.7);
     g.snd.play('thunder', 0.7);
     this.shake(q, 5);
@@ -382,25 +390,32 @@ export class Combat {
   }
   bolt(a: THREE.Vector3, b: THREE.Vector3, c: RGB = [1.2, 1.5, 3.6]) {
     const P = this.g.fx.parts,
-      n = Math.max(3, Math.round(a.distanceTo(b) * 1.2));
-    this.g.fx.zaps.add(a, b, new THREE.Color(...c));
+      n = Math.max(3, Math.round(a.distanceTo(b) * 0.9)),
+      col = new THREE.Color(...c);
+    this.g.fx.zaps.add(a, b, col, 0.18);
+    this.g.fx.orbs.add({ kind: ORB.PLASMA, x: b.x, y: b.y, z: b.z, size: 0.5, col, life: 0.2 });
     for (let i = 0; i <= n; i++) {
       const p = a.clone().lerp(b, i / n),
-        j = 0.24 * Math.sin((i / n) * 3.14);
+        q = rnd(6.28),
+        v = rnd(1, 3.5);
       P.add({
-        x: p.x + rnd(-j, j),
-        y: p.y + rnd(-j, j),
-        z: p.z + rnd(-j, j),
-        life: rnd(0.08, 0.2),
-        s0: 0.24,
-        s1: 0.05,
-        shape: i % 3 ? SHAPE.PIXEL : SHAPE.SPARK,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        vx: Math.cos(q) * v,
+        vy: rnd(-1, 3),
+        vz: Math.sin(q) * v,
+        grav: 7,
+        life: rnd(0.15, 0.4),
+        s0: 0.07,
+        s1: 0.02,
+        stretch: 0.3,
         r: c[0],
         g: c[1],
         b: c[2],
       });
     }
-    this.g.fx.flash(b, 3.5, 0.2, [c[0] * 0.9, c[1] * 0.9, c[2] * 0.9]);
+    this.g.fx.flash(b, 3.5, 0.2, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]);
   }
 
   // ------------------------------------------------------------------ looks
@@ -446,44 +461,45 @@ export class Combat {
       x: hx.x,
       y: hx.y,
       z: hx.z,
-      life: 0.11,
-      s0: (crit ? 1.8 : 1.1) * k,
-      s1: 0.4,
+      life: 0.13,
+      s0: (crit ? 2 : 1.2) * k,
+      s1: 0.5,
       shape: SHAPE.SPARK,
       rot: rnd(3),
-      r: c[0] * 0.8,
-      g: c[1] * 0.8,
-      b: c[2] * 0.8,
+      r: c[0] * 0.75,
+      g: c[1] * 0.75,
+      b: c[2] * 0.75,
     });
-    f.parts.add({
-      x: hx.x,
-      y: hx.y,
-      z: hx.z,
-      life: 0.1,
-      s0: k,
-      s1: 0.4,
-      shape: SHAPE.GLOW,
-      r: c[0] * 0.45,
-      g: c[1] * 0.45,
-      b: c[2] * 0.45,
-      a: 0.6,
-    });
-    for (let i = 0; i < (crit ? 11 : 5) * k; i++) {
-      const q = a + rnd(-1, 1),
-        v = rnd(3, 9);
+    if (el === 'fire' || el === 'arcane' || crit)
+      f.orbs.add({
+        kind: el === 'fire' ? ORB.BLAST : ORB.SHELL,
+        x: hx.x,
+        y: hx.y,
+        z: hx.z,
+        size: (crit ? 0.95 : 0.6) * Math.min(1.3, k),
+        col: c,
+        life: el === 'fire' ? 0.4 : 0.22,
+        k: 0.9,
+      });
+    if (el === 'arc') f.orbs.add({ kind: ORB.PLASMA, x: hx.x, y: hx.y, z: hx.z, size: 0.55 * Math.min(1.3, k), col: c, life: 0.18 });
+    const cold = el === 'ice';
+    for (let i = 0; i < (crit ? 12 : 6) * k; i++) {
+      const q = a + rnd(-0.9, 0.9),
+        v = rnd(3, 10);
       f.parts.add({
         x: hx.x,
         y: hx.y,
         z: hx.z,
         vx: Math.sin(q) * v,
         vz: Math.cos(q) * v,
-        vy: rnd(0, 4),
-        drag: 5,
-        grav: 7,
-        life: rnd(0.15, 0.35),
-        s0: 0.06,
+        vy: rnd(0, 4.5),
+        drag: 4,
+        grav: 9,
+        life: rnd(0.18, 0.42),
+        s0: cold ? 0.2 : 0.075,
         s1: 0.03,
-        stretch: 0.3,
+        stretch: cold ? 0.08 : 0.32,
+        shape: cold ? SHAPE.SHARD : SHAPE.PIXEL,
         r: c[0],
         g: c[1],
         b: c[2],
@@ -498,79 +514,110 @@ export class Combat {
       col = new THREE.Color(...c),
       q = v3(p.x, heightAt(p.x, p.z) + 0.15, p.z),
       P = f.parts;
-    f.disc(DISC.WAVE, q, r * 1.3, 0.5, col.clone().multiplyScalar(0.7 * Math.min(1, 3 / r)));
-    f.flash(q.clone().setY(q.y + 0.7), r * 2.4, 0.4, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]);
-    const wet = waterDepth(p.x, p.z) > 0.03;
-    if (el === 'fire' || el === 'arc') f.disc(DISC.SCORCH, q, r * 0.85, 3.6, col.clone().multiplyScalar(0.7));
+    const wet = waterDepth(p.x, p.z) > 0.03,
+      up = q.y + r * 0.28,
+      dim = Math.min(1, 3 / r);
+    f.disc(DISC.WAVE, q, r * 1.35, 0.5, col.clone().multiplyScalar(0.75 * dim));
+    f.disc(DISC.RAYS, q, r * 1.5, 0.4, col.clone().multiplyScalar(0.8 * dim));
+    f.flash(q.clone().setY(q.y + 0.7), r * 2.4, 0.4, [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65]);
+    if (el === 'fire' || el === 'arc') f.disc(DISC.SCORCH, q, r * 0.95, 3.6, col.clone().multiplyScalar(0.8));
     if (el === 'ice') f.chunks.ring(q, r * 0.7, Math.round(5 + r * 2.4), 0.45 + r * 0.16);
     if (!wet && el !== 'ice' && r > 1.5) f.chunks.burst(q, Math.round(3 * r * k), r * 2, 4 + r, 0.07 + r * 0.014);
-    if (el === 'arc')
-      for (let i = 0; i < 3 + r; i++) {
-        const a = rnd(6.28);
-        f.zaps.add(q, v3(q.x + Math.cos(a) * r, q.y + rnd(0, 0.7), q.z + Math.sin(a) * r), col, 0.07, 0.22);
-      }
-    if (el === 'fire')
-      for (let i = 0; i < 5 * r * k; i++) {
-        // the fireball itself, then the smoke it turns into
+    if (el === 'fire') {
+      // One big ball with smaller ones bursting out of its sides, then tongues of flame and embers
+      f.orbs.add({ kind: ORB.BLAST, x: q.x, y: up, z: q.z, size: r * 0.82, col: c, life: 0.62 + r * 0.05 });
+      for (let i = 0; i < Math.min(5, 1 + r * k); i++) {
         const a = rnd(6.28),
-          d = rnd(0.1, 0.55) * r;
+          d = r * rnd(0.4, 0.7);
+        f.orbs.add({
+          kind: ORB.BLAST,
+          x: q.x + Math.cos(a) * d,
+          y: q.y + rnd(0.15, 0.5) * r,
+          z: q.z + Math.sin(a) * d,
+          size: r * rnd(0.3, 0.48),
+          col: c,
+          life: rnd(0.45, 0.8),
+        });
+      }
+      for (let i = 0; i < 4 * r * k; i++) {
+        const a = rnd(6.28),
+          d = rnd(0.3, 0.95) * r;
         P.add({
           x: q.x + Math.cos(a) * d,
-          y: q.y + rnd(0.1, 0.6) * r * 0.6,
+          y: q.y + rnd(0, 0.3),
           z: q.z + Math.sin(a) * d,
-          vy: rnd(1, 3.2),
-          life: rnd(0.25, 0.5),
+          vx: Math.cos(a) * 1.2,
+          vz: Math.sin(a) * 1.2,
+          vy: rnd(0.8, 2.6),
+          drag: 1,
+          life: rnd(0.35, 0.8),
           s0: r * rnd(0.35, 0.6),
-          s1: 0.1,
+          s1: 0.2,
           shape: SHAPE.FLAME,
-          r: 1.5,
-          g: 0.5,
-          b: 0.07,
+          r: 3,
+          g: 1,
+          b: 0.16,
         });
-        if (i % 2)
-          P.add({
-            x: q.x + Math.cos(a) * d,
-            y: q.y + 0.7,
-            z: q.z + Math.sin(a) * d,
-            vy: rnd(1.4, 2.8),
-            life: rnd(0.8, 1.5),
-            s0: 0.4,
-            s1: r * 0.7,
-            drag: 1,
-            shape: SHAPE.PUFF,
-            add: 0,
-            r: 0.09,
-            g: 0.075,
-            b: 0.075,
-            a: 0.6,
-          });
       }
+    } else if (el === 'arc') {
+      f.orbs.add({ kind: ORB.PLASMA, x: q.x, y: up, z: q.z, size: r * 0.8, col: c, life: 0.35 });
+      for (let i = 0; i < 3 + r; i++) {
+        const a = rnd(6.28);
+        f.zaps.add(q, v3(q.x + Math.cos(a) * r, q.y + rnd(0, 0.7), q.z + Math.sin(a) * r), col, 0.09, 0.26);
+      }
+    } else if (el === 'arcane') {
+      f.orbs.add({ kind: ORB.BLAST, x: q.x, y: up, z: q.z, size: r * 0.62, col: c, life: 0.45 });
+      f.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: r, col: c, life: 0.45 });
+      for (let i = 0; i < 4 * r * k; i++) {
+        const a = rnd(6.28),
+          d = rnd(0.2, 0.9) * r;
+        P.add({
+          x: q.x + Math.cos(a) * d,
+          y: q.y + rnd(0.2, 0.8),
+          z: q.z + Math.sin(a) * d,
+          vy: rnd(1, 3),
+          drag: 1.5,
+          sway: 0.8,
+          life: rnd(0.5, 1),
+          s0: 0.32,
+          s1: 0.12,
+          shape: SHAPE.GLYPH,
+          r: c[0],
+          g: c[1],
+          b: c[2],
+        });
+      }
+    } else if (el === 'ice') f.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: r * 1.05, col: c, life: 0.45, k: 1.2 });
+    else f.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: r * 0.95, col: c, life: 0.38, k: 0.55 });
     if (r > 2) {
-      f.disc(DISC.CRACK, q, r * 0.9, 2.6, col.clone().multiplyScalar(0.6));
+      f.disc(DISC.CRACK, q, r * 0.95, 2.6, col.clone().multiplyScalar(0.7));
       this.shake(p, r * 2 * k);
       this.g.shock(q, 0.5 * k);
     }
-    P.burst(Math.round(14 * r * k), q, r * 2.4, 4, {
-      life: 0.5,
-      drag: 3,
-      s0: 0.24,
-      s1: 0.04,
-      shape: el === 'fire' ? SHAPE.FLAME : el === 'ice' ? SHAPE.SNOW : SHAPE.PIXEL,
+    // What is thrown out: embers, splinters or sparks
+    P.burst(Math.round(11 * r * k), q, r * 2.7, 5.5, {
+      life: 0.65,
+      drag: 2,
+      grav: el === 'arcane' ? 1 : 9,
+      s0: el === 'ice' ? 0.3 : 0.1,
+      s1: el === 'ice' ? 0.12 : 0.025,
+      stretch: el === 'ice' ? 0.06 : 0.22,
+      shape: el === 'ice' ? SHAPE.SHARD : SHAPE.PIXEL,
       r: c[0],
       g: c[1],
       b: c[2],
     });
-    P.burst(Math.round(6 * r * k), q, r * 1.8, 2, {
+    P.burst(Math.round(5 * r * k), q, r * 1.9, 1.6, {
       shape: SHAPE.PUFF,
-      add: 0.1,
-      life: 0.8,
+      add: 0,
+      life: 1,
       drag: 3,
-      s0: 0.35,
-      s1: 1.2,
-      r: 0.2 + c[0] * 0.03,
-      g: 0.18 + c[1] * 0.03,
-      b: 0.17 + c[2] * 0.03,
-      a: 0.6,
+      s0: 0.5,
+      s1: 0.7 + r * 0.35,
+      r: 0.15 + c[0] * 0.02,
+      g: 0.13 + c[1] * 0.02,
+      b: 0.13 + c[2] * 0.02,
+      a: 0.55,
     });
     this.g.snd.play(el === 'ice' ? 'ice' : 'boom', Math.min(0.9, 0.25 + r * 0.14), 1.35 - r * 0.1);
     this.g.map?.grass?.cut(p.x, p.z, r, 0, 9, []);
@@ -613,9 +660,9 @@ export class Combat {
             y: y + 0.1,
             z: zz,
             vy: rnd(0.8, 2.4),
-            life: 0.6,
-            s0: rnd(0.25, 0.5),
-            s1: 0.05,
+            life: rnd(0.5, 0.9),
+            s0: rnd(0.6, 1.1),
+            s1: 0.25,
             shape: SHAPE.FLAME,
             r: 3.1,
             g: 1.05,
@@ -623,7 +670,34 @@ export class Combat {
           });
         else if (z.kind === 'poison') P.add({ x, y, z: zz, vy: rnd(0.3, 1), life: 0.9, s0: 0.14, s1: 0.05, r: 0.7, g: 2.3, b: 0.5 });
         else if (z.kind === 'bubble')
-          P.add({ x, y: y + rnd(0, 1.6), z: zz, vy: 0.12, life: 1.2, s0: 0.07, s1: 0.07, r: 1.6, g: 1.2, b: 3 });
+          P.add({ x, y: y + rnd(0, 1.6), z: zz, vy: 0.12, life: 1.2, s0: 0.2, s1: 0.2, shape: SHAPE.GLYPH, r: 1.6, g: 1.2, b: 3 });
+        else if (z.kind === 'ice')
+          P.add({
+            x,
+            y: y + 0.1,
+            z: zz,
+            vy: rnd(0.2, 0.7),
+            sway: 0.6,
+            life: 1.1,
+            s0: 0.16,
+            s1: 0.05,
+            shape: SHAPE.SNOW,
+            r: 1.1,
+            g: 2.2,
+            b: 3,
+          });
+      }
+      if (z.kind === 'bubble') {
+        const u = Math.min(1, z.t * 5, (z.dur - z.t) * 3);
+        f.orbs.keep(z, {
+          kind: ORB.DOME,
+          x: z.p.x,
+          y: heightAt(z.p.x, z.p.z),
+          z: z.p.z,
+          size: z.r * (0.7 + 0.3 * u),
+          col: [1.6, 1.0, 3],
+          k: u,
+        });
       }
       f.light(
         v3(z.p.x, 0.7, z.p.z),
@@ -707,43 +781,51 @@ export class Combat {
       z = s.size ?? 1,
       look = s.look ?? 'bolt',
       at = { x: s.x, y: s.y, z: s.z };
+    const dir = { x: Math.sin(s.a), y: s.grav ? s.vy / s.sp : 0, z: Math.cos(s.a) };
     if (look === 'slime') {
       P.add({ ...at, life: 0.05, s0: 0.5, s1: 0.5, shape: SHAPE.PUFF, add: 0, r: 0.25, g: 0.9, b: 0.12, a: 1 });
       P.add({ ...at, life: 0.05, s0: 0.3, s1: 0.3, shape: SHAPE.GLOW, r: 0.4, g: 1.6, b: 0.2 });
       return;
     }
-    // Five of these overlap while the shot flies, so each one is dim.
-    const gk = look === 'shard' ? 0.12 : look === 'fire' ? 0.16 : 0.26;
-    P.add({ ...at, life: 0.08, s0: 0.9 * z, s1: 0.7 * z, shape: SHAPE.GLOW, r: c[0] * gk, g: c[1] * gk, b: c[2] * gk });
-    P.add({
-      ...at,
-      life: 0.045,
-      s0: 0.34 * z,
-      s1: 0.34 * z,
-      shape: look === 'shard' ? SHAPE.PIXEL : SHAPE.SPARK,
-      rot: look === 'shard' ? s.a : s.t * 12,
-      r: 1.4 + c[0] * 0.5,
-      g: 1.4 + c[1] * 0.5,
-      b: 1.4 + c[2] * 0.5,
-    });
-    const tk = look === 'fire' ? 0.4 : 1;
-    for (let i = 0; i < (look === 'fire' ? 3 : 1); i++)
-      if (Math.random() < dt * 75)
+    const kind = look === 'fire' ? ORB.FIRE : look === 'shard' ? ORB.ICE : s.hit.el === 'arc' ? ORB.PLASMA : ORB.MAGIC;
+    this.g.fx.orbs.keep(s, { kind, ...at, size: (look === 'fire' ? 0.24 : look === 'shard' ? 0.38 : 0.25) * z, col: c, dir });
+    if (Math.random() < dt * (look === 'fire' ? 90 : 55)) {
+      const b = {
+        x: s.x + rnd(-0.14, 0.14) * z,
+        y: s.y + rnd(-0.14, 0.14) * z,
+        z: s.z + rnd(-0.14, 0.14) * z,
+        r: c[0],
+        g: c[1],
+        b: c[2],
+      };
+      const back = rnd(0.5, 3);
+      if (look === 'shard')
         P.add({
-          x: s.x + rnd(-0.12, 0.12) * z,
-          y: s.y + rnd(-0.12, 0.12) * z,
-          z: s.z + rnd(-0.12, 0.12) * z,
-          vx: -Math.sin(s.a) * 1.5 + rnd(-0.4, 0.4),
-          vy: rnd(-0.2, 0.9),
-          vz: -Math.cos(s.a) * 1.5 + rnd(-0.4, 0.4),
-          life: rnd(0.25, 0.5),
-          s0: (look === 'fire' ? 0.4 : 0.15) * z,
-          s1: 0.03,
-          shape: look === 'fire' ? SHAPE.FLAME : SHAPE.PIXEL,
-          r: c[0] * tk,
-          g: c[1] * tk,
-          b: c[2] * tk,
+          ...b,
+          vy: -0.3,
+          sway: 0.5,
+          life: rnd(0.3, 0.6),
+          s0: 0.13 * z,
+          s1: 0.04,
+          shape: Math.random() < 0.5 ? SHAPE.SNOW : SHAPE.PIXEL,
         });
+      else if (look === 'bolt' && Math.random() < 0.3)
+        P.add({ ...b, vy: 0.5, life: rnd(0.35, 0.6), s0: 0.24 * z, s1: 0.1, shape: SHAPE.GLYPH });
+      else
+        P.add({
+          ...b,
+          vx: -dir.x * back + rnd(-0.8, 0.8),
+          vy: rnd(-0.3, 1.6),
+          vz: -dir.z * back + rnd(-0.8, 0.8),
+          grav: look === 'fire' ? -1.5 : 0,
+          life: rnd(0.25, 0.55),
+          s0: 0.075 * z,
+          s1: 0.02,
+          stretch: 0.25,
+        });
+      if (look === 'fire' && Math.random() < 0.4)
+        P.add({ ...b, vy: 0.7, life: 0.7, s0: 0.22 * z, s1: 0.5 * z, shape: SHAPE.PUFF, add: 0, r: 0.09, g: 0.075, b: 0.07, a: 0.4 });
+    }
     if (!s.hit.quiet) this.g.fx.light(v3(s.x, s.y, s.z), 3.2 * z, new THREE.Vector3(c[0], c[1], c[2]).multiplyScalar(0.6), 9);
   }
 }

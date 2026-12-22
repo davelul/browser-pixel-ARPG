@@ -1829,7 +1829,8 @@ export class Game {
       if (!w.r) {
         w.r = new Ribbon();
         w.r.life = 0.5;
-        w.r.col.set(0.4, 1.7, 3.0);
+        w.r.col.set(0.7, 2.4, 4.2);
+        (w.r.mesh.material as THREE.ShaderMaterial).uniforms.uPow.value = 1.5;
         this.scene.add(w.r.mesh);
       }
       const done = w.t > 0.85 || edgeAt(w.p.x, w.p.z) > 0.5;
@@ -1846,7 +1847,7 @@ export class Game {
       w.r.reset();
       for (let i = 0; i <= N; i++) {
         const a = (i / N - 0.5) * 2.7,
-          th = 0.62 * Math.cos(a * 0.58) ** 2 + 0.02,
+          th = 0.95 * Math.cos(a * 0.58) ** 2 + 0.02,
           o = w.p
             .clone()
             .addScaledVector(S, Math.sin(a) * W)
