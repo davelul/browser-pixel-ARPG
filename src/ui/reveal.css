@@ -31,6 +31,7 @@
   color: #ffb877;
 }
 #reveal b {
+  font-family: var(--title);
   display: block;
   margin: 0.1rem 0 0.35rem;
   color: #ffc48a;
@@ -52,6 +53,7 @@
     height: 3.6rem;
   }
   #reveal b {
+  font-family: var(--title);
     font-size: 1.2rem;
   }
   #reveal p {

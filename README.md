@@ -1,6 +1,6 @@
-# Lyktevokterne
+# Lightkeepers
 
-Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
+Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lanternheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
 Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` til https://davelul.github.io/browser-pixel-ARPG/.
 
@@ -21,7 +21,7 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 
 Tastene på PC kan byttes under Innstillinger, Styring.
 
-## Lyktheim
+## Lanternheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
 
@@ -35,6 +35,8 @@ Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker 
 | Bueskytteren | Bue, armbrøst | Mer skade jo lenger unna fienden er. Feller, en falk og piler med ild, is og lyn |
 
 Hver helt har eget nivå, utstyr, talenter og evner i samme lagring.
+
+Under Characters på tittelskjermen kan du starte en ny figur helt fra bunnen. Hver figur har egen lagring med gull, sekk, nivåer og kart, og innstillingene er felles. Den du spiller, ligger i `slimskogen.v2`, de andre i `slimskogen.save.<id>` (`src/game/items.ts`).
 
 ## Kamp
 
@@ -118,7 +120,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
 - `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
-- `src/ui`: HUD, menyer og styring.
+- `src/ui`: HUD, menyer og styring. Teksten i spillet er på engelsk. Skriftene er Alegreya til navn og titler (`--title`) og Alegreya Sans til resten (`--ui`, og `UI_FONT` på lerret).
 - `src/audio.ts`: spiller av lyd og musikk. Musikken har egne lag for kamp og boss som tones inn i takt med resten.
 - `tools/audio`: lager all lyden. `songs.mjs` er notene, `inst.mjs` instrumentene, `sfx.mjs` lydeffektene og `ambience.mjs` omgivelsene.
 
