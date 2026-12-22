@@ -69,7 +69,7 @@ export const WEAPONS: Record<WKind, Weapon> = {
   },
   dagger: {
     name: 'Kniver',
-    chain: ['stabR', 'stabL', 'cross', 'flurry'],
+    chain: ['cutR', 'cutL', ['stabR', 'stabL'], 'crosscut'],
     sp: 1.12,
     mul: 0.72,
     reach: 0.86,
@@ -81,7 +81,7 @@ export const WEAPONS: Record<WKind, Weapon> = {
   },
   claw: {
     name: 'Klør',
-    chain: ['rakeR', 'rakeL', 'rakeR', 'cross'],
+    chain: ['cutR', 'cutL', 'crosscut', 'twirl'],
     sp: 1.16,
     mul: 0.7,
     reach: 0.84,

@@ -281,7 +281,7 @@ export const paint = (h: Hero, g: Game, k = 1) => {
   if (z === 'ice') return new THREE.Color(0.9, 2.2, 3.2).multiplyScalar(k);
   return h.ribbon.col.clone().multiplyScalar(k);
 };
-const crop = (g: Game, h: Hero, reach: number, half: number) => {
+export const crop = (g: Game, h: Hero, reach: number, half: number) => {
   const out: THREE.Vector3[] = [];
   g.map.grass?.cut(h.pos.x, h.pos.z, reach, h.face, half, out);
   for (const p of out)
@@ -414,7 +414,7 @@ const swing = (name: string): Move =>
     }
   };
 /** A straight line of light, for thrusts. */
-function lance(g: Game, h: Hero, L: number, c: THREE.Color, w = 0.2, T = 0.16) {
+export function lance(g: Game, h: Hero, L: number, c: THREE.Color, w = 0.2, T = 0.16) {
   const la = g.fx.laser(c, w),
     y = h.pos.y + 1,
     a = fwd(h, 0.5).setY(y),
@@ -455,7 +455,7 @@ function lance(g: Game, h: Hero, L: number, c: THREE.Color, w = 0.2, T = 0.16) {
 const wind: Move = function* (h, g, a) {
   const T = CHARGE_T(h);
   h.face = a.f;
-  h.model.play(melee(h) ? 'windup' : 'gather', 1, true);
+  h.model.play(h.cls === 'rogue' ? 'coil' : h.cls === 'archer' ? 'nock' : melee(h) ? 'windup' : 'gather', 1, true);
   h.guard = 1 - 0.2 * (h.sheet?.t('wall') ?? 0) - 0.15;
   let step = 0;
   const core = {};
@@ -527,8 +527,8 @@ export const charged = (h: Hero, t: number) => {
   const T = CHARGE_T(h);
   return t < T[0] ? 0 : t < T[1] ? 1 : t < T[1] + 0.16 ? 3 : 2;
 };
-const LV = [1, 1.55, 2.3, 2.9];
-const hvy = (h: Hero, n: number, mul: number, o: Partial<Hit>): Hit => {
+export const LV = [1, 1.55, 2.3, 2.9];
+export const hvy = (h: Hero, n: number, mul: number, o: Partial<Hit>): Hit => {
   const W = weapon(h);
   return {
     mul: mul * LV[n] * W.mul,
@@ -543,7 +543,7 @@ const hvy = (h: Hero, n: number, mul: number, o: Partial<Hit>): Hit => {
   };
 };
 /** What a fully loaded heavy blow does on top, whatever its shape. */
-const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
+export const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
   if (n === 3) {
     g.pop(h.pos, 'PERFEKT TYNGDE!', '#ffe9a0', 1.15);
     g.snd.play('perfect', 0.7);
@@ -573,7 +573,7 @@ const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
     g.combat.blast(h, h.pos.x, h.pos.z, 4.6, { mul: 0.7, el: 'ice', kb: 2, power: true, st: { chill: 1.3 } });
   }
 };
-const recover = (h: Hero, T: number) =>
+export const recover = (h: Hero, T: number) =>
   until(h, T, (t) => {
     slowDown(h, 9);
     h.steer = 0.12;
@@ -1009,13 +1009,19 @@ const scatter: Move = function* (h, g, a) {
     if (t > 0.05) h.open = h.loose = true;
   });
 };
+/** Plain attacks: an ability may cut them short. The rogue and the archer add theirs. */
+export const BASIC = new Set([...Object.keys(ATK), 'bolt1', 'bolt2', 'shove']);
 /** Which heavy attack follows after `c` plain ones. */
 export const heavyOf = (h: Hero, c: number) =>
-  wkind(h) === 'staff'
-    ? ['ray', 'pillar', 'orb'][c % 3]
-    : wkind(h) === 'scythe'
-      ? ['smash', 'upper', 'mill'][c % 3]
-      : ['smash', 'upper', 'crush', 'mill'][c % 4];
+  h.cls === 'rogue'
+    ? ['gut', 'pirouette', 'plunge'][c % 3]
+    : h.cls === 'archer'
+      ? ['longdraw', 'cluster', 'skyvolley'][c % 3]
+      : wkind(h) === 'staff'
+        ? ['ray', 'pillar', 'orb'][c % 3]
+        : wkind(h) === 'scythe'
+          ? ['smash', 'upper', 'mill'][c % 3]
+          : ['smash', 'upper', 'crush', 'mill'][c % 4];
 
 const bolt = (clip: ClipName): Move =>
   function* (h, g, a) {
