@@ -311,11 +311,10 @@ export class Hud {
       e.classList.toggle('full', h.ult >= 100);
     });
     // The cuts a rogue has gathered, on the button that spends them
-    const cuts = h as Hero & { points?: number; pointCap?: number },
-      cap = cuts.pointCap ?? 0;
-    this.set('cuts', `${cuts.points ?? 0}/${cap}`, () => {
-      const e = $('#acts [data-act=heavy]'),
-        n = Math.floor(cuts.points ?? 0);
+    const cap = h.pointCap,
+      cuts = Math.floor(h.points);
+    this.set('cuts', `${cuts}/${cap}`, () => {
+      const e = $('#acts [data-act=heavy]');
       let row = e.querySelector('.cuts');
       if (!cap) return row?.remove();
       if (!row) {
@@ -323,8 +322,8 @@ export class Hud {
         row.className = 'cuts';
         e.append(row);
       }
-      row.innerHTML = Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('');
-      row.classList.toggle('full', n >= cap);
+      row.innerHTML = Array.from({ length: cap }, (_, i) => `<i class="${i < cuts ? 'f' : ''}"></i>`).join('');
+      row.classList.toggle('full', cuts >= cap);
     });
     // style meter
     const q = styleOf(h.style);
