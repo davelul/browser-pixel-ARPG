@@ -1,10 +1,24 @@
 import * as THREE from 'three';
-import { G, SPLAT_SIZE, WATER_Y, WORLD } from './globals';
+import { G, SPLAT_SIZE, WATER_Y } from './globals';
 import * as S from './shaders';
 
 type U = Record<string, { value: unknown }>;
+/**
+ * three.js forgets a shader when its last material is disposed, and compiles it again for the next one. The first
+ * material to go of each kind therefore stays, unused, so a shader is only ever compiled once.
+ */
+const kept = new Set<string>(),
+  ids = new Map<string, number>(),
+  id = (s: string) => ids.get(s) ?? (ids.set(s, ids.size), ids.size - 1);
+class Shared extends THREE.ShaderMaterial {
+  dispose() {
+    const k = `${id(this.vertexShader)},${id(this.fragmentShader)},${JSON.stringify(this.defines)}`;
+    if (kept.has(k)) super.dispose();
+    else kept.add(k);
+  }
+}
 const mk = (vs: string, fs: string, u: U = {}, extra: Partial<THREE.ShaderMaterialParameters> = {}) =>
-  new THREE.ShaderMaterial({
+  new Shared({
     glslVersion: THREE.GLSL3,
     vertexShader: vs,
     fragmentShader: fs,
@@ -25,14 +39,21 @@ export const solidUniforms = () => ({
   uCut: { value: 0 },
   /** burn, freeze, shock, ghost */
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** Coloured light along the silhouette, for monsters. */
+  uRim: { value: new THREE.Color(0, 0, 0) },
+  /** Size of the warts on a toadstool cap. */
+  uDot: { value: 1 },
 });
 export type SolidU = ReturnType<typeof solidUniforms>;
 export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u);
 export const depthMat = mk(S.solidVert, S.depthFrag);
 /** Solid material whose parts follow a palette of bone matrices. */
 export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
+  // A few fixed sizes, so that most monsters share one compiled program
+  const n = [16, 32, 48, 64].find((q) => q >= bones.length) ?? bones.length;
+  bones = [...bones, ...Array.from({ length: n - bones.length }, () => new THREE.Matrix4())];
   const b = { uBones: { value: bones } },
-    d = { defines: { BONES: bones.length } };
+    d = { defines: { BONES: n } };
   return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, d), dep: mk(S.solidVert, S.depthFrag, b, d) };
 };
 export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
@@ -54,13 +75,8 @@ export const grassMat = (flowers: [string, string, string], glow: number) =>
   });
 export const groundMat = (glow: THREE.Color) =>
   mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } });
-export const waterMat = (height: THREE.Texture, glow: THREE.Color) =>
-  mk(
-    S.groundVert,
-    S.waterFrag,
-    { uHeight: { value: height }, uHSize: { value: WORLD }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } },
-    { transparent: true, depthWrite: true },
-  );
+export const waterMat = (glow: THREE.Color) =>
+  mk(S.groundVert, S.waterFrag, { uWaterY: { value: WATER_Y }, uGlow: { value: glow } }, { transparent: true, depthWrite: true });
 
 export const slimeUniforms = () => ({
   uCol: { value: new THREE.Color() },
@@ -73,6 +89,10 @@ export const slimeUniforms = () => ({
   uPhase: { value: 0 },
   uShield: { value: 0 },
   uWob: { value: 0.03 },
+  /** Which slime it is, for what floats inside. */
+  uSort: { value: 0 },
+  uMouth: { value: 0 },
+  uRim: { value: new THREE.Color(0, 0, 0) },
   uLean: { value: new THREE.Vector2() },
   uInv: { value: new THREE.Matrix4() },
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -120,3 +140,17 @@ export const laserMat = () =>
     },
     FX,
   );
+export const slashMat = () =>
+  mk(
+    S.slashVert,
+    S.slashFrag,
+    {
+      uCol: { value: new THREE.Color() },
+      uK: { value: 0 },
+      uSeed: { value: 0 },
+      uPow: { value: 1 },
+      uArcs: { value: new THREE.Vector4() },
+    },
+    FX,
+  );
+export const zapMat = () => mk(S.zapVert, S.zapFrag, { uCol: { value: new THREE.Color() }, uK: { value: 1 } }, FX);

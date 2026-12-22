@@ -68,6 +68,17 @@ export const PAT = {
   STEEL: 16,
   WINDOW: 17,
   HIDE: 18,
+  // Monster skins. Numbered from 30 to leave room for more scenery and gear.
+  SKIN: 30,
+  FUR: 31,
+  SCALE: 32,
+  ROOT: 33,
+  EMBER: 34,
+  IRON: 35,
+  ABYSS: 36,
+  SHROUD: 37,
+  CAP: 38,
+  MEMBRANE: 39,
 } as const;
 
 /** Tag geometry with the per-vertex colour and material data that the uber shader reads. */

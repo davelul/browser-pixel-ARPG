@@ -2,31 +2,55 @@ import * as THREE from 'three';
 import type { Sound } from '../audio';
 import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
+import { showBreak, showSlam } from '../combat/impact';
+import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
 import { G, MAX_PUSH, WATER_Y } from '../engine/globals';
 import type { Pipeline } from '../engine/pipeline';
 import { clamp, damp, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
+import '../entities/nests';
 import { Enemy, ENEMIES } from '../entities/enemy';
-import type { Cls, Gear, Look } from '../entities/gear';
-import { HeroModel } from '../entities/heromodel';
-import { DISC, Fx, Ribbon, SHAPE } from '../fx/fx';
+import { prepare } from '../entities/models';
+import type { Cls, Gear } from '../entities/gear';
+import { DISC, Fx, Ribbon, SHAPE, type Disc } from '../fx/fx';
 import type { Input } from '../ui/input';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { Prop } from '../world/props';
-import { heightAt, waterDepth } from '../world/terrain';
+import { edgeAt, heightAt, waterDepth } from '../world/terrain';
+import { TownLife } from '../world/life';
+import { TitleScene } from '../world/title';
 import { SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
+import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
 import { Control } from './control';
-import { SYNERGY } from './data';
+import { mendTalents, SYNERGY } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
-import { BAG, gearOf, load, rollItem, salvage, store, xpNeed, type Item, type Mat, type RollOpts, type Save } from './items';
+import {
+  BAG,
+  fits,
+  gearOf,
+  load,
+  RARITY,
+  rollItem,
+  salvage,
+  score,
+  SLOTS,
+  store,
+  xpNeed,
+  type Item,
+  type Mat,
+  type RollOpts,
+  type Save,
+  type Slot,
+} from './items';
 import { Loot, type DropKind } from './loot';
 import { sheet, styleOf } from './stats';
+import { Timeline } from './track';
 
 export interface Pop {
   p: THREE.Vector3;
@@ -69,15 +93,21 @@ export type Mode = 'title' | 'town' | 'run';
 export interface Link {
   host: boolean;
   send(e: Ev): void;
+  begin(real: number): void;
   tick(real: number): void;
   count: number;
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const NPC: Record<string, [Cls, Partial<Look>, Partial<Look>]> = {
-  smith: ['knight', { metal: '#4a4440', cloth: '#7a4a2a', trim: '#c88a3a', v: 0, rar: 0 }, { v: 0 }],
-  witch: ['mage', { cloth: '#5a2a7a', trim: '#b08aff', glow: '#c08aff', v: 1, rar: 2 }, {}],
-  mentor: ['knight', { metal: '#c8b88a', cloth: '#2a4a6a', trim: '#e8d08a', v: 2, rar: 1 }, {}],
-  keeper: ['mage', { cloth: '#6a4a2a', trim: '#c8a05a', glow: '#ffb84a', v: 0, rar: 0 }, {}],
+/** Kill number and slot: how a hero in underwear gets dressed on the first trip. */
+const FIRST_FINDS: Record<number, Slot> = {
+  4: 'sword',
+  9: 'legs',
+  16: 'boots',
+  25: 'chest',
+  38: 'helm',
+  55: 'gloves',
+  75: 'shoulder',
+  100: 'cape',
 };
 
 export class Game {
@@ -111,15 +141,29 @@ export class Game {
   bossE: Enemy | null = null;
   wave = 0;
   waveMax = 0;
+  /** Where the journey stands: place i is being fought for (do) or walked to (go). Past the last is the boss. */
+  quest: { i: number; s: 'go' | 'do'; sides: number[] } = { i: 0, s: 'go', sides: [] };
   won = false;
   locked = false;
+  /** Something better just went into the bag. One press puts it on. */
+  offer: Item | null = null;
+  private offerT = 0;
   onEvent: (e: string, d?: unknown) => void = () => {};
-  private npcs: { m: HeroModel; p: THREE.Vector3; f: number }[] = [];
+  /** The people and animals of Lyktheim, while we are there. */
+  life: TownLife | null = null;
+  /** Alive only while the title screen is showing. */
+  front: TitleScene | null = null;
+  leaving = 0;
   private stop = 0;
   private slow = 0;
   private q = 0;
   private camAt = V(0, 0, 0);
   private pushZoom = { z: 1, t: 0 };
+  /** Camera spring: blows shove the view the way they travel. */
+  private kicked = new THREE.Vector2();
+  private kickV = new THREE.Vector2();
+  private punch = 0;
+  private punched = 0;
   private pending: { id: MapId; tier: number; n: number } | null = null;
   private backlog: Ev[] = [];
   private streak = 0;
@@ -127,8 +171,11 @@ export class Game {
   private styleT = 0;
   private eyeT = 0;
   private pity = 0;
-  private spin = 0;
   private bossY = 0;
+  /** The circle of light to stand in while a lantern catches. */
+  private ring: Disc | null = null;
+  /** The host's clock, as a guest plays it back. */
+  line = new Timeline();
 
   constructor(
     public pipe: Pipeline,
@@ -150,6 +197,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
+    for (const c of ['knight', 'mage'] as const) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p) => this.pick(k, n, it, p);
@@ -162,7 +210,7 @@ export class Game {
       }
     };
     this.makeMe(0);
-    this.loadMap('town', 0);
+    this.loadMap('title', 0);
     this.settings();
   }
   get char() {
@@ -184,8 +232,11 @@ export class Game {
     const o = this.save.opts;
     this.pipe.setQuality(o.quality);
     this.pipe.setLines(o.lines);
-    this.snd.volume(o.music, o.sfx);
+    this.snd.volume(o.music, o.sfx, o.amb);
     this.control.auto = o.auto;
+    this.pipe.bright = o.bright;
+    this.pipe.flashMax = o.flash;
+    this.input.bind(o.keys);
     store(this.save);
   }
 
@@ -204,7 +255,7 @@ export class Game {
   }
   recalc(full = false) {
     const h = this.me,
-      s = (h.sheet = sheet(this.char, this.save.cls)),
+      s = (h.sheet = sheet(this.char, this.save.cls, this.save.brew)),
       k = h.hp / h.max;
     h.max = s.hp;
     h.lvl = this.char.lvl;
@@ -213,9 +264,60 @@ export class Game {
   refit() {
     this.me.gear = this.gear;
     this.me.dress(this.gear);
-    this.recalc(true);
+    this.recalc(this.mode !== 'run');
     store(this.save);
     this.link?.send(this.lookEv());
+  }
+  /** Put something on, wherever it came from. What was worn goes back in the bag. */
+  wear(it: Item) {
+    const s = this.save,
+      eq = this.char.eq,
+      old = eq[it.slot],
+      i = s.bag.indexOf(it);
+    if (!fits(it, s.cls) || old === it) return false;
+    if (i >= 0) s.bag.splice(i, 1);
+    if (old) s.bag.push(old);
+    eq[it.slot] = it;
+    it.isNew = false;
+    this.refit();
+    const c = new THREE.Color(it.rar ? RARITY[it.rar].col : '#ffffff'),
+      p = this.me.pos;
+    this.fx.disc(DISC.RING, p, 1.5, 0.35, c.clone().multiplyScalar(1.6));
+    this.fx.parts.burst(10 + it.rar * 6, V(p.x, p.y + 0.9, p.z), 1.4, 2.6, {
+      life: 0.55,
+      s0: 0.1,
+      s1: 0.03,
+      r: c.r * 2.4,
+      g: c.g * 2.4,
+      b: c.b * 2.4,
+    });
+    this.snd.play(
+      it.slot === 'sword'
+        ? 'equipweapon'
+        : it.slot === 'amulet' || it.slot === 'ring'
+          ? 'equipjewel'
+          : it.cls !== 'knight' || !it.v
+            ? 'equipcloth'
+            : it.v === 1
+              ? 'equipleather'
+              : 'equipmetal',
+    );
+    this.onEvent('worn', it);
+    return true;
+  }
+  wearOffer() {
+    const it = this.offer;
+    this.offer = null;
+    if (it && this.save.bag.includes(it)) this.wear(it);
+    // several good finds at once: offer the next one straight away
+    this.offer = this.save.bag.filter((i) => i.isNew && i !== it && this.better(i)).sort((x, y) => score(y) - score(x))[0] ?? null;
+    this.offerT = 9;
+    this.onEvent('offer', this.offer);
+  }
+  /** Is this worth changing into? */
+  better(it: Item) {
+    const e = this.char.eq[it.slot];
+    return fits(it, this.save.cls) && e !== it && (!e || score(it) > score(e) * 1.01);
   }
   lookEv(): LookEv {
     const h = this.me;
@@ -332,9 +434,15 @@ export class Game {
       }
       case 'tick': {
         const o = find(e.id);
-        if (o) this.pop(o.pos.clone().setY(o.pos.y + o.r), `${Math.max(1, Math.round(e.d))}`, '#ff9a4a', 0.62);
+        if (o) this.pop(o.pos.clone().setY(o.pos.y + o.r), `${Math.max(1, Math.round(e.d))}`, e.k ? '#ff5a5a' : '#ff9a4a', 0.62);
         break;
       }
+      case 'brk':
+        showBreak(this, e.id);
+        break;
+      case 'slam':
+        showSlam(this, e);
+        break;
       case 'spawn':
         this.spawn(e);
         break;
@@ -377,6 +485,8 @@ export class Game {
         break;
       }
       case 'clear': {
+        const z = this.map.def.journey?.zones[e.n];
+        if (z) this.relight(V(z.x, heightAt(z.x, z.z), z.z));
         this.loot.vacuum();
         this.onEvent('clear', e.n);
         this.slowmo(0.55);
@@ -385,6 +495,26 @@ export class Game {
         else if (m.hp < m.max * 0.6) this.healMe(m.max * 0.15, true);
         break;
       }
+      case 'zone': {
+        const J = this.map.def.journey;
+        this.quest.i = e.i;
+        this.quest.s = e.s;
+        this.wave = 0;
+        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
+        if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
+          const z = J.zones[e.i];
+          this.ring = this.fx.disc(DISC.BUBBLE, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(2.2, 1.4, 0.5));
+        }
+        this.onEvent('zone', e);
+        break;
+      }
+      case 'side':
+        this.quest.sides[e.i] = e.s + 1;
+        this.onEvent('side', e);
+        break;
+      case 'again':
+        this.restart(e.i);
+        break;
       case 'boss':
         this.bossIntro(find(e.id)!);
         break;
@@ -438,7 +568,7 @@ export class Game {
         break;
       }
       case 'pdrop':
-        for (const p of this.props) if ((!e.k || p.kind === e.k) && !(p.kind === 'chest' && !p.s)) p.remove();
+        for (const p of this.props) if ((e.k ? p.kind === e.k : p.kind !== 'beacon') && !(p.kind === 'chest' && !p.s)) p.remove();
         break;
       case 'phit': {
         this.props.find((p) => p.id === e.id)?.bump();
@@ -488,7 +618,7 @@ export class Game {
         this.onEvent('say', { t: e.x, c: e.c });
         break;
       case 'snd':
-        this.snd.play(e.n, e.v, e.k);
+        this.snd.play(e.n, e.v, e.k, e.x === undefined ? undefined : { x: e.x, z: e.z! });
         break;
       case 'shout': {
         const c = V(e.x, 0, e.z),
@@ -523,24 +653,31 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ travel
+  /** Leave the title screen. Alone, the camera first dives towards the fire. */
   enterTown() {
-    this.mode = 'town';
-    const m = this.me,
-      k = Math.min(1, m.id) * 1.5;
-    m.name = this.save.name;
-    m.place(0.5 + Math.cos(m.id * 1.57) * k, 2.5 + Math.sin(m.id * 1.57) * k, 0.785);
-    this.recalc(true);
-    this.camAt.copy(this.me.pos).setY(0.75);
+    this.me.name = this.save.name;
     store(this.save);
+    if (this.link || this.quick || !this.front) this.toTown();
+    else {
+      this.front.view = 'leave';
+      this.leaving = 0.75;
+    }
+  }
+  private toTown() {
+    this.leaving = 0;
+    this.mode = 'town';
     this.link?.send(this.lookEv());
+    // A host may already have sent the party somewhere else
+    if (this.pending) return;
+    this.pending = { id: 'town', tier: 0, n: 0 };
+    this.onEvent('loading', MAPS.town);
   }
   toTitle() {
-    if (this.map.def.id !== 'town') {
-      this.run = null;
-      this.mode = 'title';
-      this.loadMap('town', 0);
-    }
+    this.run = null;
     this.mode = 'title';
+    this.loadMap('title', 0);
+    if (this.front) this.front.view = 'menu';
+    this.pipe.fade = 1;
   }
   travel(id: MapId, tier = 0) {
     if (this.isHost && !this.pending) this.emit({ t: 'map', id, tier, seed: 1 });
@@ -560,30 +697,54 @@ export class Game {
     this.waves = [];
     this.jobs = [];
     this.pops = [];
-    this.npcs.forEach((n) => n.m.dispose());
-    this.npcs = [];
+    this.life?.dispose();
+    this.life = null;
     this.cine.stop();
+    this.front?.dispose();
+    this.front = null;
     this.fx.reset();
+    this.fx.sweep();
     this.map?.dispose();
     this.map = new GameMap(MAPS[id], this.pipe, this.mobile);
     this.scene.add(this.map.group);
+    if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
     this.wave = 0;
+    this.ring = null;
+    this.quest = { i: 0, s: 'go', sides: (MAPS[id].journey?.sides ?? []).map(() => 0) };
     this.won = false;
     this.slow = this.stop = 0;
     this.pipe.low = 0;
     this.pipe.hurt = 0;
     const town = id === 'town',
-      me = this.me;
-    this.snd.music(MAPS[id].music);
+      me = this.me,
+      from = town ? { x: 0, z: 0 } : this.entry(0);
+    me.model.group.visible = id !== 'title';
+    if (id === 'title')
+      this.front = new TitleScene(
+        this.scene,
+        this.fx,
+        (c) => {
+          const eq = this.save.chars[c].eq;
+          return {
+            gear: gearOf(eq, c),
+            key: Object.values(eq)
+              .map((i) => i?.id)
+              .join(),
+          };
+        },
+        this.mobile,
+      );
+    else TitleScene.reset(this.pipe);
+    this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
     [...this.heroes.values()].forEach((h, i) => {
       const a = i * 1.57;
       h.end();
       h.alive = true;
       h.place(
-        town ? 0.5 + Math.cos(a) * i : Math.cos(a) * Math.min(1, i) * 1.4 + 0.6,
-        town ? 2.5 + Math.sin(a) * i : Math.sin(a) * Math.min(1, i) * 1.4 + 0.6,
+        town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
+        town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
         0.785,
       );
       h.inv = 0;
@@ -600,15 +761,8 @@ export class Game {
     this.pipe.target.copy(this.camAt);
     if (town) {
       this.host.phase = 'off';
-      for (const s of SPOTS)
-        if (s.npc) {
-          const [cls, L] = NPC[s.npc.look],
-            b: Look = { v: 1, metal: '#8f98a4', trim: '#b89a5a', cloth: '#5a4a6a', glow: '#ffd08a', rar: 0, ...L },
-            m = new HeroModel(cls, { sword: b, helm: b, chest: b, gloves: b, boots: b });
-          this.scene.add(m.group);
-          this.npcs.push({ m, p: V(s.npc.x, heightAt(s.npc.x, s.npc.z), s.npc.z), f: s.npc.face });
-        }
-    } else {
+      this.life = new TownLife(this.scene, this.map, this.fx, this.snd, this.mobile, this.save.unlocked);
+    } else if (id !== 'title') {
       this.run = {
         map: id,
         tier,
@@ -630,22 +784,123 @@ export class Game {
       if (this.isHost) this.host.start(tier);
       this.arrive();
     }
+    this.warm();
     this.onEvent('map', MAPS[id]);
+  }
+  /** Everything this map can throw at the player, drawn once behind the loading screen. */
+  private warm() {
+    const d = this.map.def,
+      at = this.me.pos.clone(),
+      box = new THREE.Group(),
+      trail = new Ribbon(),
+      mobs = [...new Set(['core', ...d.foes.map((f) => f[0]), d.boss, `nest_${d.id}`])]
+        .filter((k) => ENEMIES[k])
+        .map((k) => new Enemy(k, at.x, at.z, 1, 1)),
+      done = this.fx.samples(at);
+    box.add(trail.mesh, ...mobs.map((m) => m.body.mesh));
+    this.fx.splat.flush(this.pipe.renderer, 1);
+    this.pipe.warm(this.scene, box);
+    done();
+    mobs.forEach((m) => m.dispose());
+    trail.mesh.geometry.dispose();
+    (trail.mesh.material as THREE.Material).dispose();
+  }
+  /** Where the heroes stand when place i begins: at its start, or at the way in after a defeat. */
+  private entry(i: number) {
+    const J = this.map.def.journey;
+    if (!J || !i) return J ? J.zones[0] : { x: 0, z: 0 };
+    const pts = J.paths[i - 1].pts;
+    return { x: pts[5][0], z: pts[5][1] };
+  }
+  private restart(i: number) {
+    this.enemies.forEach((e) => e.dispose());
+    this.enemies = [];
+    this.bossE = null;
+    this.snd.boss = false;
+    this.haz.clear();
+    this.combat.clear();
+    this.fx.reset();
+    this.ring = null;
+    this.props = this.props.filter((p) => {
+      if (p.kind === 'beacon' || (p.kind === 'chest' && !p.s)) return true;
+      p.dispose();
+      return false;
+    });
+    this.map.gate(this.map.gates.length - 1, false);
+    this.quest.i = i;
+    this.quest.s = 'go';
+    this.quest.sides = this.quest.sides.map((s) => (s === 1 ? 0 : s));
+    this.wave = 0;
+    this.slow = this.stop = 0;
+    const at = this.entry(i);
+    [...this.heroes.values()].forEach((h, k) => {
+      h.end();
+      h.alive = true;
+      h.revive = 0;
+      h.place(at.x + (k ? Math.cos(k * 1.57) * 1.3 : 0.9), at.z + (k ? Math.sin(k * 1.57) * 1.3 : 0.9), 0.785);
+      h.inv = 2;
+      this.puffAt(h.pos, [2.4, 1.7, 0.7]);
+    });
+    this.me.hp = this.me.max;
+    this.me.phoenix = true;
+    this.camAt.copy(this.me.pos).setY(0.75);
+    this.pipe.target.copy(this.camAt);
+    this.pipe.fade = 1;
+    this.snd.play('level', 0.7);
+    this.onEvent('zone', { t: 'zone', i, s: 'go' });
+  }
+  /** Try the place that beat us once more, with everything found so far. */
+  retry() {
+    if (this.isHost) this.host.again();
+  }
+  /** A lantern takes flame, and the light rolls out over the place it belongs to. */
+  private relight(p: THREE.Vector3) {
+    if (this.ring) {
+      this.fx.endDisc(this.ring, 0.6);
+      this.ring = null;
+    }
+    const c = p.clone().setY(p.y + 2.1);
+    this.fx.flash(c, 15, 1.4, [5, 3.4, 1.4]);
+    this.fx.disc(DISC.WAVE, p, 13, 1.5, new THREE.Color(2.6, 1.8, 0.7));
+    this.fx.disc(DISC.WAVE, p, 7, 1, new THREE.Color(3, 2.2, 1));
+    this.fx.parts.burst(60, c, 5, 7, { life: 1.6, grav: 5, drag: 0.7, s0: 0.14, s1: 0.03, r: 3, g: 2.1, b: 0.8 });
+    this.snd.play('level', 0.9, 0.8);
+    this.shake(6);
+    const b = this.fx.beam(new THREE.Color(2.2, 1.5, 0.6));
+    b.position.copy(p);
+    let t = 0;
+    this.jobs.push((dt) => {
+      t += dt;
+      b.scale.set(2.2 * Math.min(1, t * 6), 18, 1);
+      b.material.uniforms.uK.value = Math.max(0, 1.2 - t * 0.55);
+      if (t < 2.2) return true;
+      this.fx.drop({ m: b });
+      return false;
+    });
   }
   private arrive() {
     const d = this.map.def,
       me = this.me,
-      land = V(-this.map.R * 0.62, 1.4, -this.map.R * 0.62),
+      z0 = d.journey?.zones[1] ?? { x: -this.map.R * 0.62, z: -this.map.R * 0.62 },
+      far = V(z0.x - me.pos.x, 0, z0.z - me.pos.z),
+      land = V(me.pos.x, 1.4, me.pos.z).add(far.setLength(Math.min(15, far.length()))),
       here = V(me.pos.x, 0.9, me.pos.z);
     this.pipe.fade = 1;
     if (this.quick) return;
     this.onEvent('card', { t: d.name, s: d.sub, k: 'map', c: d.colour, n: TIER_NAME(this.tier) });
     this.cine.play(
       [
-        { T: 2.1, from: land, to: land.clone().lerp(V(0, 0.8, 0), 0.3), zoom: [1.25, 1.05], pitch: [0.36, 0.5], yaw: [0.95, 0.85] },
+        {
+          T: 2.1,
+          from: land,
+          to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
+          zoom: [1.25, 1.05],
+          pitch: [0.36, 0.5],
+          yaw: [0.95, 0.85],
+        },
         {
           T: 1.5,
-          from: land.clone().lerp(V(0, 0.8, 0), 0.3),
+          from: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
           to: here,
           zoom: [1.05, 1.18],
           pitch: [0.5, 0.6283],
@@ -679,6 +934,15 @@ export class Game {
       p = V(e.pos.x, 1.4, e.pos.z);
     this.bossE = e;
     this.bossY = 0;
+    // The way back closes. Anyone still on the road is pulled in, so nobody stands outside.
+    this.map.gate(this.map.gates.length - 1, true);
+    const m = this.me,
+      L = Math.hypot(m.pos.x, m.pos.z),
+      In = this.map.R - 3;
+    if (L > In) {
+      m.place((m.pos.x / L) * In, (m.pos.z / L) * In, Math.atan2(-m.pos.x, -m.pos.z));
+      this.puffAt(m.pos, TINT(d.colour));
+    }
     e.body.mesh.visible = false;
     this.snd.play('horn', 1, 0.6);
     this.snd.boss = true;
@@ -758,6 +1022,7 @@ export class Game {
         this.fx.parts.burst(26, at, 8, 9, { life: 1.3, grav: 7, drag: 0.8, s0: 0.16, s1: 0.03, stretch: 0.1, ...rgb(c) });
         this.snd.play('boom', 0.6, 1.2 - i * 0.08);
       });
+    this.combat.later(1.3, () => this.snd.play('victory'));
     const b = this.fx.beam(new THREE.Color(d.colour));
     b.position.copy(p);
     let t = 0;
@@ -835,7 +1100,7 @@ export class Game {
     else if (e.body instanceof Jointed)
       this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, v.f * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
     deathBurst(this.fx, this.pipe.view, c, e.r, goo, wet, v.x, v.z, n, this.mobile ? 0.65 : 1);
-    this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r));
+    this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r), e.pos);
     e.dispose();
     if (boss) this.bossE = null;
     if (v.eat) return;
@@ -853,6 +1118,9 @@ export class Game {
       this.gainUlt(2.2);
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
+      talentKill(this, me, e, p);
+      this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
+      this.kick(v.x, v.z, Math.min(9, v.f + 1));
       const boom = (r: number, hit: Hit) =>
         this.combat.later(0.09, () => {
           this.combat.boom(p, r, hit.el, 0.6);
@@ -937,11 +1205,16 @@ export class Game {
     this.pity++;
     const it = rollItem(
       Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
-      0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.02 + (this.heroes.size - 1) * 0.15,
-      { cls: Math.random() < 0.88 ? c : c === 'mage' ? 'knight' : 'mage', ...o },
+      0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.012 + (this.heroes.size - 1) * 0.15,
+      { cls: Math.random() < 0.92 ? c : c === 'mage' ? 'knight' : 'mage', slots: this.wanted(), ...o },
     );
     if (it.rar >= 4) this.pity = 0;
     return it;
+  }
+  /** Empty slots are three times as likely, so a hero in underwear gets dressed first. */
+  private wanted(): Slot[] {
+    const eq = this.char.eq;
+    return [...SLOTS, 'sword' as const].flatMap((k) => (eq[k] ? [k] : [k, k, k]));
   }
   private reward(e: Enemy) {
     const L = e.def.loot * (e.affix ? 4 : 1) * (this.run?.cursed && this.host.phase !== 'boss' ? 1.25 : 1),
@@ -955,23 +1228,22 @@ export class Game {
       l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.16)), undefined, c, up);
     if (Math.random() < 0.36 * L) l.drop('gel', p, L > 5 ? 3 : 1);
     if (Math.random() < 0.07 * L) l.drop('core', p, boss ? 3 : 1);
-    if (Math.random() < 0.1 * L) l.drop('herb', p, boss ? 3 : 1);
+    if (Math.random() < 0.05 * L) l.drop('herb', p, boss ? 3 : 1);
     if (Math.random() < (this.me.hp < this.me.max * 0.45 ? 0.18 : 0.045) * Math.min(L, 4)) l.drop('heart', p);
     if (boss) {
       const id = this.map.def.id;
       for (let i = 0; i < 3 + Math.min(2, this.tier); i++)
         l.drop('item', p, 1, this.roll({ minRar: i === 0 ? 3 : i === 1 ? 2 : 1, boss: id }, 1.6), c, 1.5);
     } else {
-      const n = e.affix || e.kind === 'gold' ? 1 : Math.random() < 0.042 * L || (this.save.kills === 4 && !this.char.eq.sword) ? 1 : 0;
-      for (let i = 0; i < n; i++)
+      // the first things to wear come at fixed kills, one at a time
+      const first = FIRST_FINDS[this.save.kills],
+        gift = first && !this.char.eq[first] ? first : null;
+      if (gift || e.kind === 'gold' || Math.random() < (e.affix ? 0.45 : 0.018 * L))
         l.drop(
           'item',
           p,
           1,
-          this.roll(
-            { minRar: e.affix || e.kind === 'gold' ? 1 : 0, ...(this.save.kills === 4 ? { slot: 'sword' as const, cls: c } : {}) },
-            e.affix ? 0.6 : 0,
-          ),
+          this.roll({ minRar: e.affix || e.kind === 'gold' ? 1 : 0, ...(gift ? { slot: gift, cls: c } : {}) }, e.affix ? 0.6 : 0),
           c,
         );
     }
@@ -1022,7 +1294,9 @@ export class Game {
     if (it) {
       it.isNew = true;
       r?.found.push(it);
-      if (s.bag.length >= BAG) {
+      const bare = !this.char.eq[it.slot] && fits(it, s.cls);
+      if (bare) this.wear(it);
+      else if (s.bag.length >= BAG) {
         const v = salvage(it);
         s.gold += v.gold;
         s.mats.gel += v.gel;
@@ -1031,7 +1305,14 @@ export class Game {
       } else s.bag.push(it);
       this.snd.play('item', 1, 0.9 + it.rar * 0.1);
       this.onEvent('loot', it);
+      if (!bare && s.bag.includes(it) && this.better(it)) {
+        // the best find wins if several land at once
+        if (!this.offer || this.offer.slot !== it.slot || score(it) > score(this.offer)) this.offer = it;
+        this.offerT = 9;
+        this.onEvent('offer', this.offer);
+      }
     } else if (k === 'coin') {
+      if (this.me.sheet.uniq.has('andvare')) this.healMe(this.me.max * 0.006, true);
       const v = Math.max(1, Math.round(n * (1 + this.me.sheet.s.gold / 100) * (1 + styleOf(this.me.style) * 0.08)));
       s.gold += v;
       if (r) r.gold += v;
@@ -1083,15 +1364,15 @@ export class Game {
     this.run = null;
     this.loot.sweep();
     r.style = Math.round(this.me.best);
-    const par = 230 + r.tier * 20,
+    const par = 780 + r.tier * 60,
       k = clamp(
         62 +
           r.style * 5 -
-          r.hurt * 1.6 -
+          r.hurt * 0.75 -
           Math.max(0, (r.t - par) / par) * 40 -
           r.downs * 14 +
-          Math.min(12, r.syn * 0.4) +
-          r.perfect * 0.6 +
+          Math.min(12, r.syn * 0.2) +
+          Math.min(14, r.perfect * 0.4) +
           r.cursed * 3,
         0,
         100,
@@ -1114,7 +1395,12 @@ export class Game {
         if (s.bag.length < BAG) s.bag.push(it);
         r.found.push(it);
       }
-      s.shop.items = [];
+    }
+    // shelves are filled again and the brew has worn off after every trip
+    if (r.kills > 15) s.stock = {};
+    if (s.brew) {
+      s.brew = '';
+      this.recalc(true);
     }
     store(s);
     this.onEvent('results', { r, g });
@@ -1152,7 +1438,7 @@ export class Game {
     const dx = h.pos.x - x,
       dz = h.pos.z - z,
       L = Math.hypot(dx, dz) || 1;
-    if (h.solid && h.guard === 1 && kb) {
+    if (h.solid && h.guard === 1 && kb && !h.sheet.t('titan')) {
       h.vel.x += (dx / L) * kb * 0.6;
       h.vel.z += (dz / L) * kb * 0.6;
     }
@@ -1160,12 +1446,19 @@ export class Game {
     this.feel(pool ? 0 : 0.06, pool ? 2 : 7);
     this.snd.play('hurt', pool ? 0.5 : 1);
     this.input.buzz(60);
+    this.kick(dx / L, dz / L, pool ? 0 : 6);
     h.style *= pool ? 0.9 : 0.55;
     h.flow = 0;
     if (this.run && !pool) this.run.hurt++;
     this.emit({ t: 'ouch', p: h.id, d: Math.round(d) });
+    if (!pool) talentHurt(this, h, z0.src ?? -1);
     const S = h.sheet,
       cast = (id: string) => this.emit({ t: 'act', p: h.id, a: id, f: h.face, tx: h.pos.x, tz: h.pos.z, sp: 1, n: 0, r: 1 });
+    if (S.uniq.has('thorn') && !pool)
+      this.combat.later(0.05, () => {
+        this.fx.disc(DISC.WAVE, h.pos, 2.8, 0.4, new THREE.Color(1.4, 2.6, 0.6));
+        this.combat.blast(h, h.pos.x, h.pos.z, 2.8, { mul: 1.4, el: 'phys', kb: 7, power: true, quiet: true });
+      });
     if (S.uniq.has('spore'))
       this.combat.zone(h, 'poison', h.pos.x, h.pos.z, 2.4, 3, 0.5, {
         mul: 0.35,
@@ -1215,6 +1508,28 @@ export class Game {
     h.dashes = Math.max(h.dashes, 1);
     if (this.run) this.run.perfect++;
     const S = h.sheet;
+    if (S.uniq.has('raven')) {
+      const near = this.enemies
+        .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
+        .sort((a, b) => a.dist(h.pos) - b.dist(h.pos))
+        .slice(0, 6);
+      near.forEach((o, i) =>
+        this.combat.later(0.08 + i * 0.05, () =>
+          this.combat.shot(h, {
+            x: h.pos.x,
+            y: h.pos.y + 1,
+            z: h.pos.z,
+            a: Math.atan2(o.pos.x - h.pos.x, o.pos.z - h.pos.z),
+            sp: 13,
+            r: 0.35,
+            life: 0.8,
+            home: 6,
+            look: 'shard',
+            hit: { mul: 0.9, el: 'arcane', kb: 3, power: true, quiet: true },
+          }),
+        ),
+      );
+    }
     if (S.t('dance')) this.healMe(h.max * 0.05 * S.t('dance'), true);
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
     this.input.buzz(20);
@@ -1269,11 +1584,21 @@ export class Game {
   }
   feel(stop: number, shake: number) {
     if (!this.coop) this.stop = Math.max(this.stop, stop);
+    else this.me.stall = Math.max(this.me.stall, Math.min(0.09, stop));
     this.shake(shake);
     if (stop > 0.03) this.input.buzz(stop * 260);
   }
   shake(n: number) {
     this.q = Math.max(this.q, n * this.save.opts.shake);
+  }
+  /** Shove the camera in world direction (x, z), and lean in a little on the big ones. */
+  kick(x: number, z: number, n: number) {
+    const r = this.pipe.right,
+      v = this.pipe.view,
+      k = n * 14 * this.save.opts.shake;
+    this.kickV.x += (x * r.x + z * r.z) * k;
+    this.kickV.y -= (x * v.x + z * v.z) * k * 0.6;
+    if (n > 5) this.punch = Math.max(this.punch, Math.min(0.045, n * 0.004) * this.save.opts.shake);
   }
   slowmo(t: number) {
     if (!this.coop) this.slow = Math.max(this.slow, t);
@@ -1294,6 +1619,7 @@ export class Game {
   update(real: number) {
     const frame = Math.min(real, 1 / 20);
     this.clock += real;
+    this.link?.begin(real);
     this.input.poll();
     if (this.pending) {
       this.pipe.fade = Math.min(1, this.pipe.fade + frame * 6);
@@ -1320,6 +1646,7 @@ export class Game {
     }
     const dt = frame * ts,
       me = this.me;
+    if (this.leaving > 0 && (this.leaving -= frame) <= 0) this.toTown();
     this.time += dt;
     G.uTime.value = this.time;
     if (this.cine.on && this.input.any > 0 && this.cine.age > 0.7) this.cine.stop();
@@ -1327,28 +1654,47 @@ export class Game {
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
     if (this.isHost && this.mode === 'run') this.host.update(dt);
     this.control.update(dt, locked);
-    for (const h of this.heroes.values()) h.update(dt, this.clock);
+    for (const h of this.heroes.values()) h.update(dt);
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
       if (!e.dead) {
-        e.update(dt, this.host, this.clock);
+        this.host.source = e;
+        e.update(dt, this.host, this.line.t);
         if (e === this.bossE && this.bossY > 0) {
           e.body.mesh.position.y += this.bossY;
         }
+      }
+    this.host.source = undefined;
+    for (const e of this.enemies)
+      if (e.jolt > 0) {
+        // real time on purpose: this is what moves while everything else stands still
+        e.jolt -= frame;
+        const a = Math.min(0.11, e.jolt * 1.4);
+        e.body.mesh.position.x += Math.sin(this.clock * 110 + e.id) * a;
+        e.body.mesh.position.z += Math.cos(this.clock * 97 + e.id * 2) * a;
       }
     this.combat.update(dt);
     this.crescents(dt);
     this.haz.update(dt);
     this.jobs = this.jobs.filter((j) => j(dt));
     this.pieces.update(dt);
-    this.loot.update(dt, me.pos, me.alive, this.map.R);
+    this.loot.update(dt, me.pos, me.alive, (p, r) => this.map.keep(p, r));
     this.props = this.props.filter((p) => {
       if (!p.update(dt, this.fx)) return true;
       p.dispose();
       return false;
     });
-    for (const n of this.npcs) n.m.update(dt, n.p, n.f, ZERO);
-    this.map.update(dt);
+    if (this.life) {
+      const half = { x: this.pipe.cam.right, y: this.pipe.cam.top };
+      this.life.update(dt, me.pos, this.near?.spot?.id ?? null, this.pipe.target, half, this.mode === 'town' && !locked);
+      this.pipe.reflect = this.life.wet(this.pipe.target, half);
+    }
+    if (this.front) {
+      // Swapping hero in the menu makes a new model, which must stay out of the picture too
+      me.model.group.visible = false;
+      this.front.update(dt, this.save.cls);
+    }
+    this.map.update(dt, this.fx, this.pipe.target);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
     this.passives(dt);
     this.look();
@@ -1357,6 +1703,10 @@ export class Game {
     this.fx.update(dt);
     this.streakT -= dt;
     this.styleT -= dt;
+    if (this.offer && ((this.offerT -= dt) <= 0 || !this.save.bag.includes(this.offer) || !this.better(this.offer))) {
+      this.offer = null;
+      this.onEvent('offer', null);
+    }
     if (this.styleT <= 0) me.style = Math.max(0, me.style - dt * (4 + me.style * 0.09));
     for (const p of this.pops) {
       p.t += frame;
@@ -1371,10 +1721,12 @@ export class Game {
   }
   private passives(dt: number) {
     const me = this.me;
+    talentTick(me, dt);
     if (this.mode !== 'run') {
       if (me.hp < me.max) me.hp = me.max;
       return;
     }
+    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];
       if (e) {
@@ -1417,7 +1769,7 @@ export class Game {
         w.r.col.set(0.4, 1.7, 3.0);
         this.scene.add(w.r.mesh);
       }
-      const done = w.t > 0.85 || Math.hypot(w.p.x, w.p.z) > this.map.R;
+      const done = w.t > 0.85 || edgeAt(w.p.x, w.p.z) > 0.5;
       if (done) {
         w.r.mesh.removeFromParent();
         w.r.mesh.geometry.dispose();
@@ -1500,23 +1852,30 @@ export class Game {
   private camera(f: number, real: number) {
     const P = this.pipe,
       me = this.me;
-    if (this.mode === 'title') {
-      this.spin += f;
-      P.target.set(-3.2 + Math.sin(this.spin * 0.11) * 2.6, 1.6, -3.4 + Math.cos(this.spin * 0.09) * 2.4);
-      P.zoom = 0.94 + Math.sin(this.spin * 0.13) * 0.04;
-      P.yaw = Math.PI / 4 + Math.sin(this.spin * 0.07) * 0.1;
-    } else if (!this.cine.update(f)) {
+    if (this.front) this.front.camera(P, f, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    else if (!this.cine.update(f)) {
       this.pushZoom.t -= f;
       const b = this.bossE,
-        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 1.04 : b ? 0.88 : 0.96;
+        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.94 : b ? 0.88 : 0.96;
+      P.zoom /= 1 + this.punched;
       this.cine.rest(f, z);
+      this.punch *= Math.exp(-9 * f);
+      this.punched += (this.punch - this.punched) * damp(40, f);
+      P.zoom *= 1 + this.punched;
       const w = me.pos.clone();
       if (b && !b.dead) w.lerp(b.pos, 0.2);
-      this.camAt.set(w.x * 0.9 + Math.sin(me.face) * 0.35, w.y * 0.5 + 0.75, w.z * 0.9 + Math.cos(me.face) * 0.35);
+      // Lean a little towards the middle of a round arena. Out on the road there is no middle.
+      const k = 0.9 + 0.1 * clamp((Math.hypot(w.x, w.z) - this.map.R + 3) / 8, 0, 1);
+      this.camAt.set(w.x * k + Math.sin(me.face) * 0.35, w.y * 0.5 + 0.75, w.z * k + Math.cos(me.face) * 0.35);
       P.target.lerp(this.camAt, damp(6.5, f));
     }
     this.q *= Math.exp(-9 * f);
     P.shake.set(this.q * 0.75 * Math.sin(this.clock * 91 + real * 700), this.q * 0.75 * Math.cos(this.clock * 77 + real * 900));
+    const s = Math.min(f, 0.03);
+    this.kickV.x += (-this.kicked.x * 420 - this.kickV.x * 26) * s;
+    this.kickV.y += (-this.kicked.y * 420 - this.kickV.y * 26) * s;
+    this.kicked.addScaledVector(this.kickV, s);
+    P.shake.add(this.kicked);
     P.flash = Math.max(0, P.flash - f * 2.4);
     P.hurt = Math.max(
       P.hurt * Math.exp(-4 * f),
@@ -1527,28 +1886,47 @@ export class Game {
       P.shock.w -= f * 2.2;
     }
     P.low += ((me.alive || this.mode !== 'run' ? 0 : this.coop ? 0.6 : 1) - P.low) * damp(1.5, f);
-    G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
+    if (!this.front) G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
+    this.snd.scene(this.mode === 'title' ? 'title' : this.map.def.id);
+    this.snd.ear = me.pos;
+    this.snd.weak = this.mode === 'run' && me.alive && me.hp < me.max * 0.28;
     this.snd.intensity +=
       (clamp(this.enemies.length / 9 + (this.bossE ? 0.6 : 0), 0, 1) * (this.mode === 'run' ? 1 : 0) - this.snd.intensity) * damp(0.8, f);
   }
 
   // ------------------------------------------------------------------ snapshots
   snapshot() {
-    return { h: [...this.heroes.values()].map((h) => h.snap()), e: this.enemies.map((e) => e.pack()), w: [this.host.left, this.wave] };
+    return {
+      h: [...this.heroes.values()].map((h) => h.snap()),
+      e: this.enemies.map((e) => e.pack()),
+      w: [this.host.left, this.wave, this.host.prog, this.host.nests],
+    };
   }
-  readHeroes(s: HeroSnap[]) {
-    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, this.clock);
+  /** The host's [enemies left, wave, lantern progress, nests left]. */
+  readWorld(w: number[]) {
+    this.remote = w;
+    this.remoteLeft = w[0];
   }
-  readEnemies(s: number[][]) {
-    for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, this.clock);
+  readHeroes(s: HeroSnap[], at: number) {
+    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, at, this.line);
+  }
+  readEnemies(s: number[][], at: number) {
+    for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, at);
   }
   remoteLeft = 0;
+  /** What the host last told us: monsters left, wave, lantern progress, nests left. */
+  remote: number[] = [];
+  get prog() {
+    return this.isHost ? this.host.prog : (this.remote[2] ?? 0);
+  }
+  get nests() {
+    return this.isHost ? this.host.nests : (this.remote[3] ?? 0);
+  }
   get left() {
     return this.isHost ? this.host.left : this.remoteLeft;
   }
 }
-const ZERO = new THREE.Vector3(),
-  scale = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k],
+const scale = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k],
   rgb = (c: [number, number, number]) => ({ r: c[0], g: c[1], b: c[2] });
 const TINT = (h: string): [number, number, number] => {
   const c = new THREE.Color(h);

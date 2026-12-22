@@ -28,11 +28,15 @@ export const G = {
   uDirtB: col('#796748'),
   uStoneA: col('#59605f'),
   uStoneB: col('#787873'),
+  uFallA: col('#a8571d'),
+  uFallB: col('#c98a2c'),
   uMoss: col('#4d7033'),
   uWaterA: col('#406b5c'),
   uWaterB: col('#164248'),
   /** ground style, water style, path amount, wetness */
   uKind: { value: new THREE.Vector4(0, 0, 1, 0) },
+  /** Lawns and sand in the town: x, z, radius, kind. */
+  uTown: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
   uView: { value: new THREE.Vector3() },
   uBR: { value: new THREE.Vector3() },
   uBU: { value: new THREE.Vector3() },
@@ -47,6 +51,13 @@ export const G = {
   uClipY: { value: -100 },
   uSplat: { value: null as THREE.Texture | null },
   uSplatPx: { value: 1 / 2048 },
+  /** World position in the middle of the splat texture. It follows the hero across big maps. */
+  uSplatOff: { value: new THREE.Vector2() },
+  /** Height, metres to the edge of the walkable ground, metres to the path, paving. Then the side of that square. */
+  uArea: { value: null as THREE.Texture | null },
+  uAreaSize: { value: 88 },
+  /** Drifting cloud shade, ground mist, mist height, fallen leaves */
+  uMood: { value: new THREE.Vector4(0, 0, 1, 0) },
   uRefl: { value: null as THREE.Texture | null },
   uDepth: { value: null as THREE.Texture | null },
   uFxDepth: { value: 1 },
@@ -59,6 +70,7 @@ export const G = {
 
 export const WATER_Y = -0.12;
 export const SPLAT_SIZE = 44;
+/** Side of the town and of any map that does not set its own size. */
 export const WORLD = 88;
 
 export const LAYER = { MAIN: 0, REFLECT: 1, FX: 2, SHADOW: 3 } as const;

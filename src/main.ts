@@ -1,5 +1,6 @@
 import '@fontsource/jersey-15/latin-400.css';
 import './style.css';
+import './ui/title.css';
 import { Sound } from './audio';
 import { Pipeline } from './engine/pipeline';
 import { Game } from './game/game';
@@ -90,6 +91,25 @@ function budget(ms: number) {
   game.settings();
 }
 
+/**
+ * Browsers report frame times in uneven steps even when the screen updates evenly, and moving by those numbers looks
+ * like tiny stutters. Movement uses the usual frame time instead, and any difference is paid back a little at a time.
+ */
+const pace = { log: new Array<number>(9).fill(16.7), i: 0, owed: 0 };
+function steady(ms: number) {
+  pace.log[pace.i++ % pace.log.length] = ms;
+  const usual = [...pace.log].sort((a, b) => a - b)[pace.log.length >> 1];
+  // A real stall, or a frame rate that just changed: follow the clock.
+  if (ms > usual * 1.6 || ms < usual * 0.4) {
+    pace.owed = 0;
+    return ms;
+  }
+  pace.owed += ms - usual;
+  const pay = pace.owed * 0.1;
+  pace.owed -= pay;
+  return usual + pay;
+}
+
 let last = performance.now();
 function frame(dt: number, draw = true) {
   menus.update(dt);
@@ -99,13 +119,14 @@ function frame(dt: number, draw = true) {
     pipe.render(game.scene);
     hud.update(dt);
   }
+  snd.muffled = menus.cur === 'pause' || menus.cur === 'lost';
   snd.update();
 }
 const loop = (now: number) => {
   const ms = now - last;
   last = now;
   if (!document.hidden) {
-    frame(Math.min(ms, 250) / 1000);
+    frame(steady(Math.min(ms, 250)) / 1000);
     budget(ms);
   }
   requestAnimationFrame(loop);
@@ -144,6 +165,7 @@ const room = query.get('rom');
 if (room) menus.invite(room);
 if (import.meta.env.DEV || query.has('debug')) Object.assign(window, { dbg: { game, pipe, input, hud, net, menus, frame } });
 void document.fonts.ready.then(() => {
+  hud.resize();
   $('#fade').className = '';
 });
 if (!query.has('hold')) requestAnimationFrame(loop);

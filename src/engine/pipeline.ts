@@ -36,7 +36,8 @@ void main(){
     c*=1.-dark*.66*n.a; c*=1.+hi*.5*(1.-dark)*n.a;
   }
   vec4 fx=texture(uFx,uv); c=c*(1.-clamp(fx.a,0.,1.))+min(fx.rgb,vec3(1.9));
-  float v=0.; for(int y=0;y<4;y++)for(int x=0;x<4;x++) v+=texture(uVol,uv+(vec2(x,y)-1.5)*e).r; v/=16.;
+  // Half-size shafts: four bilinear taps average the 4x4 dither pattern away.
+  vec2 ve=1./vec2(textureSize(uVol,0)),vc=floor(uv/ve+.5)*ve; float v=(texture(uVol,vc+vec2(-ve.x,-ve.y)).r+texture(uVol,vc+vec2(ve.x,-ve.y)).r+texture(uVol,vc+vec2(-ve.x,ve.y)).r+texture(uVol,vc+ve).r)*.25;
   float bd=bayer4(gl_FragCoord.xy+uPix)-.47;
   v=smoothstep(.42,1.05,v); v=floor(v*22.+.5+bd*.8)/22.;
   c=c*(1.-v*.16)+uShaft*v;
@@ -104,13 +105,21 @@ export class Pipeline {
   low = 0;
   fade = 0;
   flash = 0;
+  /** Player settings: overall exposure, and how strong full-screen flashes may be. */
+  bright = 1;
+  flashMax = 1;
+  private exp = 1;
   zoom = 1;
   pitch = PITCH;
   yaw = YAW;
   reflect = true;
+  private mirrored = false;
   quality = 2;
   lines = 2;
   private frame = 0;
+  private size = '';
+  private kept = new WeakSet<object>();
+  private casters: { m: THREE.Mesh; k: THREE.Material | THREE.Material[] }[] = [];
   canvas: HTMLCanvasElement;
 
   constructor(
@@ -126,6 +135,8 @@ export class Pipeline {
       stencil: false,
     });
     this.renderer.autoClear = false;
+    // Asking for the compile log makes the page wait for the driver, one shader at a time.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.axes();
     this.makeShadow(mobile ? 1536 : 2048);
@@ -205,7 +216,7 @@ export class Pipeline {
     u.uShaft.value.set(...g.shaft);
     u.uLoTint.value.set(...g.lo);
     u.uHiTint.value.set(...g.hi);
-    u.uExp.value = g.exp;
+    this.exp = g.exp;
     u.uSat.value = g.sat;
     u.uVig.value = g.vig;
   }
@@ -214,6 +225,10 @@ export class Pipeline {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const w = Math.max(2, Math.round(window.innerWidth * dpr)),
       h = Math.max(2, Math.round(window.innerHeight * dpr));
+    // iOS fires resize for every wobble of its toolbars. New buffers are only needed for a new size.
+    const size = `${w}x${h}x${this.lines}x${this.quality}`;
+    if (size === this.size) return;
+    this.size = size;
     const portrait = h > w * 1.1,
       short = Math.min(w, h);
     this.scale = Math.max(1, Math.round(short / LINES[this.lines]));
@@ -238,11 +253,12 @@ export class Pipeline {
     const dt = new THREE.DepthTexture(L, H, THREE.UnsignedIntType);
     this.main = rt(L, H, { count: 2, depthBuffer: true, depthTexture: dt });
     this.main.textures[1].type = THREE.UnsignedByteType;
-    this.refl = rt(L, H, { depthBuffer: true });
+    const rs = this.quality > 1 ? 1 : 2;
+    this.refl = rt(L / rs, H / rs, { depthBuffer: true });
     this.fx = rt(L, H);
-    this.vol = rt(L, H);
     this.out = rt(L, H, { type: THREE.UnsignedByteType });
     const lin = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
+    this.vol = rt(L / 2, H / 2, { ...lin, format: THREE.RedFormat });
     this.b = [2, 2, 4, 4, 8, 8].map((d) => rt(L / d, H / d, lin));
     G.uDepth.value = dt;
     G.uRefl.value = this.refl.texture;
@@ -298,7 +314,8 @@ export class Pipeline {
       px = (s.right - s.left) * G.uShadowPx.value;
     const x = Math.round(t.x / px) * px,
       y = Math.round(t.y / px) * px;
-    s.position.add(new THREE.Vector3(x, y, 0).applyQuaternion(s.quaternion));
+    // Slide along the light as well, or the far ends of a big map would leave the depth range.
+    s.position.add(new THREE.Vector3(x, y, t.z + 45).applyQuaternion(s.quaternion));
     s.updateMatrixWorld();
     G.uShadowMat.value.multiplyMatrices(s.projectionMatrix, s.matrixWorldInverse);
   }
@@ -335,11 +352,12 @@ export class Pipeline {
     this.frame++;
     scene.updateMatrixWorld();
     // --- sun shadow map
-    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const cast = this.casters;
+    cast.length = 0;
     scene.traverseVisible((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.castShadow) {
-        swapped.push([m, m.material]);
+        cast.push({ m, k: m.material });
         m.material = m.userData.depth;
       }
     });
@@ -349,7 +367,8 @@ export class Pipeline {
     r.setClearColor(0, 1);
     r.clear();
     r.render(scene, this.sun);
-    for (const [m, k] of swapped) m.material = k;
+    for (const { m, k } of cast) m.material = k;
+    cast.length = 0;
     G.uBR.value.copy(this.right);
     G.uBU.value.copy(this.up);
     // --- planar reflection
@@ -371,6 +390,13 @@ export class Pipeline {
       r.render(scene, c);
       G.uClipY.value = -100;
       G.uFxDepth.value = 1;
+      this.mirrored = true;
+    } else if (!this.reflect && this.mirrored) {
+      // wet ground reads this texture too, so do not leave the last picture in it
+      r.setRenderTarget(this.refl);
+      r.setClearColor(0, 0);
+      r.clear();
+      this.mirrored = false;
     }
     // --- beauty + normals
     r.setRenderTarget(this.main);
@@ -419,18 +445,61 @@ export class Pipeline {
     C.uHurt.value = this.hurt;
     C.uLow.value = this.low;
     C.uFade.value = this.fade;
-    C.uFlashW.value = this.flash;
+    C.uFlashW.value = this.flash * this.flashMax;
+    C.uExp.value = this.exp * this.bright;
     this.pass(this.mComp, this.out);
     const u = this.mUp.uniforms;
     u.uT.value = this.out.texture;
     u.uLow.value.set(L, H);
     u.uScale.value = this.scale;
     this.pass(this.mUp, null);
+    this.keep();
+  }
+
+  /**
+   * three.js deletes a shader when the last material using it is disposed, so effects that come and go would be
+   * compiled again in the middle of a fight. An extra reference keeps every shader for as long as the game runs.
+   */
+  private keep() {
+    for (const p of this.renderer.info.programs ?? [])
+      if (!this.kept.has(p)) {
+        this.kept.add(p);
+        (p as unknown as { usedTimes: number }).usedTimes++;
+      }
+  }
+  /**
+   * Draw one of everything a map can show while the screen is still black. Compiling and uploading then happens
+   * during loading and never during a fight. All shaders are requested first, so the driver can work in parallel.
+   */
+  warm(scene: THREE.Scene, extra: THREE.Object3D) {
+    const cull: THREE.Object3D[] = [],
+      hidden: THREE.Object3D[] = [];
+    scene.add(extra);
+    scene.traverse((o) => {
+      if (!o.visible) {
+        o.visible = true;
+        hidden.push(o);
+      }
+      if (o.frustumCulled) {
+        o.frustumCulled = false;
+        cull.push(o);
+      }
+    });
+    this.renderer.setRenderTarget(this.main);
+    this.renderer.compile(scene, this.cam);
+    const was = this.fade;
+    this.fade = 1;
+    this.render(scene);
+    this.fade = was;
+    for (const o of cull) o.frustumCulled = true;
+    for (const o of hidden) o.visible = false;
+    extra.removeFromParent();
   }
 
   /** 0 low, 1 medium, 2 high */
   setQuality(q: number) {
     this.quality = q;
+    this.resize();
     this.mVol.uniforms.uSteps.value = [8, 12, this.mobile ? 14 : 22][q];
     const n = [1024, 1536, this.mobile ? 1536 : 2048][q];
     if (n !== this.shadow.width) {
@@ -446,6 +515,24 @@ export class Pipeline {
 
   /** Render one mesh to a small sprite, used for equipment icons. */
   sprite(mesh: THREE.Object3D, n: number, half: number): Uint8Array {
+    const t = this.draw(mesh, n, half),
+      px = new Uint8Array(n * n * 4);
+    this.renderer.readRenderTargetPixels(t, 0, 0, n, n, px);
+    t.dispose();
+    return px;
+  }
+  /** The same without making the page wait for the graphics chip. Use this during play. */
+  async spriteSoon(mesh: THREE.Object3D, n: number, half: number): Promise<Uint8Array> {
+    const t = this.draw(mesh, n, half),
+      px = new Uint8Array(n * n * 4);
+    try {
+      await this.renderer.readRenderTargetPixelsAsync(t, 0, 0, n, n, px);
+    } finally {
+      t.dispose();
+    }
+    return px;
+  }
+  private draw(mesh: THREE.Object3D, n: number, half: number) {
     const s = new THREE.Scene(),
       c = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 30),
       at = new THREE.Vector3(0, 500, 0);
@@ -462,15 +549,12 @@ export class Pipeline {
     c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.right, this.up, this.view));
     c.position.copy(at).addScaledVector(this.view, 10);
     c.layers.enableAll();
-    const r = this.renderer,
-      px = new Uint8Array(n * n * 4);
+    const r = this.renderer;
     r.setRenderTarget(t);
     r.setClearColor(0, 0);
     r.clear();
     r.render(s, c);
-    r.readRenderTargetPixels(t, 0, 0, n, n, px);
     r.setRenderTarget(null);
-    t.dispose();
-    return px;
+    return t;
   }
 }

@@ -4,10 +4,24 @@ import { beamMat, depthMat, discMat, fxMat, laserMat, ribbonMat, slimeMat, slime
 import { NOISE } from '../engine/shaders';
 import { rnd } from '../engine/util';
 import { heightAt, waterDepth } from '../world/terrain';
+import { Chunks, Slashes, Zaps } from './strike';
 
-export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7 } as const;
+export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7, CUT: 8 } as const;
 /** Ground effect styles, see discFrag. */
-export const DISC = { WAVE: 0, CRACK: 1, DANGER: 2, RUNE: 3, POISON: 4, FIRE: 5, ICE: 6, BUBBLE: 7, RING: 8, STRIP: 9, LAVA: 10 } as const;
+export const DISC = {
+  WAVE: 0,
+  CRACK: 1,
+  DANGER: 2,
+  RUNE: 3,
+  POISON: 4,
+  FIRE: 5,
+  ICE: 6,
+  BUBBLE: 7,
+  RING: 8,
+  STRIP: 9,
+  LAVA: 10,
+  SCORCH: 11,
+} as const;
 interface P {
   x: number;
   y: number;
@@ -32,12 +46,46 @@ interface P {
   stretch: number;
   ground: boolean;
   sway: number;
+  /** Fixed length to width, for streaks that do not follow their own speed. */
+  wide: number;
 }
 export type PInit = Partial<Omit<P, 'max'>> & { col?: THREE.Color };
+
+const BLANK: P = {
+  x: 0,
+  y: 0,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  s0: 0.1,
+  s1: 0,
+  r: 1,
+  g: 1,
+  b: 1,
+  a: 1,
+  life: 0.5,
+  max: 0,
+  rot: 0,
+  spin: 0,
+  shape: 1,
+  add: 1,
+  grav: 0,
+  drag: 0,
+  stretch: 0,
+  ground: false,
+  sway: 0,
+  wide: 1,
+};
+type FxMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
 export class Particles {
   mesh: THREE.Mesh;
   private ps: P[] = [];
+  /** Counts game time, so sprites drawn anew every frame don't pile up in hit stop or on fast screens. */
+  private wait = 0;
+  private spare: P[] = [];
+  private drop = 0;
   private pos;
   private col;
   private dat;
@@ -61,33 +109,10 @@ export class Particles {
     this.mesh.renderOrder = 10;
   }
   add(o: PInit) {
-    if (this.ps.length >= this.cap) this.ps.shift();
-    const p: P = {
-      x: 0,
-      y: 0,
-      z: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      s0: 0.1,
-      s1: 0,
-      r: 1,
-      g: 1,
-      b: 1,
-      a: 1,
-      life: 0.5,
-      max: 0,
-      rot: 0,
-      spin: 0,
-      shape: 1,
-      add: 1,
-      grav: 0,
-      drag: 0,
-      stretch: 0,
-      ground: false,
-      sway: 0,
-      ...o,
-    };
+    if (o.life !== undefined && o.life <= 0.08 && this.wait > 0) return;
+    // Full: the oldest ones make room, at the next update.
+    if (this.ps.length - this.drop >= this.cap) this.drop++;
+    const p = Object.assign(this.spare.pop() ?? ({} as P), BLANK, o);
     if (o.col) {
       p.r = o.col.r;
       p.g = o.col.g;
@@ -95,6 +120,10 @@ export class Particles {
     }
     p.max = p.life;
     this.ps.push(p);
+  }
+  clear() {
+    this.ps.length = this.drop = 0;
+    this.geo.instanceCount = 0;
   }
   burst(n: number, at: THREE.Vector3, sp: number, up: number, o: PInit) {
     for (let i = 0; i < n; i++) {
@@ -113,14 +142,22 @@ export class Particles {
     }
   }
   update(dt: number) {
+    this.wait = (this.wait > 0 ? this.wait : 1 / 64) - dt;
     const R = G.uBR.value,
       U = G.uBU.value;
     let n = 0;
     const A = this.pos.array as Float32Array,
       C = this.col.array as Float32Array,
       D = this.dat.array as Float32Array;
-    this.ps = this.ps.filter((p) => (p.life -= dt) > 0);
-    for (const p of this.ps) {
+    const ps = this.ps,
+      len = ps.length;
+    for (let i = 0; i < len; i++) {
+      const p = ps[i];
+      if (i < this.drop || (p.life -= dt) <= 0) {
+        this.spare.push(p);
+        continue;
+      }
+      ps[n] = p;
       p.vy -= p.grav * dt;
       const k = Math.exp(-p.drag * dt);
       p.vx *= k;
@@ -147,7 +184,7 @@ export class Particles {
       const t = 1 - p.life / p.max,
         s = p.s0 + (p.s1 - p.s0) * t;
       let rot = p.rot,
-        st = 1;
+        st = p.wide;
       if (p.stretch) {
         const a = p.vx * R.x + p.vy * R.y + p.vz * R.z,
           b = p.vx * U.x + p.vy * U.y + p.vz * U.z;
@@ -168,8 +205,15 @@ export class Particles {
       D[n * 4 + 3] = p.add;
       n++;
     }
+    ps.length = n;
+    this.drop = 0;
     this.geo.instanceCount = n;
-    this.pos.needsUpdate = this.col.needsUpdate = this.dat.needsUpdate = true;
+    if (!n) return;
+    for (const a of [this.pos, this.col, this.dat]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * 4);
+      a.needsUpdate = true;
+    }
   }
 }
 
@@ -184,7 +228,23 @@ export class SplatMap {
   private fade: THREE.Scene;
   private t = 0;
   private cleared = false;
+  private spare: THREE.WebGLRenderTarget;
+  private copy: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private copies = new THREE.Scene();
   constructor(px: number) {
+    this.spare = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.copy = new THREE.Mesh(
+      new THREE.PlaneGeometry(SPLAT_SIZE, SPLAT_SIZE),
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: { uT: { value: null }, uD: { value: new THREE.Vector2() } },
+        vertexShader: `out vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+        fragmentShader: `precision highp float; in vec2 vU; out vec4 o; uniform sampler2D uT; uniform vec2 uD; void main(){ vec2 u=vU+uD; o=u.x<0.||u.y<0.||u.x>1.||u.y>1.?vec4(0.):texture(uT,u); }`,
+      }),
+    );
+    this.copies.add(this.copy);
     this.rt = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     G.uSplatPx.value = 1 / px;
     const h = SPLAT_SIZE / 2;
@@ -234,7 +294,25 @@ export class SplatMap {
     this.cleared = false;
     this.q.length = 0;
   }
+  /** Slide the painted square along when the hero nears its side, in whole texels so nothing blurs. */
+  private follow(r: THREE.WebGLRenderer) {
+    const o = G.uSplatOff.value,
+      h = G.uHero.value,
+      step = (SPLAT_SIZE / this.rt.width) * 32;
+    if (Math.abs(h.x - o.x) < 9 && Math.abs(h.z - o.y) < 9) return;
+    const x = Math.round(h.x / step) * step,
+      z = Math.round(h.z / step) * step,
+      u = this.copy.material.uniforms;
+    u.uT.value = this.rt.texture;
+    u.uD.value.set((x - o.x) / SPLAT_SIZE, (z - o.y) / SPLAT_SIZE);
+    r.setRenderTarget(this.spare);
+    r.render(this.copies, this.cam);
+    [this.rt, this.spare] = [this.spare, this.rt];
+    G.uSplat.value = this.rt.texture;
+    o.set(x, z);
+  }
   flush(r: THREE.WebGLRenderer, dt: number) {
+    this.follow(r);
     r.setRenderTarget(this.rt);
     if (!this.cleared) {
       r.setClearColor(0, 0);
@@ -255,7 +333,7 @@ export class SplatMap {
       const s = this.q[i];
       M.makeRotationFromEuler(E.set(0, 0, s.a));
       M.scale(new THREE.Vector3(s.s * s.st, s.s, 1));
-      M.setPosition(s.x, s.z, 0);
+      M.setPosition(s.x - G.uSplatOff.value.x, s.z - G.uSplatOff.value.y, 0);
       this.mesh.setMatrixAt(i, M);
       this.mesh.setColorAt(i, s.c);
       this.seeds.setX(i, Math.random());
@@ -322,6 +400,10 @@ export class Goo {
         life: 3,
       });
     }
+  }
+  clear() {
+    this.ds.length = 0;
+    this.mesh.count = 0;
   }
   update(dt: number) {
     this.ds = this.ds.filter((d) => {
@@ -441,7 +523,12 @@ export class Fx {
   parts: Particles;
   splat: SplatMap;
   goo: Goo;
+  slashes: Slashes;
+  zaps: Zaps;
+  chunks: Chunks;
   private discs: Disc[] = [];
+  /** Finished effects wait here to be used again, one shelf per kind of material. */
+  private shelf: Record<string, FxMesh[]> = {};
   private flashes: Flash[] = [];
   private rip: THREE.Vector4[] = [];
   private req: { p: THREE.Vector3; c: THREE.Vector3; r: number; w: number }[] = [];
@@ -449,7 +536,10 @@ export class Fx {
     this.splat = new SplatMap(mobile ? 1024 : 2048);
     this.parts = new Particles(mobile ? 900 : 1900);
     this.goo = new Goo(this, mobile ? 180 : 300);
-    this.group.add(this.parts.mesh, this.goo.mesh);
+    this.slashes = new Slashes(mobile ? 14 : 22, () => G.uView.value);
+    this.zaps = new Zaps(mobile ? 10 : 18, () => G.uView.value);
+    this.chunks = new Chunks(mobile ? 50 : 110, mobile ? 44 : 90);
+    this.group.add(this.parts.mesh, this.goo.mesh, this.slashes.group, this.zaps.group, this.chunks.group);
   }
   ripple(x: number, z: number, s: number) {
     this.rip.push(new THREE.Vector4(x, z, 0, Math.min(1.6, s)));
@@ -478,8 +568,11 @@ export class Fx {
     o: { arc?: number; ang?: number; manual?: boolean; follow?: THREE.Vector3; len?: number } = {},
   ) {
     const strip = kind === DISC.STRIP,
-      m = new THREE.Mesh(strip ? stripGeo : discGeo, discMat(kind)),
+      m = this.take('disc', () => discMat(0)),
       u = m.material.uniforms;
+    m.geometry = strip ? stripGeo : discGeo;
+    u.uKind.value = kind;
+    u.uK.value = 0;
     m.position.set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y) + 0.05, p.z);
     if (strip) m.scale.set(r, 1, o.len ?? 5);
     else m.scale.setScalar(r);
@@ -494,7 +587,7 @@ export class Fx {
     u.uArc.value = o.arc ?? 4;
     u.uRad.value = strip ? (o.len ?? 5) : r;
     m.layers.set(LAYER.FX);
-    m.renderOrder = kind === DISC.CRACK ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
+    m.renderOrder = kind === DISC.CRACK || kind === DISC.SCORCH ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
     m.frustumCulled = false;
     this.group.add(m);
     const d: Disc = { m, t: 0, dur, kind, manual: !!o.manual, follow: o.follow };
@@ -506,7 +599,9 @@ export class Fx {
     d.dur = Math.min(d.dur, d.t + fade);
   }
   laser(col: THREE.Color, w: number): Laser {
-    const m = new THREE.Mesh(beamGeo, laserMat());
+    const m = this.take('laser', laserMat);
+    m.geometry = beamGeo;
+    m.material.uniforms.uK.value = 1;
     m.material.uniforms.uCol.value = col;
     m.material.uniforms.uW.value = w;
     m.layers.set(LAYER.FX);
@@ -515,9 +610,19 @@ export class Fx {
     this.group.add(m);
     return { m, a: m.material.uniforms.uA.value, b: m.material.uniforms.uB.value, k: 1 };
   }
-  drop(o: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }) {
-    this.group.remove(o.m);
-    o.m.material.dispose();
+  drop(o: { m: FxMesh }) {
+    if (!o.m.parent) return;
+    o.m.removeFromParent();
+    (this.shelf[o.m.userData.shelf as string] ??= []).push(o.m);
+  }
+  private take(shelf: string, make: () => THREE.ShaderMaterial): FxMesh {
+    const m = this.shelf[shelf]?.pop() ?? new THREE.Mesh(beamGeo, make());
+    m.userData.shelf = shelf;
+    m.position.set(0, 0, 0);
+    m.rotation.set(0, 0, 0);
+    m.scale.set(1, 1, 1);
+    m.visible = true;
+    return m;
   }
   flash(p: THREE.Vector3, r: number, dur: number, c: [number, number, number]) {
     const near = this.flashes.filter((f) => f.t < 0.25 && f.p.distanceTo(p) < r * 0.6).length;
@@ -529,7 +634,8 @@ export class Fx {
     this.req.push({ p, c, r, w });
   }
   beam(c: THREE.Color) {
-    const m = new THREE.Mesh(beamGeo, beamMat());
+    const m = this.take('beam', beamMat);
+    m.material.uniforms.uK.value = 1;
     m.material.uniforms.uCol.value = c;
     m.layers.set(LAYER.FX);
     m.renderOrder = 4;
@@ -539,18 +645,23 @@ export class Fx {
   }
   update(dt: number) {
     this.goo.update(dt);
+    this.slashes.update(dt);
+    this.zaps.update(dt);
+    this.chunks.ground.copy(G.uStoneB.value).lerp(G.uDirtA.value, 0.45);
+    this.chunks.update(dt);
     this.parts.update(dt);
     this.discs = this.discs.filter((d) => {
       d.t += dt;
       if (d.t >= d.dur) {
-        this.group.remove(d.m);
-        d.m.material.dispose();
+        this.drop(d);
         return false;
       }
       if (d.follow) d.m.position.set(d.follow.x, Math.max(heightAt(d.follow.x, d.follow.z), WATER_Y) + 0.05, d.follow.z);
       if (!d.manual)
         d.m.material.uniforms.uK.value =
-          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING ? Math.min(1, d.t * 5, (d.dur - d.t) * 3) : d.t / d.dur;
+          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING && d.kind !== DISC.SCORCH
+            ? Math.min(1, d.t * 5, (d.dur - d.t) * 3)
+            : d.t / d.dur;
       return true;
     });
     this.rip = this.rip.filter((r) => (r.z += dt) < 2.4);
@@ -579,11 +690,52 @@ export class Fx {
     }
     this.req.length = 0;
   }
+  /** One of each effect, for Pipeline.warm(). */
+  samples(at: THREE.Vector3) {
+    const c = new THREE.Color(1, 1, 1);
+    const own = [this.disc(DISC.WAVE, at, 1, 0.01, c), this.disc(DISC.STRIP, at, 1, 0.01, c)];
+    this.parts.add({ x: at.x, y: at.y, z: at.z, life: 1 });
+    this.goo.spray(at, 1, c, 0, 0);
+    this.splat.add(at.x, at.z, 0.01, c);
+    const l = this.laser(c, 0.1),
+      b = this.beam(c);
+    l.b.copy(at).setY(1);
+    this.parts.update(0.001);
+    this.goo.update(0.001);
+    return () => {
+      this.drop(l);
+      this.drop({ m: b });
+      this.parts.clear();
+      this.goo.clear();
+      this.splat.clear();
+      // Only what was made here: the place itself may already have discs that should stay.
+      own.forEach((d) => this.drop(d));
+      this.discs = this.discs.filter((d) => !own.includes(d));
+    };
+  }
+  /** A one-off mesh for an attack. It goes with the place if the attack is cut off before it cleans up. */
+  loose(m: THREE.Mesh) {
+    m.userData.loose = true;
+    this.group.add(m);
+  }
+  /** Take away what a cut-off job or attack left behind. Only when nothing alive holds an effect any more. */
+  sweep() {
+    for (const o of [...this.group.children] as FxMesh[]) {
+      if (o.userData.shelf) this.drop({ m: o });
+      else if (o.userData.loose) {
+        o.removeFromParent();
+        o.material?.dispose();
+      }
+    }
+  }
   reset() {
     this.discs.forEach((d) => this.drop(d));
     this.discs = [];
     this.flashes = [];
     this.rip = [];
+    this.slashes.clear();
+    this.zaps.clear();
+    this.chunks.clear();
     this.splat.clear();
   }
   /** Air life that gives each place its mood. */
@@ -613,9 +765,9 @@ export class Fx {
         const a = rnd(6.28),
           d = rnd(6, 13);
         p.add({
-          x: Math.cos(a) * d,
+          x: c.x + Math.cos(a) * d,
           y: rnd(0.3, 1.6),
-          z: Math.sin(a) * d,
+          z: c.z + Math.sin(a) * d,
           vy: 0.12,
           sway: 0.9,
           life: rnd(2.5, 5),
@@ -680,9 +832,9 @@ export class Fx {
         const a = rnd(6.28),
           d = rnd(5, 14);
         p.add({
-          x: Math.cos(a) * d,
+          x: c.x + Math.cos(a) * d,
           y: rnd(0.4, 1.6),
-          z: Math.sin(a) * d,
+          z: c.z + Math.sin(a) * d,
           vy: 0.2,
           sway: 1.2,
           life: rnd(2, 5),

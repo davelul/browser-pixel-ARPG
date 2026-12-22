@@ -102,6 +102,12 @@ const bolt = (x: X, k = 1, ox = 0, oy = 0) => {
   poly(x, grad(x, '#ffffff', '#7a8cff'), ...p);
 };
 
+const bottle = (x: CanvasRenderingContext2D, a: string, b: string) => {
+  poly(x, '#7a5636', 13, 2, 19, 2, 19, 7, 13, 7);
+  poly(x, '#d8e8ee', 13, 6, 19, 6, 19, 12, 25, 18, 25, 29, 7, 29, 7, 18, 13, 12);
+  poly(x, grad(x, a, b, 14, 28), 12, 16, 20, 16, 23, 20, 23, 27, 9, 27, 9, 20);
+  disc(x, '#ffffff', 12.5, 20, 1.6);
+};
 const DRAW: Record<string, (x: X) => void> = {
   attack: (x) => {
     blade(x, 10, 22, 27, 4, 2.8);
@@ -247,6 +253,414 @@ const DRAW: Record<string, (x: X) => void> = {
     line(x, '#ffd8a8', 1.6, 3, 3, 6, 7);
     line(x, '#d0f4ff', 1.6, 27, 1, 25, 4);
   },
+  // ---- heavy attacks and talents
+  heavy: (x) => {
+    line(x, '#7a4a2a', 3.4, 7, 28, 19, 12);
+    poly(x, grad(x, '#eef4fb', '#6a7a90'), 11, 7, 20, 2, 29, 14, 20, 19);
+    poly(x, '#e0aa3c', 14, 12, 21, 7, 24, 11, 17, 16);
+    for (const [a, b] of [
+      [3, 14],
+      [8, 3],
+      [28, 25],
+    ])
+      star(x, '#ffd86a', a, b, 3.4);
+  },
+  ray: (x) => {
+    line(x, '#7a2ad8', 7, 4, 28, 26, 6);
+    line(x, '#e8b8ff', 3, 4, 28, 26, 6);
+    poly(x, '#ffffff', 31, 1, 27, 13, 19, 5);
+  },
+  spirit: (x) => {
+    arc(x, '#4a8af0', 2.6, 16, 16, 13, 3.4, 5.4);
+    arc(x, '#4a8af0', 2.6, 16, 16, 13, 0.3, 2.3);
+    blade(x, 8, 24, 26, 6, 2.8, '#dff6ff', '#6ac0ff');
+    line(x, '#a8e4ff', 3, 6, 18, 14, 26);
+  },
+  thunder: (x) => {
+    line(x, '#c86a2a', 2.6, 2, 29, 30, 29);
+    bolt(x, 0.62, -9, -2);
+    bolt(x, 0.8, 1, -2);
+    bolt(x, 0.5, 11, 1);
+  },
+  volley: (x) => {
+    for (const [a, b, k] of [
+      [22, 4, 1],
+      [27, 13, 0.8],
+      [13, 5, 0.8],
+      [24, 22, 0.6],
+      [6, 9, 0.6],
+    ])
+      poly(
+        x,
+        grad(x, '#ffffff', '#5ab8ff', 0, 30),
+        a + 3 * k,
+        b - 3 * k,
+        a + 1 * k,
+        b + 5 * k,
+        a - 11 * k,
+        b + 11 * k,
+        a - 5 * k,
+        b - 1 * k,
+      );
+  },
+  hole: (x) => {
+    disc(x, '#5a1ab0', 16, 16, 14, 13);
+    arc(x, '#c86aff', 2.6, 16, 16, 11.5, 0.2, 2.6);
+    arc(x, '#f0c8ff', 2.2, 16, 16, 8.6, 3, 5.4);
+    disc(x, '#08030f', 16, 16, 6.2);
+  },
+  weight: (x) => {
+    poly(x, grad(x, '#c8d4e2', '#4a586a'), 5, 5, 27, 5, 27, 15, 5, 15);
+    line(x, '#8a5a32', 3.6, 16, 15, 16, 30);
+    line(x, '#ffb84a', 2, 2, 21, 9, 21);
+    line(x, '#ffb84a', 2, 23, 21, 30, 21);
+  },
+  blood: (x) => {
+    poly(x, grad(x, '#ff6a5a', '#8a0e1e'), 16, 2, 25, 17, 24, 25, 16, 30, 8, 25, 7, 17);
+    disc(x, '#ffc0b0', 12, 20, 2, 3.4);
+  },
+  cruel: (x) => {
+    for (const o of [0, 8, 16]) line(x, '#e0283a', 3.4, 6 + o, 5, 3 + o, 27);
+    line(x, '#ff9a8a', 1.4, 7, 6, 4, 25);
+  },
+  charger: (x) => {
+    for (const y of [8, 15, 22]) line(x, '#ff8a4a', 2.2, 1, y + 3, 11, y + 1);
+    blade(x, 9, 22, 30, 7, 3.2);
+    line(x, '#e0aa3c', 3, 9, 15, 15, 26);
+  },
+  bleed: (x) => {
+    line(x, '#ffd8c8', 2.4, 4, 9, 28, 5);
+    for (const [a, b, r] of [
+      [9, 17, 4.4],
+      [19, 21, 5.6],
+      [26, 13, 3],
+    ])
+      poly(x, '#d8202e', a, b - r * 1.9, a + r * 0.9, b, a + r * 0.5, b + r, a - r * 0.5, b + r, a - r * 0.9, b);
+  },
+  duel: (x) => {
+    blade(x, 6, 27, 25, 5, 2.4);
+    blade(x, 26, 27, 7, 5, 2.4, '#ffd8a0', '#c8862a');
+    disc(x, '#ff5a3a', 16, 16, 2.6);
+  },
+  reaper: (x) => {
+    line(x, '#7a5232', 3, 8, 30, 19, 5);
+    x.fillStyle = '#d8e2ee';
+    x.beginPath();
+    x.moveTo(17, 3);
+    x.quadraticCurveTo(31, 4, 30, 21);
+    x.quadraticCurveTo(26, 10, 16, 9);
+    x.fill();
+  },
+  quake: (x) => {
+    poly(x, '#7a5a42', 1, 22, 9, 14, 13, 22, 11, 30, 2, 30);
+    poly(x, '#9a7452', 14, 18, 21, 9, 30, 20, 30, 30, 14, 30);
+    line(x, '#ffb84a', 2.4, 13, 12, 10, 19, 14, 24, 11, 31);
+    disc(x, '#c8a47a', 7, 8, 2.4);
+    disc(x, '#c8a47a', 25, 4, 2);
+  },
+  flurry: (x) => {
+    for (const [o, c] of [
+      [0, '#6a7a90'],
+      [6, '#a8b8cc'],
+      [12, '#ffffff'],
+    ] as const)
+      line(x, c, 2.8, 4 + o, 26 - o * 0.2, 16 + o, 6 - o * 0.2);
+  },
+  twin: (x) => {
+    for (const [o, a, b] of [
+      [-5, '#5a4a9a', '#8a7ad8'],
+      [5, '#e0e8f2', '#8a98ac'],
+    ] as const) {
+      disc(x, a, 16 + o, 9, 5);
+      poly(x, a, 9 + o, 30, 11 + o, 15, 21 + o, 15, 23 + o, 30);
+      line(x, b, 2, 12 + o, 9, 20 + o, 9);
+    }
+  },
+  thorns: (x) => {
+    disc(x, '#5a6a80', 16, 16, 8);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.785;
+      poly(
+        x,
+        '#d8e2ee',
+        16 + Math.cos(a) * 15,
+        16 + Math.sin(a) * 15,
+        16 + Math.cos(a + 0.4) * 7,
+        16 + Math.sin(a + 0.4) * 7,
+        16 + Math.cos(a - 0.4) * 7,
+        16 + Math.sin(a - 0.4) * 7,
+      );
+    }
+  },
+  wind: (x) => {
+    for (const [y, r] of [
+      [10, 4],
+      [18, 5],
+      [25, 3],
+    ]) {
+      line(x, '#a8f0c8', 2.6, 3, y, 21, y);
+      arc(x, '#a8f0c8', 2.6, 21, y - r, r, -1.8, 1.57);
+    }
+  },
+  breaker: (x) => {
+    poly(x, '#7a90b0', 4, 5, 15, 3, 12, 12, 16, 17, 12, 28, 5, 20);
+    poly(x, '#a8bcd8', 18, 3, 28, 5, 27, 20, 16, 29, 20, 17, 16, 12);
+    star(x, '#ffd86a', 16, 14, 5);
+  },
+  wall: (x) => {
+    for (let r = 0; r < 4; r++)
+      for (let i = -1; i < 3; i++) {
+        x.fillStyle = (r + i) % 2 ? '#7a8698' : '#9aa8bc';
+        x.fillRect(Math.max(2, 3 + i * 12 + (r % 2) * 6), 4 + r * 6.4, 10, 5);
+      }
+  },
+  pact: (x) => {
+    poly(x, grad(x, '#ff7a6a', '#a01028'), 16, 28, 4, 15, 5, 7, 11, 5, 16, 10, 21, 5, 27, 7, 28, 15);
+    blade(x, 16, 2, 16, 26, 2);
+  },
+  bulwark: (x) => {
+    poly(x, grad(x, '#cfdcec', '#4a5c7a'), 4, 4, 28, 4, 28, 17, 16, 30, 4, 17);
+    poly(x, '#e0aa3c', 14, 7, 18, 7, 18, 11, 23, 11, 23, 15, 18, 15, 18, 24, 14, 24, 14, 15, 9, 15, 9, 11, 14, 11);
+  },
+  revenge: (x) => {
+    disc(x, '#5a1420', 16, 16, 13, 9);
+    disc(x, '#ff4a3a', 16, 16, 7);
+    disc(x, '#1a0508', 16, 16, 2.4, 6);
+    line(x, '#ff9a5a', 2.4, 3, 6, 13, 9);
+    line(x, '#ff9a5a', 2.4, 29, 6, 19, 9);
+  },
+  titan: (x) => {
+    poly(x, grad(x, '#e8c88a', '#7a4a22'), 5, 13, 12, 8, 20, 8, 27, 13, 27, 23, 21, 30, 11, 30, 5, 23);
+    for (const o of [6, 11.5, 17, 22.5]) {
+      x.fillStyle = '#ffe0a8';
+      x.fillRect(o, 11, 4.4, 8);
+    }
+    star(x, '#fff3c0', 16, 4, 4);
+  },
+  chain: (x) => {
+    bolt(x, 0.6, -7, 0);
+    for (let i = 0; i < 3; i++) {
+      x.strokeStyle = i % 2 ? '#e0a0ff' : '#b070e8';
+      x.lineWidth = 2.4;
+      x.beginPath();
+      x.ellipse(17 + i * 5, 23 - i * 6, 4.4, 2.8, -0.85, 0, 7);
+      x.stroke();
+    }
+  },
+  crater: (x) => {
+    disc(x, '#3a2a20', 16, 23, 14, 6);
+    disc(x, '#ff8a3a', 16, 23, 9, 3.4);
+    for (const [a, b, r] of [
+      [7, 11, 3.4],
+      [16, 5, 4],
+      [25, 11, 3],
+    ])
+      poly(x, '#a8866a', a - r, b, a, b - r, a + r, b, a, b + r);
+  },
+  moons: (x) => {
+    for (let i = 0; i < 5; i++)
+      arc(x, ['#2a6af0', '#4aa0ff', '#e0fbff', '#4aa0ff', '#2a6af0'][i], 2.6, 1 + i * 5, 16, 9 - Math.abs(i - 2) * 1.6, -1, 1);
+  },
+  stormcall: (x) => {
+    disc(x, '#5a5a8a', 10, 9, 8, 5);
+    disc(x, '#8484b8', 20, 8, 9, 6);
+    bolt(x, 0.6, -7, 8);
+    bolt(x, 0.6, 5, 8);
+  },
+  frostblade: (x) => {
+    flake(x, '#4aa8e8', 21, 11, 9, 2);
+    blade(x, 7, 26, 25, 6, 2.8, '#ffffff', '#8fd8ff');
+    line(x, '#4a78b8', 3, 5, 20, 13, 28);
+  },
+  refund: (x) => {
+    arc(x, '#7dff8a', 3, 16, 16, 10.5, 0.6, 5.4);
+    poly(x, '#7dff8a', 21, 3, 29, 9, 20, 13);
+    line(x, '#ffffff', 2.2, 16, 10, 16, 16, 20, 18);
+  },
+  lucky: (x) => {
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.571 + 0.785;
+      disc(x, i % 2 ? '#4ac85a' : '#7af07a', 16 + Math.cos(a) * 6.4, 14 + Math.sin(a) * 6.4, 5.6);
+    }
+    line(x, '#2a7a3a', 2.4, 17, 18, 21, 30);
+  },
+  avatar: (x) => {
+    for (let i = 0; i < 9; i++) line(x, '#ffb84a', 2, 16, 15, 16 + Math.cos(i * 0.698 - 1.57) * 15, 15 + Math.sin(i * 0.698 - 1.57) * 15);
+    disc(x, '#fff3c0', 16, 10, 5);
+    poly(x, '#ffe08a', 8, 30, 11, 16, 21, 16, 24, 30);
+  },
+  searing: (x) => {
+    flame(x, 16, 19, 1.2);
+    arc(x, '#ffffff', 2, 16, 18, 6, 0, 7);
+    line(x, '#ffffff', 1.8, 16, 9, 16, 14);
+    line(x, '#ffffff', 1.8, 16, 22, 16, 27);
+  },
+  linger: (x) => {
+    line(x, '#6a4230', 4.4, 4, 27, 28, 23);
+    line(x, '#8a5a3a', 4.4, 4, 23, 28, 28);
+    flame(x, 16, 14, 0.95);
+  },
+  blast: (x) => {
+    star(x, '#ff6a1a', 16, 16, 15, 9, 0.62);
+    star(x, '#ffc04a', 16, 16, 10.5, 9, 0.6);
+    disc(x, '#fff3c0', 16, 16, 4);
+  },
+  twinball: (x) => {
+    flame(x, 16, 13, 0.95);
+    flame(x, 7, 23, 0.66);
+    flame(x, 25, 23, 0.66);
+  },
+  firewalk: (x) => {
+    flame(x, 7, 24, 0.55);
+    flame(x, 15, 20, 0.7);
+    flame(x, 25, 14, 0.95);
+  },
+  wildfire: (x) => {
+    for (const [a, b] of [
+      [6, 9],
+      [26, 9],
+      [16, 27],
+    ])
+      line(x, '#ff8a2a', 2.2, 16, 16, a, b);
+    flame(x, 16, 17, 0.85);
+    flame(x, 6, 9, 0.5);
+    flame(x, 26, 9, 0.5);
+    flame(x, 16, 27, 0.4);
+  },
+  sunburst: (x) => {
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.785;
+      poly(
+        x,
+        '#ff9a2a',
+        16 + Math.cos(a) * 15,
+        16 + Math.sin(a) * 15,
+        16 + Math.cos(a + 0.3) * 8,
+        16 + Math.sin(a + 0.3) * 8,
+        16 + Math.cos(a - 0.3) * 8,
+        16 + Math.sin(a - 0.3) * 8,
+      );
+    }
+    disc(x, grad(x, '#fff3b8', '#ffb02a'), 16, 16, 7.4);
+  },
+  inferno: (x) => {
+    flame(x, 9, 20, 1);
+    flame(x, 23, 20, 1);
+    flame(x, 16, 16, 1.35);
+  },
+  rain: (x) => {
+    for (const [a, b, r] of [
+      [10, 19, 5.4],
+      [23, 12, 3.8],
+      [25, 25, 3],
+    ]) {
+      line(x, '#ff8a2a', r, a + r * 2, b - r * 2.4, a, b);
+      disc(x, '#7a4a38', a, b, r);
+      disc(x, '#ffb84a', a - 1, b - 1, r * 0.35);
+    }
+  },
+  sunheart: (x) => {
+    star(x, '#ffb02a', 16, 16, 16, 12, 0.72);
+    poly(x, grad(x, '#fff3b8', '#ff5a2a'), 16, 26, 7, 16, 8, 10, 12, 8, 16, 12, 20, 8, 24, 10, 25, 16);
+  },
+  chill: (x) => {
+    line(x, '#d8f4ff', 5, 12, 5, 12, 20);
+    disc(x, '#d8f4ff', 12, 24, 5.4);
+    line(x, '#4aa8f0', 2.4, 12, 16, 12, 23);
+    disc(x, '#4aa8f0', 12, 24, 3);
+    flake(x, '#8fe4ff', 24, 10, 6, 1.7);
+  },
+  deep: (x) => {
+    poly(x, grad(x, '#eafcff', '#2a7ac8'), 16, 1, 25, 11, 21, 29, 11, 29, 7, 11);
+    line(x, '#ffffff', 1.8, 16, 3, 13, 12, 15, 27);
+  },
+  shatter: (x) => {
+    for (const p of [
+      [14, 13, 3, 5, 11, 2],
+      [18, 12, 21, 1, 30, 7],
+      [19, 17, 31, 16, 26, 27],
+      [15, 19, 19, 31, 8, 29],
+      [12, 16, 1, 21, 3, 12],
+    ])
+      poly(x, '#a8e4ff', ...p);
+    star(x, '#ffffff', 16, 16, 5);
+  },
+  barrier: (x) => {
+    poly(x, grad(x, '#d8f6ff', '#3a8ad0'), 16, 2, 28, 9, 28, 22, 16, 30, 4, 22, 4, 9);
+    poly(x, '#1a4a80', 16, 7, 23, 11, 23, 20, 16, 25, 9, 20, 9, 11);
+    star(x, '#ffffff', 16, 16, 6);
+  },
+  echo: (x) => {
+    for (const [r, c] of [
+      [13, '#2a6ab0'],
+      [9, '#5ab0e8'],
+      [5, '#c8f0ff'],
+    ] as const)
+      arc(x, c, 2.2, 16, 16, r, 0, 7);
+    disc(x, '#ffffff', 16, 16, 2);
+  },
+  glacier: (x) => {
+    poly(x, '#5a9ad0', 1, 29, 9, 11, 16, 29);
+    poly(x, grad(x, '#ffffff', '#6ab8e8'), 8, 29, 19, 3, 31, 29);
+    poly(x, '#d8f4ff', 19, 3, 22, 14, 18, 12, 16, 15, 15, 12);
+  },
+  rime: (x) => {
+    poly(x, grad(x, '#b8c4d2', '#5a6878'), 6, 6, 26, 6, 25, 20, 16, 29, 7, 20);
+    flake(x, '#dff8ff', 16, 15, 8, 2);
+  },
+  permafrost: (x) => {
+    disc(x, '#3a88c8', 16, 24, 14, 6);
+    for (const [a, h] of [
+      [8, 14],
+      [16, 22],
+      [24, 12],
+    ])
+      poly(x, grad(x, '#ffffff', '#7ac8f0'), a - 3, 25, a, 25 - h, a + 3, 25);
+  },
+  icicle: (x) => {
+    poly(x, grad(x, '#ffffff', '#4aa8f0'), 28, 3, 24, 14, 5, 28, 17, 7);
+    line(x, '#ffffff', 1.6, 26, 5, 10, 24);
+  },
+  refuge: (x) => {
+    arc(x, '#8fe4ff', 3, 16, 24, 13, 3.14, 6.28);
+    arc(x, '#c8f4ff', 1.8, 16, 24, 9, 3.14, 6.28);
+    poly(x, '#ff7a8a', 16, 27, 10, 20, 12, 16, 16, 19, 20, 16, 22, 20);
+  },
+  absolute: (x) => {
+    disc(x, '#1a4a8a', 16, 16, 14.5);
+    flake(x, '#ffffff', 16, 16, 12, 2.4);
+    disc(x, '#8fe4ff', 16, 16, 3);
+  },
+  static: (x) => {
+    disc(x, '#5a5ad8', 16, 16, 6);
+    for (const a of [0.4, 1.9, 3.3, 5])
+      line(
+        x,
+        '#c8d0ff',
+        2,
+        16 + Math.cos(a) * 6,
+        16 + Math.sin(a) * 6,
+        16 + Math.cos(a + 0.35) * 10,
+        16 + Math.sin(a + 0.35) * 10,
+        16 + Math.cos(a) * 15,
+        16 + Math.sin(a) * 15,
+      );
+  },
+  fork: (x) => {
+    for (const p of [
+      [16, 2, 13, 10, 17, 15],
+      [17, 15, 9, 20, 11, 24, 5, 30],
+      [17, 15, 18, 22, 15, 30],
+      [17, 15, 24, 19, 23, 24, 29, 29],
+    ])
+      line(x, '#b0b8ff', 2.8, ...p);
+  },
+  pierce: (x) => {
+    disc(x, '#6a5a8a', 17, 16, 5, 12);
+    line(x, '#e6b8ff', 3, 1, 16, 27, 16);
+    poly(x, '#ffffff', 31, 16, 23, 10, 23, 22);
+  },
+  // ---- shared with gear
   coin: (x) => {
     disc(x, '#a86a10', 16, 17, 11, 12);
     disc(x, grad(x, '#ffe88a', '#f0a82a'), 16, 16, 10.5, 11.5);
@@ -291,6 +705,10 @@ const DRAW: Record<string, (x: X) => void> = {
     disc(x, grad(x, '#9affb0', '#1f9a5a', 14, 28), 16, 21, 7.8, 7);
     disc(x, '#eafff0', 12.5, 18, 1.8);
   },
+  'brew-bear': (x) => bottle(x, '#ffb060', '#8a4a1a'),
+  'brew-fire': (x) => bottle(x, '#ffb03a', '#c8280f'),
+  'brew-hare': (x) => bottle(x, '#c8ffb0', '#2f9a4a'),
+  'brew-magpie': (x) => bottle(x, '#fff0a0', '#c8901a'),
   bag: (x) => {
     arc(x, '#8a5a30', 3, 16, 9, 5, 3.1, 6.3);
     poly(x, grad(x, '#c88a50', '#7a4a24'), 5, 11, 27, 11, 29, 27, 3, 27);
@@ -366,6 +784,21 @@ const DRAW: Record<string, (x: X) => void> = {
   boots: (x) => {
     poly(x, grad(x, '#b8c4d2', '#5a6878'), 9, 4, 19, 4, 19, 18, 28, 22, 28, 28, 9, 28);
   },
+  shoulder: (x) => {
+    disc(x, grad(x, '#b8c4d2', '#5a6878', 8, 24), 16, 20, 12, 11);
+    x.clearRect(0, 22, 32, 10);
+    poly(x, '#8a98a8', 3, 20, 29, 20, 30, 25, 2, 25);
+  },
+  legs: (x) => {
+    poly(x, grad(x, '#b8c4d2', '#5a6878'), 7, 4, 25, 4, 27, 28, 18, 28, 16, 13, 14, 28, 5, 28);
+  },
+  cape: (x) => {
+    poly(x, grad(x, '#b8c4d2', '#5a6878'), 11, 4, 21, 4, 28, 28, 22, 25, 16, 29, 10, 25, 4, 28);
+  },
+  ring: (x) => {
+    arc(x, '#b8c4d2', 4, 16, 20, 8, 0, 6.3);
+    poly(x, '#b8c4d2', 16, 3, 21, 8, 16, 13, 11, 8);
+  },
   amulet: (x) => {
     arc(x, '#d8b85a', 2.4, 16, 9, 9, 0.2, 2.94);
     poly(x, grad(x, '#ffb8e8', '#c83a9a', 14, 30), 16, 14, 23, 21, 16, 30, 9, 21);
@@ -410,9 +843,28 @@ export const img = (n: string, cls = '') => `<img src="${icon(n)}" alt="" class=
 const LUM = new Uint8Array(256).map((_, i) => Math.min(255, Math.round(Math.pow(i / 255, 0.52) * 285)));
 /** A portrait of the actual piece of gear, drawn once with the game's own renderer. */
 export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
-  const k = `i${it.id}`,
+  const k = `i${it.id}${it.cls ?? cls}`,
     hit = cache.get(k);
   if (hit) return hit;
+  const s = still(pipe, it, cls),
+    r = paint(pipe.sprite(s.g, 40, s.half), 40);
+  s.done();
+  cache.set(k, r);
+  return r;
+}
+/** For use during a fight: the picture arrives a few frames later, and the game never waits for it. */
+export async function itemIconSoon(pipe: Pipeline, it: Item, cls: Cls): Promise<string> {
+  const k = `i${it.id}${it.cls ?? cls}`,
+    hit = cache.get(k);
+  if (hit) return hit;
+  const s = still(pipe, it, cls),
+    px = pipe.spriteSoon(s.g, 40, s.half);
+  s.done();
+  const r = paint(await px, 40);
+  cache.set(k, r);
+  return r;
+}
+function still(pipe: Pipeline, it: Item, cls: Cls) {
   const c = it.cls ?? cls,
     L = look(it, c, it.slot),
     u = solidUniforms();
@@ -426,8 +878,7 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
   const b = geo.boundingSphere!,
     mat = solidMat(u),
     m = new THREE.Mesh(geo, mat),
-    g = new THREE.Group(),
-    n = 40;
+    g = new THREE.Group();
   m.position.copy(b.center).negate();
   g.add(m);
   if (it.slot === 'sword') {
@@ -436,11 +887,14 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
       t = y.clone().cross(z);
     g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, y, z));
   } else g.rotation.y = 0.5;
-  const r = shot(pipe, g, n, b.radius * (it.slot === 'sword' ? 0.76 : 0.92));
-  geo.dispose();
-  mat.dispose();
-  cache.set(k, r);
-  return r;
+  return {
+    g,
+    half: b.radius * (it.slot === 'sword' ? 0.76 : 0.92),
+    done() {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
 }
 /** The hero as they look right now, for menus. */
 export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): string {
@@ -453,14 +907,13 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = shot(pipe, g, 128, 1.2);
+  const r = paint(pipe.sprite(g, 128, 1.2), 128);
   h.dispose();
   cache.set(key, r);
   return r;
 }
-function shot(pipe: Pipeline, g: THREE.Object3D, n: number, half: number) {
-  const px = pipe.sprite(g, n, half),
-    cv = document.createElement('canvas');
+function paint(px: Uint8Array, n: number) {
+  const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   const x = cv.getContext('2d')!,
     d = x.createImageData(n, n),

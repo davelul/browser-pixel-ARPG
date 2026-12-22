@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { LAYER, WATER_Y } from '../engine/globals';
+import { LAYER, WATER_Y, WORLD } from '../engine/globals';
 import { depthMat, grassMat, leafDepthMat, leafMat, solidMat, solidUniforms } from '../engine/materials';
 import { merge, part, PAT, roughen, seeded, vnoise, type PartOpts } from '../engine/util';
-import { heightAt, waterDepth } from './terrain';
+import { edgeAt, heightAt, mapSize, paveAt, trailAt, waterDepth } from './terrain';
 
 /** Round obstacles use r. Boxes use half extents and a heading. */
 export interface Obstacle {
@@ -25,6 +25,8 @@ export interface Place {
   y?: number;
   rx?: number;
   rz?: number;
+  /** Extra stretch upwards, for instanced pieces. */
+  sy?: number;
 }
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -72,7 +74,9 @@ function leafTexture() {
   return (leafTex = t);
 }
 
-class Leaves {
+export class Leaves {
+  /** Set for foliage above the camera: it only throws shade. */
+  overhead = false;
   private cells = new Map<string, { pos: number[]; nrm: number[]; col: number[] }>();
   constructor(private R: () => number) {}
   blob(c: THREE.Vector3, r: number, n: number, size: number, col: string, flatY = 0.75) {
@@ -117,6 +121,7 @@ class Leaves {
       m.castShadow = true;
       m.layers.set(LAYER.REFLECT);
       m.layers.enable(LAYER.SHADOW);
+      if (this.overhead) m.layers.set(LAYER.SHADOW);
       group.add(m);
     }
   }
@@ -130,6 +135,18 @@ export function castAndReflect(m: THREE.Mesh) {
   return m;
 }
 
+/** Kinds of scenery that repeat. One geometry each, drawn many times. */
+interface Many {
+  geo: THREE.BufferGeometry;
+  at: Map<string, { m: THREE.Matrix4[]; c: THREE.Color[] }>;
+}
+const WIDE = 24;
+const TREES = 7;
+interface TreeShape {
+  geo: THREE.BufferGeometry;
+  blobs: { p: THREE.Vector3; r: number; n: number; s: number }[];
+  r: number;
+}
 const GREENS = ['#3c7a2c', '#4a8a2e', '#2f6b35', '#5c9430', '#2c6440'],
   GOLDS = ['#c98a22', '#b8641c', '#d3a52c'];
 
@@ -140,7 +157,11 @@ export class Kit {
   obstacles: Obstacle[] = [];
   lamps: Lamp[] = [];
   smokes: THREE.Vector3[] = [];
+  /** Patches in the town's paving: x, z, radius, and 1 for lawn or 2 for sand. */
+  lawns: [number, number, number, number][] = [];
   private cells = new Map<string, THREE.BufferGeometry[]>();
+  private many = new Map<string, Many>();
+  private trees: TreeShape[] = [];
   constructor(
     seed: number,
     readonly mobile: boolean,
@@ -169,6 +190,23 @@ export class Kit {
     );
     this.raw(g.clone().applyMatrix4(m), x, z);
   }
+  /** Place one more of something that appears many times. The shape is only built the first time. */
+  inst(key: string, make: () => THREE.BufferGeometry, x: number, z: number, o: Place = {}, tint?: string | THREE.Color) {
+    let q = this.many.get(key);
+    if (!q) this.many.set(key, (q = { geo: make(), at: new Map() }));
+    const k = `${Math.floor(x / WIDE)},${Math.floor(z / WIDE)}`,
+      s = o.s ?? 1;
+    let c = q.at.get(k);
+    if (!c) q.at.set(k, (c = { m: [], c: [] }));
+    c.m.push(
+      new THREE.Matrix4().compose(
+        V(x, heightAt(x, z) + (o.y ?? 0), z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0)),
+        V(s, s * (o.sy ?? 1), s),
+      ),
+    );
+    c.c.push(tint ? new THREE.Color(tint) : new THREE.Color(1, 1, 1));
+  }
   block(x: number, z: number, r: number) {
     this.obstacles.push({ x, z, r });
   }
@@ -196,6 +234,49 @@ export class Kit {
       fn(x, z);
     }
   }
+  /**
+   * Scatter over the whole map in a band around the edge of the walkable ground: `d0` to `d1` metres
+   * outside it, negative for inside. One item for every `per` square metres, at least `gap` apart.
+   */
+  fill(
+    d0: number,
+    d1: number,
+    per: number,
+    gap: number,
+    fn: (x: number, z: number, d: number) => void,
+    ok: (x: number, z: number, d: number) => boolean = () => true,
+    wet = false,
+  ) {
+    const S = mapSize() - 4,
+      R = this.R,
+      cells = new Map<number, [number, number][]>(),
+      tries = Math.round((S * S) / per);
+    for (let i = 0; i < tries; i++) {
+      // A few throws for each item, since the spacing turns some away.
+      for (let t = 0; t < 3; t++) {
+        const x = (R() - 0.5) * S,
+          z = (R() - 0.5) * S,
+          d = edgeAt(x, z);
+        if (d < d0 || d > d1) break;
+        if ((!wet && waterDepth(x, z) > 0) || !ok(x, z, d)) continue;
+        const u = Math.floor(x / gap),
+          v = Math.floor(z / gap);
+        let near = false;
+        for (let a = -1; a <= 1 && !near; a++)
+          for (let b = -1; b <= 1 && !near; b++)
+            near = (cells.get((u + a) * 4096 + v + b) ?? []).some(([p, q]) => Math.hypot(p - x, q - z) < gap);
+        if (near) continue;
+        const k = u * 4096 + v,
+          l = cells.get(k);
+        if (l) l.push([x, z]);
+        else cells.set(k, [[x, z]]);
+        fn(x, z, d);
+        break;
+      }
+    }
+  }
+  /** Tall things may not stand between the camera and ground you can walk on. */
+  tall = (x: number, z: number) => edgeAt(x - 1.6, z - 1.6) > 0.4 && edgeAt(x - 3.4, z - 3.4) > -0.6 && edgeAt(x - 5, z - 5) > -3;
   /** The camera looks from +x +z, so tall things on that side must stand further out. */
   clearView(R: number) {
     return (x: number, z: number, d: number) => !(x + z > R * 0.4 && d < R + 3.6 + (x + z) * 0.24);
@@ -231,37 +312,49 @@ export class Kit {
     const [tx, tz] = off(1);
     return { g: part(g, col, { pat: PAT.BARK }), top: V(tx, h, tz) };
   }
+  /** One of a handful of tree shapes, turned and scaled so no two look alike. */
+  private treeShape(i: number): TreeShape {
+    if (this.trees[i]) return this.trees[i];
+    const R = this.R,
+      h = 5.2 + R() * 2.4,
+      r = 0.3 + R() * 0.16,
+      { g, top } = this.trunk(h, r, (R() - 0.5) * 1.6, '#ffffff'),
+      gs = [g],
+      n = 5 + Math.floor(R() * 3),
+      blobs = [{ p: V(top.x, top.y + 0.5, top.z), r: 1.7, n: 96, s: 0.72 }];
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.28 + R(),
+        l = 1.3 + R() * 1.1,
+        b = V(top.x * 0.8 + Math.cos(a) * l, h * (0.7 + R() * 0.28), top.z * 0.8 + Math.sin(a) * l);
+      gs.push(this.limb(V(top.x * 0.55, h * 0.68, top.z * 0.55), b, r * 0.34, 0.05, '#ffffff', { pat: PAT.BARK }));
+      blobs.push({ p: b, r: 0.95 + R() * 0.55, n: 66, s: 0.66 });
+    }
+    return (this.trees[i] = { geo: merge(gs), blobs, r });
+  }
   tree(x: number, z: number, big: number, palette = GREENS, goldChance = 0.16, bark = '#5b412c') {
     const R = this.R,
-      h = (5.2 + R() * 2.4) * big,
-      r = (0.3 + R() * 0.16) * big,
+      i = Math.floor(R() * TREES),
+      T = this.treeShape(i),
+      ry = R() * 6.28,
       y = heightAt(x, z) - 0.15,
-      { g, top } = this.trunk(h, r, (R() - 0.5) * 1.6, R() < 0.2 ? '#8d8574' : bark);
-    this.raw(g.translate(x, y, z), x, z);
-    const gold = R() < goldChance,
-      col = () => this.pick(gold ? GOLDS : palette),
-      n = 5 + Math.floor(R() * 3),
+      gold = R() < goldChance,
       q = this.mobile ? 0.72 : 1;
-    this.leaves.blob(V(x + top.x, y + top.y + 0.5, z + top.z), 1.7 * big, (96 * q) | 0, 0.72, col());
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.28 + R(),
-        l = (1.3 + R() * 1.1) * big,
-        b = V(x + top.x * 0.8 + Math.cos(a) * l, y + h * (0.7 + R() * 0.28), z + top.z * 0.8 + Math.sin(a) * l);
-      this.raw(this.limb(V(x + top.x * 0.55, y + h * 0.68, z + top.z * 0.55), b, r * 0.34, 0.05, bark, { pat: PAT.BARK }), x, z);
-      this.leaves.blob(b, (0.95 + R() * 0.55) * big, (66 * q) | 0, 0.66, col());
+    this.inst(`tree${i}`, () => T.geo, x, z, { ry, s: big, y: -0.15 }, R() < 0.2 ? '#8d8574' : bark);
+    for (const b of T.blobs) {
+      const c = b.p.clone().applyAxisAngle(up, ry).multiplyScalar(big);
+      this.leaves.blob(V(x + c.x, y + c.y, z + c.z), b.r * big, (b.n * q) | 0, b.s, this.pick(gold ? GOLDS : palette));
     }
-    this.block(x, z, r * 1.7);
+    this.block(x, z, T.r * big * 1.7);
   }
-  deadTree(x: number, z: number, big: number, col = '#3b3430') {
+  private deadShape() {
     const R = this.R,
-      h = (3.6 + R() * 2.4) * big,
-      r = (0.26 + R() * 0.14) * big,
-      y = heightAt(x, z) - 0.12,
-      { g, top } = this.trunk(h, r, (R() - 0.5) * 2.6, col, 0.16);
-    this.raw(g.translate(x, y, z), x, z);
+      h = 3.6 + R() * 2.4,
+      r = 0.26 + R() * 0.14,
+      { g, top } = this.trunk(h, r, (R() - 0.5) * 2.6, '#ffffff', 0.16),
+      gs = [g];
     const grow = (a: THREE.Vector3, d: THREE.Vector3, l: number, w: number, k: number) => {
       const b = a.clone().addScaledVector(d, l);
-      this.raw(this.limb(a, b, w, w * 0.55, col, { pat: PAT.BARK }), x, z);
+      gs.push(this.limb(a, b, w, w * 0.55, '#ffffff', { pat: PAT.BARK }));
       if (k <= 0) return;
       for (let i = 0; i < 2; i++)
         grow(
@@ -275,26 +368,45 @@ export class Kit {
           k - 1,
         );
     };
-    const T = V(x + top.x, y + top.y, z + top.z);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * 6.28 + R();
       grow(
-        T.clone().add(V(-top.x * 0.2 * i, -i * h * 0.12, -top.z * 0.2 * i)),
+        top.clone().add(V(-top.x * 0.2 * i, -i * h * 0.12, -top.z * 0.2 * i)),
         V(Math.cos(a), 0.55 + R() * 0.5, Math.sin(a)).normalize(),
-        (0.8 + R() * 0.6) * big,
+        0.8 + R() * 0.6,
         r * 0.4,
         2,
       );
     }
-    this.block(x, z, r * 1.6);
+    return merge(gs);
+  }
+  deadTree(x: number, z: number, big: number, col = '#3b3430') {
+    this.inst(`dead${Math.floor(this.R() * 6)}`, () => this.deadShape(), x, z, { ry: this.R() * 6.28, s: big, y: -0.12 }, col);
+    this.block(x, z, 0.52 * big);
   }
   bush(x: number, z: number, col: string, s = this.rnd(0.45, 0.95)) {
     this.leaves.blob(V(x, heightAt(x, z) + s * 0.5, z), s, 38, 0.44, col, 0.8);
   }
   fern(x: number, z: number, col: string, s = 1) {
-    this.add(part(frond.clone(), col, { wind: 0.5 }), x, z, { ry: this.R() * 6, s });
+    this.inst('fern', () => part(frond.clone(), '#ffffff', { wind: 0.5 }), x, z, { ry: this.R() * 6, s }, col);
   }
   rock(x: number, z: number, s: number, solid = true, col = '#6d7672', pat: number = PAT.STONE) {
+    if (s < 0.3) {
+      this.inst(
+        `pebble${Math.floor(this.R() * 4)}${pat}`,
+        () =>
+          part(roughen(new THREE.IcosahedronGeometry(1, 1), 0.75, 1.3, this.R() * 90).scale(1.1, 0.72, 0.95), '#ffffff', {
+            pat,
+            flat: true,
+          }),
+        x,
+        z,
+        { ry: this.R() * 6, y: s * 0.18, s },
+        col,
+      );
+      if (solid) this.block(x, z, s);
+      return;
+    }
     const g = roughen(new THREE.IcosahedronGeometry(s, s > 0.3 ? 3 : 1), 0.75, 1.3 / s, this.R() * 90);
     g.scale(1.1, 0.72, 0.95);
     this.add(part(g, col, { pat, flat: true }), x, z, { ry: this.R() * 6, y: s * 0.18 });
@@ -490,14 +602,13 @@ export class Kit {
         d = this.R() * 0.34 * Math.sqrt(n),
         q = h * this.rnd(0.45, 1.1),
         r = this.rnd(0.26, 0.42);
-      this.add(
-        part(new THREE.CylinderGeometry(r, r * 1.04, q, 6).translate(0, q / 2 - 0.2, 0), this.pick(['#3a3436', '#2e2a2d', '#453b3a']), {
-          pat: PAT.HIDE,
-          flat: true,
-        }),
+      this.inst(
+        'basalt',
+        () => part(new THREE.CylinderGeometry(1, 1.04, 1, 6).translate(0, 0.5, 0), '#ffffff', { pat: PAT.HIDE, flat: true }),
         x + Math.cos(a) * d,
         z + Math.sin(a) * d,
-        { ry: this.R() * 0.3 },
+        { ry: this.R() * 0.3, s: r, sy: q / r, y: -0.2 },
+        this.pick(['#3a3436', '#2e2a2d', '#453b3a']),
       );
     }
     this.block(x, z, 0.36 * Math.sqrt(n) + 0.1);
@@ -556,6 +667,14 @@ export class Kit {
       m.geometry.computeBoundingSphere();
       group.add(m);
     }
+    for (const q of this.many.values())
+      for (const c of q.at.values()) {
+        const m = castAndReflect(new THREE.InstancedMesh(q.geo, mat, c.m.length)) as THREE.InstancedMesh;
+        c.m.forEach((k, i) => m.setMatrixAt(i, k));
+        c.c.forEach((k, i) => m.setColorAt(i, k));
+        m.computeBoundingSphere();
+        group.add(m);
+      }
     this.leaves.build(group);
     return u;
   }
@@ -597,7 +716,7 @@ const frond = (() => {
 /** Grass in culled patches. Each tuft can be mown and grows back. */
 export class Grass {
   private patches: { dat: THREE.InstancedBufferAttribute; pos: Float32Array }[] = [];
-  private cells = new Map<number, [number, number][]>();
+  private cells = new Map<number, number[]>();
   private cutList = new Map<number, Set<number>>();
   constructor(
     group: THREE.Group,
@@ -607,6 +726,8 @@ export class Grass {
     dens: number,
     flowers: [string, string, string],
     glow: number,
+    /** Replaces the usual thinning towards the middle, for maps with paved streets. */
+    where?: (x: number, z: number) => number,
   ) {
     const tri: number[] = [];
     for (let i = 0; i < 5; i++) {
@@ -619,19 +740,32 @@ export class Grass {
         h = 0.6 + (i % 3) * 0.2;
       tri.push(x - c, 0, z - s, x + c, 0, z + s, x * 1.9, h, z * 1.9);
     }
-    const by = new Map<string, { pos: number[]; dat: number[] }>();
-    let n = 0,
-      t = 0;
-    while (n < count && t++ < count * 7) {
+    const by = new Map<string, { pos: number[]; dat: number[] }>(),
+      big = mapSize() > WORLD,
+      out = big ? 7 : 9.5,
+      S = mapSize() - 4,
+      // `count` is what one round arena needs, so a larger map gets more of it.
+      tries = big ? Math.round((count * 1.25 * S * S) / (Math.PI * (arena + 9.5) ** 2)) : count * 7;
+    let n = 0;
+    for (let t = 0; t < tries && (big || n < count); t++) {
       const a = R() * 6.283,
-        d = Math.sqrt(R()) * (arena + 9.5),
-        x = Math.cos(a) * d,
-        z = Math.sin(a) * d,
-        y = heightAt(x, z);
+        l = Math.sqrt(R()) * (arena + 9.5),
+        x = big ? (R() - 0.5) * S : Math.cos(a) * l,
+        z = big ? (R() - 0.5) * S : Math.sin(a) * l,
+        e = edgeAt(x, z);
+      if (e > out) continue;
+      const y = heightAt(x, z);
       if (y < WATER_Y + 0.03) continue;
-      const q =
-        Math.max(0, Math.min(1, (d - arena * 0.56 + (vnoise(x * 0.6, z * 0.6) - 0.5) * 6) / 3.5)) * dens +
-        (vnoise(x * 0.9 + 40, z * 0.9 + 40) > 0.66 ? 0.35 : 0.015) * dens;
+      const d = e + arena,
+        bare = big ? Math.min(1, Math.max(0, (trailAt(x, z) - 1) / 1.7)) : 1,
+        open = big ? (1 - paveAt(x, z)) * 0.42 * Math.max(0, vnoise(x * 0.22 + 7, z * 0.22) * 2 - 0.45) : 0,
+        q = where
+          ? where(x, z)
+          : (Math.max(0, Math.min(1, (d - arena * 0.56 + (vnoise(x * 0.6, z * 0.6) - 0.5) * 6) / 3.5)) * (big ? 0.85 : 1) +
+              open +
+              (vnoise(x * 0.9 + 40, z * 0.9 + 40) > 0.66 ? 0.35 : 0.015)) *
+            dens *
+            bare;
       if (R() > q) continue;
       const k = R(),
         key = chunkOf(x, z);
@@ -660,8 +794,8 @@ export class Grass {
         box.expandByPoint(V(x, pos[k * 4 + 1], z));
         const c = this.cell(x, z),
           l = this.cells.get(c);
-        if (l) l.push([i, k]);
-        else this.cells.set(c, [[i, k]]);
+        if (l) l.push(i * 65536 + k);
+        else this.cells.set(c, [i * 65536 + k]);
       }
       g.boundingSphere = box.expandByScalar(0.8).getBoundingSphere(new THREE.Sphere());
       this.patches.push({ dat, pos });
@@ -671,15 +805,17 @@ export class Grass {
     }
   }
   private cell(x: number, z: number) {
-    return Math.floor(x + 64) * 128 + Math.floor(z + 64);
+    return Math.floor(x + 256) * 512 + Math.floor(z + 256);
   }
   /** Mow inside an arc. Fills `out` with a few cut tufts for debris. */
   cut(x: number, z: number, r: number, ang: number, half: number, out: THREE.Vector3[]) {
     out.length = 0;
     for (let i = Math.floor(x - r); i <= x + r; i++)
       for (let j = Math.floor(z - r); j <= z + r; j++)
-        for (const [pi, k] of this.cells.get(this.cell(i, j)) ?? []) {
-          const { dat, pos } = this.patches[pi],
+        for (const id of this.cells.get(this.cell(i, j)) ?? []) {
+          const pi = Math.floor(id / 65536),
+            k = id % 65536,
+            { dat, pos } = this.patches[pi],
             a = dat.array as Float32Array,
             dx = pos[k * 4] - x,
             dz = pos[k * 4 + 2] - z;

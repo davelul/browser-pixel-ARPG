@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
-import type { Enemy } from '../entities/enemy';
+import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt, waterDepth } from '../world/terrain';
+import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
+import { weapon } from './weapons';
 
 export type RGB = [number, number, number];
 export const EL: Record<Element, { c: RGB; pop: string }> = {
@@ -16,6 +18,8 @@ export const EL: Record<Element, { c: RGB; pop: string }> = {
   arc: { c: [1.3, 1.5, 3.8], pop: '#b9c2ff' },
   arcane: { c: [2.4, 0.9, 3.4], pop: '#e6b8ff' },
 };
+/** What a blade meets inside each kind of monster. */
+const HIT: Partial<Record<Gore, string>> = { goo: 'hit_goo', spore: 'hit_goo', bone: 'hit_bone', magma: 'hit_stone' };
 export interface Hit {
   mul: number;
   el: Element;
@@ -28,6 +32,12 @@ export interface Hit {
   shake?: number;
   ult?: number;
   quiet?: boolean;
+  /** Heavy blow, or a cut out of a dash. */
+  hv?: boolean;
+  dash?: boolean;
+  /** Balance damage, and upward speed for blows that send the enemy flying. */
+  po?: number;
+  up?: number;
 }
 export type ZoneKind = 'fire' | 'ice' | 'poison' | 'bubble';
 interface Zone {
@@ -75,6 +85,8 @@ export class Combat {
   private timers: { t: number; f: () => void }[] = [];
   private volcano = 0;
   private gripT = 0;
+  private glare = 0;
+  private glareT = -1;
   constructor(private g: Game) {}
   later(t: number, f: () => void) {
     this.timers.push({ t, f });
@@ -193,7 +205,8 @@ export class Combat {
       S = h.sheet,
       s = S.s,
       u = S.uniq,
-      crit = Math.random() * 100 < s.crit + (e.frozen > 0 ? 20 : 0);
+      crit = Math.random() * 100 < s.crit + (e.frozen > 0 ? 20 : 0) + talentCrit(h, e),
+      crush = !!hit.hv && e.broken > 0;
     let d = s.dmg * hit.mul * rnd(0.92, 1.08);
     if (hit.power) d *= 1 + s.power / 100;
     if (hit.el === 'fire') d *= S.fire;
@@ -206,6 +219,8 @@ export class Combat {
     if (u.has('hang') && e.hp < e.max / 3) d *= 1.6;
     if (u.has('berserk')) d *= 1 + 0.6 * (1 - h.hp / h.max);
     if (hit.basic) d *= 1 + h.flow * 0.05;
+    d *= talentDamage(g, h, e, hit);
+    if (crush) d *= 1.8;
     const st: St = { ...hit.st };
     if (hit.el === 'phys' && !hit.quiet) {
       const i = this.infuse(h.pos).st ?? this.infuse(e.pos).st;
@@ -221,16 +236,25 @@ export class Combat {
     }
     if (st.chill) st.chill *= S.chill;
     if (S.frost) st.frost = S.frost;
+    talentStatus(h, hit, crit, st);
     const [k, note] = e.resist(hit.el, dx, dz),
       at = v3(e.pos.x, e.pos.y + Math.min(1.6, e.def.h * e.scale * 0.6), e.pos.z),
       v = Math.max(1, Math.round(d * k)),
       col = note ? '#9fb0c4' : e.vuln > 0 ? '#ff9ae0' : crit ? '#ffd23a' : EL[hit.el].pop;
     g.pop(at, `${v}${crit ? '!' : ''}`, col, hit.quiet ? 0.8 : crit ? 1.5 : 1);
     if (note && !hit.quiet && Math.random() < 0.4) g.pop(at.clone().setY(at.y + 0.5), note, '#9fb0c4', 0.75);
-    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : 1);
+    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut);
     if (!hit.quiet) {
-      g.snd.play(note ? 'clank' : 'hit', 0.85, 1.1 / (0.6 + e.r));
-      if (crit) g.snd.play('crit', 0.8);
+      g.snd.play(note ? 'clank' : (HIT[e.def.gore] ?? 'hit'), 0.85, 1.1 / (0.6 + e.r), e.pos);
+      if (crit) g.snd.play('crit', 0.8, 1, e.pos);
+      if (hit.hv) g.snd.play('stagger', crush ? 0.55 : 0.3, 0.8, e.pos);
+      if (hit.el === 'phys' && !note) g.snd.play(weapon(h).poise > 1.3 ? 'cleave' : 'slash', 0.7, 1, e.pos);
+      if (crush) {
+        g.pop(at.clone().setY(at.y + 0.7), 'KNUST!', '#ff8a3a', 1.35);
+        g.snd.play('execute', 1, 1, e.pos);
+        g.fx.disc(DISC.CRACK, e.pos, e.r * 2.6, 1.6, new THREE.Color(2.4, 1.2, 0.4));
+        g.fx.chunks.burst(e.pos, 7, 4, 6);
+      }
     }
     if (!hit.quiet) {
       h.hits++;
@@ -242,7 +266,10 @@ export class Combat {
         g.healMe(h.max * 0.02, true);
       }
       if (crit && S.t('exec')) for (const q in h.cd) h.cd[q] = Math.max(0, h.cd[q] - 0.5);
-      g.feel(hit.stop ?? 0.02, hit.shake ?? 2);
+      const stop = (hit.stop ?? 0.02) * (crush ? 1.7 : crit ? 1.35 : 1);
+      g.feel(stop, (hit.shake ?? 2) * (crush ? 1.5 : 1));
+      g.kick(dx, dz, (hit.shake ?? 2) * (hit.hv ? 1.1 : 0.7));
+      e.jolt = Math.max(e.jolt, stop + 0.03);
     }
     g.emit({
       t: 'hit',
@@ -256,9 +283,50 @@ export class Combat {
       c: crit,
       cut: hit.cut ?? 'd',
       sy: s.syn,
+      po: this.poise(h, hit),
+      up: hit.up,
       st: Object.keys(st).length ? st : undefined,
     });
     if (hit.basic) this.procs(h, e, at);
+    if (!hit.quiet) talentHit(g, h, e, hit, dx, dz, at);
+  }
+  private poise(h: Hero, hit: Hit) {
+    if (hit.quiet && !hit.po) return undefined;
+    const t = h.sheet.t,
+      k = (hit.po ?? 1.1) * (hit.basic || hit.hv ? weapon(h).poise : 1) * (1 + t('breaker') * 0.2) * (hit.hv && t('titan') ? 3 : 1);
+    return Math.round(k * 10) / 10;
+  }
+  /** A bright cut drawn across whatever was struck. */
+  mark(at: THREE.Vector3, rot: number, c: THREE.Color, size = 1.4) {
+    const P = this.g.fx.parts;
+    P.add({
+      x: at.x,
+      y: at.y,
+      z: at.z,
+      life: 0.15,
+      s0: size * 0.16,
+      s1: size * 0.02,
+      wide: 13,
+      rot,
+      shape: SHAPE.CUT,
+      r: c.r,
+      g: c.g,
+      b: c.b,
+    });
+  }
+  /** Lightning straight down from the sky. */
+  strike(h: Hero, p: THREE.Vector3, r: number, hit: Hit) {
+    const g = this.g,
+      q = v3(p.x, heightAt(p.x, p.z), p.z);
+    g.fx.zaps.add(v3(q.x + rnd(-1.4, 1.4), q.y + 9, q.z + rnd(-1.4, 1.4)), q, new THREE.Color(1.2, 1.5, 3.8), 0.16, 0.3);
+    g.fx.disc(DISC.SCORCH, q, r * 1.1, 1.8, new THREE.Color(1.2, 1.5, 3.6));
+    g.fx.disc(DISC.WAVE, q, r * 1.6, 0.3, new THREE.Color(1, 1.2, 2.8));
+    g.fx.flash(q.clone().setY(q.y + 1), 7, 0.3, [1.8, 2.2, 5.5]);
+    g.fx.parts.burst(12, q, 5, 6, { life: 0.4, grav: 9, s0: 0.09, s1: 0.03, stretch: 0.2, r: 1.4, g: 1.7, b: 3.8 });
+    g.snd.play('zap', 0.8, 0.7);
+    g.snd.play('thunder', 0.7);
+    this.shake(q, 5);
+    this.blast(h, q.x, q.z, r, hit);
   }
   private procs(h: Hero, e: Enemy, at: THREE.Vector3) {
     const u = h.sheet.uniq;
@@ -314,7 +382,8 @@ export class Combat {
   }
   bolt(a: THREE.Vector3, b: THREE.Vector3, c: RGB = [1.2, 1.5, 3.6]) {
     const P = this.g.fx.parts,
-      n = Math.max(6, Math.round(a.distanceTo(b) * 4));
+      n = Math.max(3, Math.round(a.distanceTo(b) * 1.2));
+    this.g.fx.zaps.add(a, b, new THREE.Color(...c));
     for (let i = 0; i <= n; i++) {
       const p = a.clone().lerp(b, i / n),
         j = 0.24 * Math.sin((i / n) * 3.14);
@@ -335,7 +404,7 @@ export class Combat {
   }
 
   // ------------------------------------------------------------------ looks
-  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1) {
+  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1, cut?: 'h' | 'd' | 'v') {
     const f = this.g.fx,
       c = EL[el].c,
       a = Math.atan2(dx, dz),
@@ -344,7 +413,15 @@ export class Combat {
       hx = v3(at.x - dx * e.r * 0.7, at.y, at.z - dz * e.r * 0.7);
     e.body.flash(k > 0.5 ? 1 : 0.4);
     if (!e.host) e.vel.set(dx * 4, 0, dz * 4);
-    e.body.push(dx, dz, 1.6 * k);
+    e.body.push(dx, dz, 1.9 * k);
+    if (cut && k > 0.5) {
+      const R = this.g.pipe.right,
+        side = dz * R.x - dx * R.z,
+        rot = cut === 'v' ? 1.57 + rnd(-0.2, 0.2) : cut === 'd' ? 0.7 * Math.sign(side || 1) + rnd(-0.25, 0.25) : rnd(-0.22, 0.22),
+        col = new THREE.Color(...c).multiplyScalar(0.8);
+      this.mark(hx, rot, col, (crit ? 2.1 : 1.45) * Math.min(1.3, k) * (0.8 + e.r * 0.5));
+      if (crit) this.mark(hx, rot + 1.2, col, 1.5);
+    }
     if (wet) f.goo.spray(at, Math.round((crit ? 11 : 5) * k), goo, 4.5, 4, a, 0.9, 0.06 + e.r * 0.05);
     else
       f.parts.burst(Math.round((crit ? 9 : 5) * k), at, 3.4, 3.4, {
@@ -358,6 +435,13 @@ export class Combat {
         b: goo.b * 0.7,
         ground: true,
       });
+    // A blow through a crowd would burn out the picture, so the glare is shared between the hits.
+    const now = this.g.time;
+    if (now - this.glareT > 0.05) {
+      this.glareT = now;
+      this.glare = 0;
+    }
+    k *= 1 / (1 + this.glare++ * 0.45);
     f.parts.add({
       x: hx.x,
       y: hx.y,
@@ -415,7 +499,52 @@ export class Combat {
       q = v3(p.x, heightAt(p.x, p.z) + 0.15, p.z),
       P = f.parts;
     f.disc(DISC.WAVE, q, r * 1.3, 0.5, col.clone().multiplyScalar(0.7 * Math.min(1, 3 / r)));
-    f.flash(q.clone().setY(q.y + 0.7), r * 2.4, 0.4, [c[0] * 1.3, c[1] * 1.3, c[2] * 1.3]);
+    f.flash(q.clone().setY(q.y + 0.7), r * 2.4, 0.4, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]);
+    const wet = waterDepth(p.x, p.z) > 0.03;
+    if (el === 'fire' || el === 'arc') f.disc(DISC.SCORCH, q, r * 0.85, 3.6, col.clone().multiplyScalar(0.7));
+    if (el === 'ice') f.chunks.ring(q, r * 0.7, Math.round(5 + r * 2.4), 0.45 + r * 0.16);
+    if (!wet && el !== 'ice' && r > 1.5) f.chunks.burst(q, Math.round(3 * r * k), r * 2, 4 + r, 0.07 + r * 0.014);
+    if (el === 'arc')
+      for (let i = 0; i < 3 + r; i++) {
+        const a = rnd(6.28);
+        f.zaps.add(q, v3(q.x + Math.cos(a) * r, q.y + rnd(0, 0.7), q.z + Math.sin(a) * r), col, 0.07, 0.22);
+      }
+    if (el === 'fire')
+      for (let i = 0; i < 5 * r * k; i++) {
+        // the fireball itself, then the smoke it turns into
+        const a = rnd(6.28),
+          d = rnd(0.1, 0.55) * r;
+        P.add({
+          x: q.x + Math.cos(a) * d,
+          y: q.y + rnd(0.1, 0.6) * r * 0.6,
+          z: q.z + Math.sin(a) * d,
+          vy: rnd(1, 3.2),
+          life: rnd(0.25, 0.5),
+          s0: r * rnd(0.35, 0.6),
+          s1: 0.1,
+          shape: SHAPE.FLAME,
+          r: 1.5,
+          g: 0.5,
+          b: 0.07,
+        });
+        if (i % 2)
+          P.add({
+            x: q.x + Math.cos(a) * d,
+            y: q.y + 0.7,
+            z: q.z + Math.sin(a) * d,
+            vy: rnd(1.4, 2.8),
+            life: rnd(0.8, 1.5),
+            s0: 0.4,
+            s1: r * 0.7,
+            drag: 1,
+            shape: SHAPE.PUFF,
+            add: 0,
+            r: 0.09,
+            g: 0.075,
+            b: 0.075,
+            a: 0.6,
+          });
+      }
     if (r > 2) {
       f.disc(DISC.CRACK, q, r * 0.9, 2.6, col.clone().multiplyScalar(0.6));
       this.shake(p, r * 2 * k);
@@ -556,7 +685,8 @@ export class Combat {
           }
       if (!end)
         for (const p of this.g.props)
-          if (p.hit && Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < s.r + p.r) {
+          // A lantern that is lit already is done, and lets the shot through to the one behind.
+          if (p.hit && p.s !== 1 && Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < s.r + p.r) {
             this.prop(s.h, p.id);
             end = true;
           }
@@ -582,7 +712,9 @@ export class Combat {
       P.add({ ...at, life: 0.05, s0: 0.3, s1: 0.3, shape: SHAPE.GLOW, r: 0.4, g: 1.6, b: 0.2 });
       return;
     }
-    P.add({ ...at, life: 0.08, s0: 0.9 * z, s1: 0.7 * z, shape: SHAPE.GLOW, r: c[0] * 0.55, g: c[1] * 0.55, b: c[2] * 0.55 });
+    // Five of these overlap while the shot flies, so each one is dim.
+    const gk = look === 'shard' ? 0.12 : look === 'fire' ? 0.16 : 0.26;
+    P.add({ ...at, life: 0.08, s0: 0.9 * z, s1: 0.7 * z, shape: SHAPE.GLOW, r: c[0] * gk, g: c[1] * gk, b: c[2] * gk });
     P.add({
       ...at,
       life: 0.045,
@@ -594,6 +726,7 @@ export class Combat {
       g: 1.4 + c[1] * 0.5,
       b: 1.4 + c[2] * 0.5,
     });
+    const tk = look === 'fire' ? 0.4 : 1;
     for (let i = 0; i < (look === 'fire' ? 3 : 1); i++)
       if (Math.random() < dt * 75)
         P.add({
@@ -607,9 +740,9 @@ export class Combat {
           s0: (look === 'fire' ? 0.4 : 0.15) * z,
           s1: 0.03,
           shape: look === 'fire' ? SHAPE.FLAME : SHAPE.PIXEL,
-          r: c[0],
-          g: c[1],
-          b: c[2],
+          r: c[0] * tk,
+          g: c[1] * tk,
+          b: c[2] * tk,
         });
     if (!s.hit.quiet) this.g.fx.light(v3(s.x, s.y, s.z), 3.2 * z, new THREE.Vector3(c[0], c[1], c[2]).multiplyScalar(0.6), 9);
   }

@@ -1,12 +1,18 @@
+import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
+import { melee } from '../combat/weapons';
+import { isNest } from '../entities/nests';
 import { spent, ULT } from '../game/data';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { kindOf, RARITY, xpNeed, type Item, type Mat } from '../game/items';
+import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
+import { heightAt } from '../world/terrain';
 import { SPOTS } from '../world/town';
-import { img, itemIcon } from './icons';
+import { GOAL } from '../world/zones';
+import { Chart, guide } from './chart';
+import { img, itemIconSoon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
@@ -23,6 +29,12 @@ export class Hud {
   private flow = 0;
   private bubbles = new Map<Hero, { t: number; txt: string }>();
   private rdy: Record<string, number> = {};
+  private chart = new Chart();
+  /** Middle and radius of the round map. */
+  private spot = { x: 0, y: 0, r: 0 };
+  /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
+  private stamps = new Map<string, HTMLCanvasElement>();
+  private blank = false;
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
     $('#menuBtn').innerHTML = img('gear');
@@ -42,7 +54,23 @@ export class Hud {
       r = Math.min(devicePixelRatio || 1, 2);
     o.width = innerWidth * r;
     o.height = innerHeight * r;
+    this.stamps.clear();
     this.x.setTransform(r, 0, 0, r, 0, 0);
+    this.place();
+  }
+  /** Low screens get the map beside the buttons, all others below them. */
+  private place() {
+    const b = $('#top').getBoundingClientRect(),
+      low = innerHeight <= 480,
+      m = low || innerWidth <= 760 ? 46 : 68;
+    this.spot = low ? { x: b.left - 14 - m, y: b.top + m, r: m } : { x: b.right - m, y: b.bottom + 14 + m, r: m };
+  }
+  /** Fill in the picture of an item when it is ready. The game never waits for it. */
+  private picture(box: HTMLElement, it: Item) {
+    const m = box.querySelector('img')!;
+    void itemIconSoon(this.g.pipe, it, this.g.save.cls)
+      .then((u) => (m.src = u))
+      .catch(() => {});
   }
   emote(n: number) {
     $('#emotes').classList.add('hide');
@@ -57,8 +85,8 @@ export class Hud {
       pad = g.input.mode === 'pad',
       mage = g.save.cls === 'mage',
       K: Record<string, string> = pad
-        ? { dash: 'A', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
-        : { dash: 'Rom', a0: 'Q', a1: 'E', a2: 'R', ult: 'F', potion: 'C' },
+        ? { dash: 'A', heavy: 'LT', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
+        : Object.fromEntries(['dash', 'heavy', 'a0', 'a1', 'a2', 'ult', 'potion'].map((a) => [a, keyName(g.input.code(a))])),
       ic: Record<string, string> = {
         dash: mage ? 'blink' : 'dash',
         a0: g.char.slots[0],
@@ -66,6 +94,7 @@ export class Hud {
         a2: g.char.slots[2],
         ult: ULT[g.save.cls],
         potion: 'potion',
+        heavy: melee(g.me) ? 'heavy' : 'ray',
         attack: mage ? 'staff' : 'attack',
       };
     for (const a in ic) {
@@ -109,6 +138,7 @@ export class Hud {
     while (f.children.length > 5) f.firstElementChild!.remove();
     setTimeout(() => e.classList.add('out'), 2800);
     setTimeout(() => e.remove(), 3250);
+    return e;
   }
   /** Big title for a new place, a boss or a victory. */
   card(d: { t: string; s: string; k: string; c: string; n?: string }) {
@@ -123,13 +153,23 @@ export class Hud {
     const g = this.g;
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
-      this.banner(
-        w.cursed ? 'Forbannet bølge' : `Bølge ${w.n} av ${w.of}`,
-        w.cursed ? 'De er mange, og de er sinte' : '',
-        w.cursed ? '#ff8a8a' : '',
-      );
-    } else if (e === 'clear') this.banner('Stille igjen', g.wave >= g.waveMax ? 'Noe stort rører på seg' : 'Pust ut et øyeblikk');
-    else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
+      if (w.cursed) this.banner('Forbannet kamp', 'De er mange, og de er sinte', '#ff8a8a');
+      else if (g.map.def.journey?.zones[g.quest.i]?.goal === 'hunt') {
+        if (w.n === w.of) this.banner('Vokteren kommer', 'Fell den, så er stedet deres', '#ffb84a');
+      } else if (w.of > 1 && w.n > 1) this.banner(`Bølge ${w.n} av ${w.of}`, w.n === w.of ? 'Den siste her' : '');
+    } else if (e === 'clear') {
+      const J = g.map.def.journey!,
+        next = J.zones[(d as number) + 1];
+      this.banner('Lykten brenner', next ? `Veien til ${next.name} er åpen` : 'Noe stort rører på seg', '#ffe08a');
+    } else if (e === 'zone') {
+      const q = d as { i: number; s: string },
+        z = g.map.def.journey?.zones[q.i];
+      if (z && q.s === 'do') this.banner(z.name, `${GOAL[z.goal].t}. ${GOAL[z.goal].s}.`);
+    } else if (e === 'side') {
+      const q = d as { i: number; s: number },
+        c = g.map.def.journey!.sides[q.i];
+      this.banner(c.name, q.s ? 'Skatten er din' : 'Noen vokter det som ligger her', q.s ? '#ffe08a' : '#d8a8ff');
+    } else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
     else if (e === 'streak') {
       const n = d as number;
       if (n >= 4) {
@@ -145,16 +185,26 @@ export class Hud {
       this.feed(`<span style="color:${t.c}">${t.t}</span>`);
     } else if (e === 'loot') {
       const it = d as Item;
-      this.feed(
-        `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="" style="filter:brightness(0) opacity(.75) drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${kindOf(it)}</span>`,
+      const row = this.feed(
+        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
       );
+      this.picture(row, it);
       $('#bagBtn').classList.add('new');
+    } else if (e === 'offer') {
+      const it = d as Item | null,
+        b = $('#quick');
+      b.classList.toggle('hide', !it);
+      if (it) {
+        b.style.setProperty('--c', RARITY[it.rar].col);
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        this.picture(b, it);
+      }
     } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
       b.classList.toggle('hide', !n);
-      if (n) b.innerHTML = `<kbd>${g.input.mode === 'pad' ? '▲' : 'G'}</kbd>${n.txt}`;
+      if (n) b.innerHTML = `<kbd>${g.input.mode === 'pad' ? '▲' : keyName(g.input.code('use'))}</kbd>${n.txt}`;
     } else if (e === 'emote') {
       const v = d as { h: Hero; n: number };
       this.bubbles.set(v.h, { t: 3.4, txt: EMOTES[v.n] ?? '' });
@@ -209,18 +259,10 @@ export class Hud {
     this.set('mode', g.mode + g.coop, () => {
       document.body.dataset.mode = g.mode;
       $('#chatBtn').classList.toggle('hide', !g.coop);
+      this.place();
     });
-    this.set(
-      'wv',
-      `${g.mode}|${g.wave}|${g.left}|${!!g.bossE}|${g.won}`,
-      () =>
-        ($('#wave').innerHTML =
-          g.mode === 'town'
-            ? 'Lyktheim'
-            : g.mode === 'run' && g.wave && !g.bossE && !g.won
-              ? `Bølge ${g.wave} av ${g.waveMax}<small>${g.left ? `${g.left} igjen` : 'neste bølge samler seg'}</small>`
-              : ''),
-    );
+    const task = this.task();
+    this.set('wv', task, () => ($('#wave').innerHTML = task));
     const b = g.bossE;
     this.set('bs', b ? (b.hp / b.max).toFixed(3) + (b.shield > 0) + (b.vuln > 0) + g.cine.on : '', () => {
       const e = $('#boss');
@@ -295,22 +337,66 @@ export class Hud {
     this.overlay(dt);
   }
 
+  /** Where we are and what is left to do here, for the top of the screen. */
+  private task() {
+    const g = this.g,
+      J = g.map.def.journey,
+      two = (a: string, b: string) => `${a}<small>${b}</small>`;
+    if (g.mode === 'town') return 'Lyktheim';
+    if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
+    const to = guide(g),
+      z = J.zones[g.quest.i];
+    if (to) return two(z ? z.name : 'Siste kamp', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m igjen` : 'Du er framme');
+    if (!z) return '';
+    if (z.goal === 'hold') return two('Vokt lykten', `${Math.floor(g.prog * 100)} %`);
+    if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
+    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
+    return two(
+      z.goal === 'waves' ? `Bølge ${Math.max(1, g.wave)} av ${z.n}` : 'Rydd opp',
+      g.left ? `${g.left} igjen` : 'Neste bølge samler seg',
+    );
+  }
+
   private text(t: string, x: number, y: number, size: number, col: string, edge = '#120c0c') {
-    const c = this.x;
-    c.font = `400 ${Math.round(size)}px ${FONT}`;
-    c.lineWidth = Math.max(3, size * 0.2);
-    c.strokeStyle = edge;
-    c.strokeText(t, x, y);
-    c.fillStyle = col;
-    c.fillText(t, x, y);
+    // Sizes are drawn in steps of four and scaled the last bit, so growing numbers reuse the same stamp.
+    const px = Math.ceil(size / 4) * 4,
+      key = `${px}|${col}|${edge}|${t}`,
+      r = Math.min(devicePixelRatio || 1, 2);
+    let s = this.stamps.get(key);
+    if (!s) {
+      const font = `400 ${px}px ${FONT}`,
+        line = Math.max(3, px * 0.2),
+        c = (s = document.createElement('canvas')).getContext('2d')!;
+      this.x.font = font;
+      s.width = Math.ceil((this.x.measureText(t).width + line * 2 + 2) * r);
+      s.height = Math.ceil((px * 1.2 + line * 2) * r);
+      c.scale(r, r);
+      c.font = font;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineJoin = 'miter';
+      c.lineWidth = line;
+      c.strokeStyle = edge;
+      c.strokeText(t, s.width / r / 2, s.height / r / 2);
+      c.fillStyle = col;
+      c.fillText(t, s.width / r / 2, s.height / r / 2);
+      if (this.stamps.size >= 240) this.stamps.delete(this.stamps.keys().next().value!);
+    } else this.stamps.delete(key);
+    // Most recently used last, so the oldest is the one to go.
+    this.stamps.set(key, s);
+    const k = size / px / r,
+      w = s.width * k,
+      h = s.height * k;
+    this.x.drawImage(s, x - w / 2, y - h / 2, w, h);
   }
   private overlay(dt: number) {
     const x = this.x,
       g = this.g,
       P = g.pipe,
       q = this.tmp;
-    x.clearRect(0, 0, innerWidth, innerHeight);
-    if (g.mode === 'title') return;
+    if (!this.blank) x.clearRect(0, 0, innerWidth, innerHeight);
+    this.blank = g.mode === 'title';
+    if (this.blank) return;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.lineJoin = 'miter';
@@ -343,7 +429,8 @@ export class Hud {
         if (!d.it || !d.land || (d.it.rar === 0 && g.loot.drops.length > 14)) continue;
         const p = d.m.position;
         put(p.x, p.y + 0.75, p.z);
-        const t = kindOf(d.it);
+        const up = g.better(d.it),
+          t = d.it.name;
         x.font = `400 ${Math.round(S * 0.74)}px ${FONT}`;
         const w = x.measureText(t).width + 12;
         x.fillStyle = '#0a0d12c8';
@@ -351,6 +438,17 @@ export class Hud {
         x.fillStyle = RARITY[d.it.rar].col;
         x.fillRect(q.x - w / 2, q.y + S * 0.42, w, 2);
         x.fillText(t, q.x, q.y);
+        if (up) {
+          const ax = q.x - w / 2 - S * 0.42;
+          x.fillStyle = '#0a0d12c8';
+          x.fillRect(ax - S * 0.42, q.y - S * 0.5, S * 0.84, S);
+          x.fillStyle = '#8af06a';
+          x.beginPath();
+          x.moveTo(ax, q.y - S * 0.3);
+          x.lineTo(ax + S * 0.3, q.y + S * 0.2);
+          x.lineTo(ax - S * 0.3, q.y + S * 0.2);
+          x.fill();
+        }
       }
       if (g.coop)
         for (const h of g.heroes.values()) {
@@ -391,8 +489,15 @@ export class Hud {
           x.fillRect(q.x - 26 + i * 11, q.y, 8, 4);
         }
       }
-      if (g.mode === 'run') this.arrows(S);
-      else this.signs(S);
+      if (g.mode === 'run') {
+        this.arrows(S);
+        if (!(g.bossE && innerWidth < innerHeight)) {
+          this.chart.draw(x, g, this.spot.x, this.spot.y, this.spot.r);
+        }
+      } else {
+        this.signs(S);
+        this.barks(S);
+      }
     }
     for (const p of g.pops) {
       P.toScreen(p.p, q);
@@ -416,11 +521,12 @@ export class Hud {
       const at = s.npc ?? s,
         first = s.id === 'portal' && !g.save.unlocked && g.near?.spot !== s,
         mark = first || (s.id === 'mentor' && free > 0);
-      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 4.6 : s.id === 'mirror' ? 3.1 : 2.5, z: at.z } as never, q);
+      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 5.4 : s.id === 'mirror' ? 3.6 : 2.7, z: at.z } as never, q);
       const near = g.near?.spot === s,
         out = q.x < 40 || q.x > W - 40 || q.y < 40 || q.y > H - 40;
       if (!out) {
         this.text(s.name, q.x, q.y, S * (near ? 1 : 0.82), near ? '#ffe08a' : '#f4ecd8');
+        if (near || Math.hypot(at.x - g.me.pos.x, at.z - g.me.pos.z) < 6) this.text(s.sub, q.x, q.y + S * 0.72, S * 0.62, '#d8c8a0');
         if (mark) this.text('!', q.x, q.y - S * 1.1 - hop, S * 1.7, '#ffd86a');
       } else if (first) {
         const cx = W / 2,
@@ -448,6 +554,31 @@ export class Hud {
         this.text(s.name, X + (X < cx ? S * 3 : -S * 3), Y + S * 1.5, S * 0.85, '#ffe08a');
       }
     }
+  }
+  /** What the townspeople say as you pass. */
+  private barks(S: number) {
+    const x = this.x,
+      q = this.tmp;
+    for (const b of this.g.life?.barks ?? []) {
+      // keepers have their name overhead, so the words go above it
+      const named = SPOTS.some((s) => s.npc?.x === b.at.x && s.npc.z === b.at.z);
+      this.g.pipe.toScreen({ x: b.at.x, y: b.at.y + (named ? 2.7 : 2.2), z: b.at.z } as never, q);
+      if (named) q.y -= S * 1.5;
+      x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
+      x.font = `400 ${Math.round(S * 0.8)}px ${FONT}`;
+      const w = x.measureText(b.txt).width + 20,
+        X = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, q.x)),
+        Y = q.y;
+      x.fillStyle = '#1a1420';
+      x.fillRect(X - w / 2 - 2, Y - S * 0.66 - 2, w + 4, S * 1.3 + 4);
+      x.fillStyle = '#f4ecd8';
+      x.fillRect(X - w / 2, Y - S * 0.66, w, S * 1.3);
+      x.fillRect(q.x - 4, Y + S * 0.6, 8, 5);
+      x.fillRect(q.x - 2, Y + S * 0.6 + 5, 4, 4);
+      x.fillStyle = '#1a1420';
+      x.fillText(b.txt, X, Y);
+    }
+    x.globalAlpha = 1;
   }
   /** Point to friends, bosses and the last few enemies outside the view. */
   private arrows(S: number) {
@@ -483,7 +614,42 @@ export class Hud {
       };
     for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
     if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
-    else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
+    else if (g.nests) {
+      for (const e of g.enemies) if (isNest(e.kind)) mark(e.pos.x, e.pos.z, 0.8, '#ff5a4a');
+    } else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
+    const to = guide(g);
+    if (to && !(to.far <= 0)) {
+      // golden chevrons that run from the hero towards the next place
+      const p = g.me.pos,
+        L = Math.hypot(to.x - p.x, to.z - p.z) || 1,
+        ux = (to.x - p.x) / L,
+        uz = (to.z - p.z) / L,
+        t = (performance.now() / 700) % 1;
+      if (L > 3)
+        for (let i = 0; i < 3; i++) {
+          const k = 1.7 + (i + t) * 0.75,
+            y = heightAt(p.x + ux * k, p.z + uz * k) + 0.06;
+          const c = [
+            [0.24, 0],
+            [-0.12, 0.3],
+            [-0.02, 0],
+            [-0.12, -0.3],
+          ].map(([f, w]) => {
+            g.pipe.toScreen({ x: p.x + ux * (k + f) - uz * w, y, z: p.z + uz * (k + f) + ux * w } as never, q);
+            return [q.x, q.y];
+          });
+          x.globalAlpha = Math.sin(((i + t) / 3) * Math.PI) * 0.85;
+          x.fillStyle = '#ffd86a';
+          x.strokeStyle = '#1a120a';
+          x.lineWidth = 2;
+          x.beginPath();
+          c.forEach(([a, b], n) => (n ? x.lineTo(a, b) : x.moveTo(a, b)));
+          x.closePath();
+          x.stroke();
+          x.fill();
+        }
+      x.globalAlpha = 1;
+    }
     for (const d of g.loot.drops) if (d.it && d.it.rar >= 3 && d.land) mark(d.m.position.x, d.m.position.z, 0.6, RARITY[d.it.rar].col);
   }
 }

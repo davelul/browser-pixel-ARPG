@@ -16,6 +16,8 @@ export interface St {
   stun?: number;
   slow?: number;
   pull?: number;
+  bleed?: number;
+  bdps?: number;
 }
 export interface HitEv {
   t: 'hit';
@@ -29,6 +31,9 @@ export interface HitEv {
   c: boolean;
   cut: 'h' | 'd' | 'v';
   sy: number;
+  /** Balance damage, upward launch and whether it was a heavy blow. */
+  po?: number;
+  up?: number;
   st?: St;
 }
 export interface ActEv {
@@ -75,12 +80,20 @@ export type Ev =
   | { t: 'haz'; h: Haz }
   | { t: 'cancel'; id: number }
   | { t: 'stag'; id: number; d: number }
-  | { t: 'tick'; id: number; d: number; p: number }
+  | { t: 'tick'; id: number; d: number; p: number; k?: number }
+  | { t: 'brk'; id: number }
+  | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
   | { t: 'wave'; n: number; of: number; cursed: boolean }
   | { t: 'boss'; id: number }
   | { t: 'bossdead'; x: number; z: number }
+  /** The next place to go (go), or the task that starts there (do). i past the last zone is the boss. */
+  | { t: 'zone'; i: number; s: 'go' | 'do' }
+  /** A detour was found (0) or emptied (1). */
+  | { t: 'side'; i: number; s: number }
+  /** Everyone fell: stand up again where place i begins. */
+  | { t: 'again'; i: number }
   | { t: 'clear'; n: number }
   | { t: 'win' }
   | { t: 'lose' }
@@ -93,7 +106,7 @@ export type Ev =
   | { t: 'up'; p: number; by: number }
   | { t: 'leave'; p: number }
   | { t: 'say'; x: string; c: string }
-  | { t: 'snd'; n: string; v: number; k: number }
+  | { t: 'snd'; n: string; v: number; k: number; x?: number; z?: number }
   | { t: 'shout'; p: number; x: number; z: number }
   | { t: 'heal'; p: number; k: number }
   | { t: 'emote'; p: number; n: number }
@@ -115,8 +128,8 @@ export type HeroSnap = [
 export type Msg =
   | { t: 'ev'; e: Ev }
   | { t: 'evs'; e: Ev[] }
-  | { t: 'me'; h: HeroSnap }
-  | { t: 'snap'; at: number; h: HeroSnap[]; e: number[][]; w: number[] }
+  /** A position packet, sent this way only while the fast channel is not open. */
+  | { t: 'pos'; d: number[] }
   | { t: 'hi'; v: number; look: LookEv }
   | { t: 'welcome'; p: number; looks: LookEv[] }
   | { t: 'full'; why: string }

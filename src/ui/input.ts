@@ -5,6 +5,8 @@ export interface Input {
   ax: number;
   ay: number;
   attack: boolean;
+  /** Held down for as long as the player wants to load the blow. */
+  heavy: boolean;
   press: Map<string, Aim>;
   mouse: { x: number; y: number; on: boolean };
   mode: 'mouse' | 'touch' | 'pad';
@@ -14,7 +16,54 @@ export interface Input {
   onMode: (m: Input['mode']) => void;
   onMenu: (k: string) => void;
   menu: boolean;
+  /** When set, the next key goes here instead of to the game. */
+  grab: ((code: string) => void) | null;
+  /** Use the player's own keys. Anything left out keeps its default. */
+  bind(own: Record<string, string>): void;
+  code(action: string): string;
 }
+/** Actions the player can move to another key: id, name and default. */
+export const BINDS: [string, string, string][] = [
+  ['up', 'Gå opp', 'KeyW'],
+  ['left', 'Gå til venstre', 'KeyA'],
+  ['down', 'Gå ned', 'KeyS'],
+  ['right', 'Gå til høyre', 'KeyD'],
+  ['heavy', 'Tungt slag', 'KeyV'],
+  ['dash', 'Byks', 'Space'],
+  ['a0', 'Evne 1', 'KeyQ'],
+  ['a1', 'Evne 2', 'KeyE'],
+  ['a2', 'Evne 3', 'KeyR'],
+  ['ult', 'Den store evnen', 'KeyF'],
+  ['potion', 'Drikk', 'KeyC'],
+  ['use', 'Bruk, snakk, åpne', 'KeyG'],
+  ['wear', 'Ta på det du nettopp fant', 'KeyH'],
+  ['bag', 'Utstyr', 'KeyI'],
+  ['emote', 'Si noe til laget', 'KeyT'],
+];
+const NAMES: Record<string, string> = {
+  Space: 'Rom',
+  ShiftLeft: 'Shift',
+  ShiftRight: 'Høyre Shift',
+  ControlLeft: 'Ctrl',
+  ControlRight: 'Høyre Ctrl',
+  AltLeft: 'Alt',
+  AltRight: 'Alt Gr',
+  Enter: 'Enter',
+  Tab: 'Tab',
+  Backspace: 'Slett',
+  CapsLock: 'Caps',
+  Semicolon: 'Ø',
+  Quote: 'Æ',
+  BracketLeft: 'Å',
+  Comma: ',',
+  Period: '.',
+  Slash: '-',
+  Minus: '+',
+  Backquote: '|',
+  IntlBackslash: '<',
+};
+/** What is printed on a key, assuming a Norwegian keyboard for the odd ones. */
+export const keyName = (c: string) => NAMES[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 const KEYS: Record<string, string> = {
   Space: 'dash',
   ShiftLeft: 'dash',
@@ -29,6 +78,7 @@ const KEYS: Record<string, string> = {
   KeyC: 'potion',
   Digit5: 'potion',
   KeyG: 'use',
+  KeyH: 'wear',
   Enter: 'use',
   KeyI: 'bag',
   Tab: 'bag',
@@ -48,6 +98,7 @@ const PAD: Record<number, string> = {
   9: 'esc',
   12: 'use',
   13: 'emote',
+  14: 'wear',
 };
 
 /** `mx`/`my` and `ax`/`ay` are in screen space: right and up are positive. */
@@ -64,11 +115,15 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     ax: 0,
     ay: 0,
     attack: false,
+    heavy: false,
     press: new Map(),
     mouse: { x: 0, y: 0, on: false },
     mode: coarse ? 'touch' : 'mouse',
     any: 0,
     menu: false,
+    grab: null,
+    bind: () => {},
+    code: () => '',
     onMode: () => {},
     onMenu: () => {},
     buzz: () => {},
@@ -87,11 +142,25 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     if (k === 'bag' || k === 'esc' || k === 'emote' || s.menu) s.onMenu(k);
     else s.press.set(k, a);
   };
+  const base = Object.fromEntries(BINDS.map(([a, , c]) => [a, c]));
+  let at: Record<string, string> = { ...base },
+    keys = { ...KEYS };
+  s.code = (a) => at[a] ?? '';
+  s.bind = (own) => {
+    at = { ...base, ...own };
+    keys = { ...KEYS };
+    for (const a in base) if (at[a] !== base[a] && keys[base[a]] === a) delete keys[base[a]];
+    for (const a in at) {
+      if (/^(up|left|down|right|heavy)$/.test(a)) delete keys[at[a]];
+      else keys[at[a]] = a;
+    }
+    down.clear();
+  };
   addEventListener('pointerup', first); // iOS only starts sound when a finger lifts
   const mv = () => {
       const h = (a: string, b: string) => (down.has(a) || down.has(b) ? 1 : 0);
-      let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'),
-        y = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown');
+      let x = h(at.right, 'ArrowRight') - h(at.left, 'ArrowLeft'),
+        y = h(at.up, 'ArrowUp') - h(at.down, 'ArrowDown');
       const l = Math.hypot(x, y);
       if (l > 1) {
         x /= l;
@@ -106,24 +175,31 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
   addEventListener('keydown', (e) => {
     first();
     if (typing(e)) return;
+    if (s.grab) {
+      e.preventDefault();
+      if (!e.repeat) s.grab(e.code);
+      return;
+    }
     if (e.code === 'Tab' && s.menu) return;
     if (['Tab', 'Space'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.repeat) return;
     if (s.mode === 'touch') mode('mouse');
     down.add(e.code);
     mv();
-    if (KEYS[e.code]) hit(KEYS[e.code]);
+    if (keys[e.code]) hit(keys[e.code]);
     if (e.code === 'KeyJ') s.attack = true;
+    if (e.code === at.heavy || e.code === 'KeyK') s.heavy = true;
   });
   addEventListener('keyup', (e) => {
     down.delete(e.code);
     mv();
     if (e.code === 'KeyJ') s.attack = false;
+    if (e.code === at.heavy || e.code === 'KeyK') s.heavy = false;
   });
   addEventListener('blur', () => {
     down.clear();
     mv();
-    s.attack = false;
+    s.attack = s.heavy = false;
   });
   // ---- floating stick on the left half, buttons on the right
   const stick = document.getElementById('stick')!,
@@ -131,8 +207,7 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     R = 46;
   let id = -1,
     ox = 0,
-    oy = 0,
-    mid = -1;
+    oy = 0;
   stage.addEventListener('pointerdown', (e) => {
     first();
     s.any++;
@@ -141,11 +216,6 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     if (e.pointerType === 'mouse') {
       mode('mouse');
       s.mouse = { x: e.clientX, y: e.clientY, on: true };
-      if (e.button === 0) {
-        s.attack = true;
-        mid = e.pointerId;
-      }
-      if (e.button === 2) hit('dash');
       return;
     }
     mode('touch');
@@ -183,16 +253,27 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     s.mx = dx * m;
     s.my = -dy * m;
   });
+  // Mouse buttons pressed together share one pointer: only the first and the last send down and up, so read the mask.
+  let last = 0;
+  const buttons = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const now = e.type === 'pointercancel' ? 0 : e.buttons,
+      on = stage.contains(e.target as Node) ? now & ~last : 0,
+      off = last & ~now;
+    if (on & 1) s.attack = true;
+    if (on & 2) s.heavy = true;
+    if (off & 1) s.attack = false;
+    if (off & 2) s.heavy = false;
+    last = now;
+  };
+  stage.addEventListener('pointerdown', buttons);
+  for (const k of ['pointermove', 'pointerup', 'pointercancel'] as const) addEventListener(k, buttons);
   const up = (e: PointerEvent) => {
     if (e.pointerId === id) {
       id = -1;
       s.mx = s.my = 0;
       stick.removeAttribute('style');
       nub.style.transform = '';
-    }
-    if (e.pointerId === mid && e.pointerType === 'mouse') {
-      mid = -1;
-      s.attack = false;
     }
   };
   addEventListener('pointerup', up);
@@ -223,6 +304,9 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
       if (a === 'attack') {
         s.attack = true;
         s.any++;
+      } else if (a === 'heavy') {
+        s.heavy = true;
+        s.any++;
       } else if (!aimed || e.pointerType === 'mouse') hit(a);
     });
     b.addEventListener('pointermove', (e) => {
@@ -239,6 +323,7 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
       b.classList.remove('on');
       if (arrow) arrow.style.cssText = '';
       if (a === 'attack') s.attack = false;
+      else if (a === 'heavy') s.heavy = false;
       else if (aimed && fire && e.pointerType !== 'mouse') hit(a, drag);
     };
     b.addEventListener('pointerup', (e) => off(e, true));
@@ -267,7 +352,8 @@ export function makeInput(stage: HTMLElement, first: () => void): Input {
     padOn = !!(x || y);
     s.ax = dz(p.axes[2] ?? 0);
     s.ay = -dz(p.axes[3] ?? 0);
-    s.attack = !!(p.buttons[2]?.pressed || p.buttons[6]?.pressed);
+    s.attack = !!p.buttons[2]?.pressed;
+    s.heavy = !!p.buttons[6]?.pressed;
     p.buttons.forEach((b, i) => {
       if (b.pressed && !padDown.has(i)) {
         padDown.add(i);

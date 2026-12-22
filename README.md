@@ -1,6 +1,6 @@
 # Slimskogen
 
-Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, slår deg gjennom bølger av monstre og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
+Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
 Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` til https://davelul.github.io/browser-pixel-ARPG/.
 
@@ -9,13 +9,32 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | | Mobil | PC | Håndkontroll |
 | --- | --- | --- | --- |
 | Gå | Venstre tommel | WASD eller piltaster | Venstre spak |
-| Slå, hold inne for kombo | Den store knappen | Venstre museknapp | X eller LT |
-| Byks | Pilknappen | Mellomrom eller høyre museknapp | A |
+| Slå, hold inne for kombo | Den store knappen | Venstre museknapp eller J | X |
+| Tungt slag, hold inne for å lade | Knappen med øksen | Høyre museknapp, V eller K | LT |
+| Byks | Pilknappen | Mellomrom eller Shift | A |
 | Evner | Trykk, eller dra for å sikte | Q, E, R | RB, B, Y |
 | Den store evnen | Knappen med ladering | F | RT |
 | Drikk | Flasken | C | LB |
 | Bruk, snakk, åpne | Knappen som dukker opp | G | Opp på krysset |
+| Ta på det du nettopp fant | Trykk på forslaget | H | Venstre på krysset |
 | Utstyr, meny | Øverst til høyre | I, Esc | Select, Start |
+
+Tastene på PC kan byttes under Innstillinger, Styring.
+
+## Lyktheim
+
+Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
+
+## Kamp
+
+- **Tunge slag** har tre ladetrinn. Slipp idet våpenet blinker siste gang for et perfekt slag. Trykk tungt midt i en kombo for et annet angrep: kast opp, knus eller kvern for nærkamp, og stråle, søyle eller kule for staven.
+- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav og ljå.
+- **Balanse:** nok tyngde får fienden til å vakle, og neste tunge slag knuser den. Fiender kan kastes i lufta, inn i vegger og inn i hverandre.
+- **Byks, så slå** gir et eget angrep.
+
+## Talenter
+
+Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker poeng i grenen. Rad fire er et veivalg der du bare kan ta den ene, og nederst ligger et nøkkeltalent som endrer hvordan du spiller. Du kan ta tilbake poeng gratis hos læremesteren. Talenter fra eldre lagringer som ikke passer i det nye treet, gir poengene tilbake.
 
 ## Kart og bosser
 
@@ -32,6 +51,22 @@ Hver boss er udødelig ved 75, 50 og 25 % liv til gåten er løst. Antall fiende
 ## Samspill
 
 Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, brennende gir Detonasjon, ladd gir Overladning. Magi mot en fiende med flenge gir Gjennombrudd. Det virker alene, men gjør 50 % mer når to spillere gjør det sammen.
+
+## Utstyr
+
+Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen, hode, skuldre, kropp, hender, bein, føtter, kappe, amulett og ring. Alt som tas på, synes på figuren, også for medspillerne.
+
+Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 21 legendariske endrer en regel i spillet. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+
+| Butikk | Selger |
+| --- | --- |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Rustningsmaker Sigrun | Rustning til ridderen |
+| Skredder Liv | Kapper til alle, klær til magikeren |
+| Stavmaker Eir | Staver og ljåer |
+| Gullsmed Alva | Ringer og amuletter |
+| Urtekona Marit | Månegress og brygg som varer ett oppdrag |
+| Kremmer Falk | Tre sjeldne ting, nye etter hver tur |
 
 ## Co-op
 
@@ -52,9 +87,28 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
-- `src/world`: byen, de fem kartene og tingene bossgåtene bruker.
+- `src/world`: de fem kartene og tingene bossgåtene bruker. `zones.ts` sier hvordan et kart henger sammen: fire områder med hvert sitt mål (bølger, reir, vokte lykten eller felle vokteren), stiene mellom dem, en valgfri avstikker og bossarenaen i midten. `wilds.ts` bygger kartene, `sites.ts` har landemerkene, og `terrain.ts` regner ut bakken og hvor man kan gå. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
-- `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
+  Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
+- `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
+- `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
-- `src/ui`, `src/audio.ts`: HUD, menyer, styring, lyd og musikk.
+- `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
+- `src/ui`: HUD, menyer og styring.
+- `src/audio.ts`: spiller av lyd og musikk. Musikken har egne lag for kamp og boss som tones inn i takt med resten.
+- `tools/audio`: lager all lyden. `songs.mjs` er notene, `inst.mjs` instrumentene, `sfx.mjs` lydeffektene og `ambience.mjs` omgivelsene.
+
+## Lyd
+
+Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
+
+En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
+
+## Jevn bildeflyt
+
+- `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
+- Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.
+- Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
+- Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
+- I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

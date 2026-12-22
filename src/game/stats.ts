@@ -1,6 +1,6 @@
 import type { Cls } from '../entities/gear';
 import { ABILITIES } from './data';
-import { statOf, type Char, type Stat, type Unique } from './items';
+import { SLOTS, statOf, type BrewId, type Char, type Stat, type Unique } from './items';
 
 /** Everything combat needs to know about one hero, worked out once when gear or talents change. */
 export interface Sheet {
@@ -18,7 +18,7 @@ export interface Sheet {
   frost: number;
   zeal: number;
 }
-export function sheet(c: Char, cls: Cls): Sheet {
+export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
   const s: Record<Stat, number> = {
       dmg: 11 + c.lvl * 1.7,
       hp: 0,
@@ -47,6 +47,9 @@ export function sheet(c: Char, cls: Cls): Sheet {
     hpK += t('tough') * 0.08;
     s.armor += t('iron') * 8 + 6;
     s.power += t('might') * 8;
+    s.critDmg += t('cruel') * 12;
+    hpK += t('bulwark') * 0.08 + t('titan') * 0.3;
+    s.armor *= 1 + t('bulwark') * 0.25;
     s.cdr += t('quick') * 5;
   } else {
     hpK += t('ward') * 0.06;
@@ -55,8 +58,13 @@ export function sheet(c: Char, cls: Cls): Sheet {
     s.cdr += t('flow') * 5;
   }
   s.syn += t('synergy') * 15 + (uniq.has('bond') ? 50 : 0);
+  if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.09;
+  if (brew === 'bear') hpK += 0.2;
+  if (brew === 'fire') s.dmg *= 1.12;
+  if (brew === 'hare') s.move += 10;
+  if (brew === 'magpie') s.gold += 35;
   s.speed = Math.min(s.speed, 60);
-  s.move = Math.min(s.move, 35);
+  s.move = Math.min(s.move, 35) - t('titan') * 10;
   s.crit = Math.min(s.crit, 75);
   s.cdr = Math.min(s.cdr, 45);
   return {

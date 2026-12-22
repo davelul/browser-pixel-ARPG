@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { Track } from '../game/track';
 import { WATER_Y } from '../engine/globals';
-import { angDiff, clamp, damp, rnd, smooth } from '../engine/util';
+import { angDiff, clamp, damp, rnd } from '../engine/util';
 import type { Haz } from '../combat/hazards';
 import type { Fx } from '../fx/fx';
 import { heightAt, waterDepth } from '../world/terrain';
@@ -126,6 +127,19 @@ export class Enemy {
   solid = 0;
   by: Record<string, number> = {};
   comboCd = 0;
+  // balance and flight, see combat/impact.ts
+  poise = 0;
+  poiseT = 0;
+  broken = 0;
+  bleed = 0;
+  bleedDps = 0;
+  tossed = false;
+  flung = 0;
+  flungD = 0;
+  flungP = 0;
+  bump = 0;
+  /** Trembling while the blow is frozen in time. */
+  jolt = 0;
   hidden = false;
   ghost = 0;
   attacking = 0;
@@ -140,7 +154,7 @@ export class Enemy {
   hold = 0;
   nodrop = false;
   private threat: Record<number, number> = {};
-  private snaps: { t: number; x: number; y: number; z: number; f: number }[] = [];
+  private track = new Track();
 
   constructor(
     public kind: string,
@@ -162,11 +176,14 @@ export class Enemy {
       (affix ? 3.4 : 1);
     this.pos.set(x, heightAt(x, z), z);
     this.last.copy(this.pos);
-    this.body = d.jelly ? new Jelly(...d.jelly, !!d.boss) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
+    this.body = d.jelly ? new Jelly(kind, ...d.jelly) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
     this.body.mesh.position.copy(this.pos);
+    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7, d.h);
   }
   get dmg() {
-    return this.def.dmg * (1.15 + (this.lvl - 1) * 0.15) * (this.affix ? 1.3 : 1);
+    // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
+    const n = this.lvl - 1;
+    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * (this.affix ? 1.3 : 1);
   }
   get fast() {
     return this.affix === 'rask' ? 1.5 : 1;
@@ -250,12 +267,14 @@ export class Enemy {
     return [k, ''];
   }
 
-  update(dt: number, w: Arena, now: number) {
+  /** `at` is the moment to show on the host's clock. Only guests use it. */
+  update(dt: number, w: Arena, at: number) {
     this.dt = dt;
     this.born += dt;
     this.time += dt;
+    if (this.broken > 0) this.broken -= dt;
     if (this.host) this.simulate(dt, w);
-    else this.follow(dt, now);
+    else this.follow(dt, at);
     // ---- shared presentation
     this.at += this.combat ? 0 : dt;
     const p = this.pos,
@@ -266,8 +285,13 @@ export class Enemy {
     this.mv += (clamp(sp / Math.max(1, this.def.speed), 0, 1.2) - this.mv) * damp(10, dt);
     this.walk += Math.min(sp, 9) * dt * (0.62 / Math.max(0.35, this.def.h * this.scale * 0.55));
     this.airK += ((this.y > 0.05 ? 1 : 0) - this.airK) * damp(18, dt);
-    const wind = this.at < this.wd ? smooth(0, this.wd, this.at) : 0,
-      hit = this.at >= this.wd && this.wd > 0.02 ? Math.exp(-(this.at - this.wd) * 5.5) : 0,
+    // Draw back, hold, then swing so that the blow lands exactly when the damage does
+    const sw = Math.min(0.085, this.wd * 0.25),
+      go = this.wd - sw,
+      k = clamp((this.at - go) / sw, 0, 1),
+      blow = this.wd > 0.06,
+      wind = !blow ? 0 : this.at < go ? 1 - (1 - this.at / go) ** 2.6 : 1 - k * k,
+      hit = !blow || this.at < go ? 0 : k < 1 ? k * k : Math.exp(-Math.max(0, this.at - this.wd - 0.07) * 6),
       m: Motion = {
         t: this.combat ? this.seed : this.time,
         walk: this.walk,
@@ -276,6 +300,7 @@ export class Enemy {
         hit,
         an: this.stun > 0 && this.def.boss ? 'stun' : this.an,
         at: this.at,
+        wd: this.wd,
         seed: this.seed,
         air: this.airK,
       };
@@ -289,7 +314,7 @@ export class Enemy {
     f.z += ((this.shock > 0 ? 0.7 : 0) - f.z) * near;
     f.w += (this.ghost - f.w) * damp(7, dt);
     this.body.shield(this.shield > 0 ? 1 : 0);
-    this.body.update(dt, m, this.vy, this.def.jelly ? this.r : this.scale, this.attacking > 0 ? 1 : 0);
+    this.body.update(dt, m, this.vy, this.def.jelly ? this.r : this.scale, this.attacking > 0 || this.kind === 'king' ? 1 : 0);
     M.visible = !(this.hidden && this.ghost > 0.98);
   }
 
@@ -330,7 +355,8 @@ export class Enemy {
         this.land(w);
       }
     } else {
-      const f = Math.exp(-7 * dt);
+      // A flung enemy slides instead of stopping dead.
+      const f = Math.exp((this.flung > 0 ? -2.6 : -7) * dt);
       p.x += (this.vel.x + this.want.x * k) * dt;
       p.z += (this.vel.z + this.want.y * k) * dt;
       this.vel.x *= f;
@@ -349,8 +375,11 @@ export class Enemy {
           p.z += az * s;
         }
       }
+    const wx = p.x,
+      wz = p.z;
     if (this.born > 1.2) {
       if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      else if (!this.def.boss) w.map.keep(p, this.r * 0.5);
       else {
         const L = Math.hypot(p.x, p.z),
           R = w.map.R - this.r * 0.5;
@@ -360,6 +389,7 @@ export class Enemy {
         }
       }
     }
+    this.bump = Math.max(this.bump, Math.hypot(p.x - wx, p.z - wz));
     p.y = heightAt(p.x, p.z) + this.y;
   }
   private land(w: Arena) {
@@ -410,9 +440,8 @@ export class Enemy {
       ...this.x.map((v) => Math.round(v * 100) / 100),
     ];
   }
-  unpack(a: number[], now: number) {
-    this.snaps.push({ t: now, x: a[1], z: a[2], y: a[3], f: a[4] });
-    if (this.snaps.length > 12) this.snaps.shift();
+  unpack(a: number[], at: number) {
+    if (!this.track.push({ t: at, x: a[1], z: a[2], y: a[3], f: a[4] })) return;
     this.hp = a[5] * this.max;
     if (a[7] !== this.ac) {
       this.ac = a[7];
@@ -437,26 +466,18 @@ export class Enemy {
     this.chill = a[11];
     this.x = a.slice(12);
   }
-  private follow(dt: number, now: number) {
-    const s = this.snaps,
-      t = now - 0.13;
-    if (!s.length) return;
-    let i = s.length - 1;
-    while (i > 0 && s[i].t > t) i--;
-    const a = s[i],
-      b = s[Math.min(s.length - 1, i + 1)],
-      k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1,
-      px = a.x + (b.x - a.x) * k,
-      pz = a.z + (b.z - a.z) * k,
+  private follow(dt: number, at: number) {
+    const o = this.track.at(at, dt),
       y0 = this.y;
+    if (!o) return;
     // Local knockback fades out as the host's truth arrives
     this.vel.multiplyScalar(Math.exp(-9 * dt));
-    this.pos.x = px + this.vel.x * 0.06;
-    this.pos.z = pz + this.vel.z * 0.06;
-    this.y = a.y + (b.y - a.y) * k;
+    this.pos.x = o.x + this.vel.x * 0.06;
+    this.pos.z = o.z + this.vel.z * 0.06;
+    this.y = o.y;
     this.vy = (this.y - y0) / Math.max(dt, 1e-3);
-    this.pos.y = heightAt(px, pz) + this.y;
-    this.face += angDiff(b.f, this.face) * damp(16, dt);
+    this.pos.y = heightAt(o.x, o.z) + this.y;
+    this.face += angDiff(o.f, this.face) * damp(24, dt);
   }
   dispose() {
     this.body.dispose();
