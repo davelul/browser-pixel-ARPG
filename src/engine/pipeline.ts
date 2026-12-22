@@ -158,6 +158,7 @@ export class Pipeline {
   private frame = 0;
   private size = '';
   private kept = new WeakSet<object>();
+  private held = new Set<string>();
   private casters: { m: THREE.Mesh; k: THREE.Material | THREE.Material[] }[] = [];
   canvas: HTMLCanvasElement;
 
@@ -524,6 +525,28 @@ export class Pipeline {
       }
   }
   /**
+   * A kept shader is only found again while three.js knows its source, and it forgets the source with the last material.
+   * So one stand-in material per source stays for good. Without it every trip would leave three dead shaders behind.
+   */
+  private hold(scene: THREE.Scene) {
+    const swapped: [THREE.Mesh, THREE.Material][] = [];
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh,
+        m = mesh.material as THREE.ShaderMaterial;
+      if (!m?.isShaderMaterial || this.held.has(m.vertexShader + m.fragmentShader)) return;
+      this.held.add(m.vertexShader + m.fragmentShader);
+      // The stand-in must not hold on to textures.
+      const u = m.uniforms;
+      m.uniforms = {};
+      const stand = m.clone();
+      m.uniforms = u;
+      swapped.push([mesh, m]);
+      mesh.material = stand;
+    });
+    if (swapped.length) this.renderer.compile(scene, this.cam);
+    for (const [mesh, m] of swapped) mesh.material = m;
+  }
+  /**
    * Draw one of everything a map can show while the screen is still black. Compiling and uploading then happens
    * during loading and never during a fight. All shaders are requested first, so the driver can work in parallel.
    */
@@ -543,6 +566,7 @@ export class Pipeline {
     });
     this.renderer.setRenderTarget(this.main);
     this.renderer.compile(scene, this.cam);
+    this.hold(scene);
     const was = this.fade;
     this.fade = 1;
     this.render(scene);
