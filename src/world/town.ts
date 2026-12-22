@@ -618,7 +618,7 @@ export const CAST: Role[] = [
     z: 13.1,
     face: 1.57,
     fixed: true,
-    lines: ['Au!', 'Den talte ikke!'],
+    lines: ['Ouch!', 'That one did not count!'],
   },
   {
     look: { top: '#8a9ab0', trim: '#3a4a6a', pants: '#4a4a54', hair: '#2a2024', style: 'tail', item: 'sword', size: 0.96, skin: '#b87a54' },

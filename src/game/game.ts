@@ -43,7 +43,7 @@ import { GameMap } from '../world/world';
 import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
 import { Control } from './control';
-import { mendTalents, SYNERGY, type Element } from './data';
+import { AHEAD, mendTalents, SYNERGY, type Element } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
@@ -179,6 +179,8 @@ export class Game {
   fuseAt = -99;
   mode: Mode = 'title';
   tier = 0;
+  /** Levels added to the map for heroes who have long outgrown it. */
+  extra = 0;
   paused = false;
   quick = false;
   time = 0;
@@ -222,7 +224,7 @@ export class Game {
   private kickV = new THREE.Vector2();
   private punch = 0;
   private punched = 0;
-  private pending: { id: MapId; tier: number; re?: boolean } | null = null;
+  private pending: { id: MapId; tier: number; re?: boolean; up?: number } | null = null;
   private backlog: Ev[] = [];
   private keepT = 10;
   streak = 0;
@@ -282,7 +284,7 @@ export class Game {
   }
   /** How dangerous this place is. Guests know it as well as the host. */
   get level() {
-    return this.map.def.lvl + this.tier * 8;
+    return this.map.def.lvl + this.tier * 8 + this.extra;
   }
   get coop() {
     return this.heroes.size > 1;
@@ -658,7 +660,7 @@ export class Game {
         this.trip = e.trip;
         // What was waiting belonged to a place we never got to
         this.backlog = [];
-        this.pending = { id: e.id, tier: e.tier, re: e.re };
+        this.pending = { id: e.id, tier: e.tier, re: e.re, up: e.up };
         this.onEvent('loading', MAPS[e.id]);
         this.passage.start(MAPS[e.id].colour);
         break;
@@ -836,7 +838,12 @@ export class Game {
     this.pipe.fade = 1;
   }
   travel(id: MapId, tier = 0) {
-    if (this.isHost && !this.busy) this.emit({ t: 'map', id, tier, trip: this.trip + 1 });
+    if (!this.isHost || this.busy) return;
+    // Falling, learning and coming back stronger is the way through, so only heroes far above a map are met halfway
+    const lvls = [...this.heroes.values()].map((h) => h.lvl),
+      mean = lvls.reduce((a, b) => a + b, 0) / Math.max(1, lvls.length),
+      up = id === 'town' ? 0 : Math.max(0, Math.round(mean) - AHEAD - MAPS[id].lvl - tier * 8);
+    this.emit({ t: 'map', id, tier, trip: this.trip + 1, up });
   }
   /** On the way to another place. */
   get busy() {
@@ -845,9 +852,9 @@ export class Game {
   /** Where the team is, for someone who joins now. */
   whereabouts(): Extract<Ev, { t: 'map' }> {
     const q = this.pending;
-    if (q) return { t: 'map', id: q.id, tier: q.tier, trip: this.trip };
+    if (q) return { t: 'map', id: q.id, tier: q.tier, trip: this.trip, up: q.up };
     return this.mode === 'run'
-      ? { t: 'map', id: this.map.def.id, tier: this.tier, trip: this.trip, re: true }
+      ? { t: 'map', id: this.map.def.id, tier: this.tier, trip: this.trip, re: true, up: this.extra }
       : { t: 'map', id: 'town', tier: 0, trip: this.trip };
   }
   /** A free spot next to someone who is standing, for a hero who joins along the way. */
@@ -899,7 +906,7 @@ export class Game {
     if (this.won) out.push({ t: 'win' });
     return out;
   }
-  private loadMap(id: MapId, tier: number, re = false) {
+  private loadMap(id: MapId, tier: number, re = false, up = 0) {
     // Somewhere else already: a walk into town that was still under way must not pull this hero back later
     this.leaving = 0;
     // Coming back to the trip we fell out of: carry on with it instead of settling up.
@@ -934,6 +941,7 @@ export class Game {
     this.scene.add(this.map.group);
     if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
+    this.extra = up;
     this.wave = 0;
     this.ring = null;
     this.quest = {
@@ -968,17 +976,19 @@ export class Game {
     this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
     // The same order on every machine, so nobody comes out on top of somebody else
-    [...this.heroes.values()].sort((a, b) => a.id - b.id).forEach((h, i) => {
-      const a = i * 1.57;
-      h.end();
-      h.alive = true;
-      h.place(
-        town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
-        town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
-        0.785,
-      );
-      h.inv = 0;
-    });
+    [...this.heroes.values()]
+      .sort((a, b) => a.id - b.id)
+      .forEach((h, i) => {
+        const a = i * 1.57;
+        h.end();
+        h.alive = true;
+        h.place(
+          town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
+          town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
+          0.785,
+        );
+        h.inv = 0;
+      });
     me.shield = 0;
     me.ult = town ? 0 : me.ult;
     me.phoenix = true;
@@ -1025,7 +1035,7 @@ export class Game {
     if (!q) return;
     this.pending = null;
     this.passage.clear();
-    this.loadMap(q.id, q.tier, q.re);
+    this.loadMap(q.id, q.tier, q.re, q.up);
     // The rest of the team is somewhere in the tunnel until they say otherwise. Those we join are here already.
     for (const h of this.heroes.values()) h.away = h === this.me || !q.re;
     this.placed = false;
@@ -1922,7 +1932,9 @@ export class Game {
     }
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
-    let d = z0.sure ? dmg : Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * powerGuard(h) * rnd(0.9, 1.1));
+    let d = z0.sure
+      ? dmg
+      : Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * powerGuard(h) * rnd(0.9, 1.1));
     if (h.guard === 0 && !z0.sure) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);

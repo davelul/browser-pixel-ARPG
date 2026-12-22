@@ -107,7 +107,7 @@ export type Ev =
   /** `n` is how often the team has fallen before, for heroes who joined along the way. */
   | { t: 'lose'; n: number }
   /** `re` means the team is already there, so a hero coming back carries on the same trip. */
-  | { t: 'map'; id: MapId; tier: number; trip: number; re?: boolean }
+  | { t: 'map'; id: MapId; tier: number; trip: number; re?: boolean; up?: number }
   /** Hero p has finished loading trip n and steps out of the portal at x, z. */
   | { t: 'here'; p: number; x: number; z: number; n: number }
   /** Stand here, `s` seconds into the trip. Sent to a hero who joins along the way. */

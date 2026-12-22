@@ -1476,8 +1476,7 @@ export function talentLock(b: Branch, n: TalentDef, t: Ranks): string {
   if (o) return `You have chosen ${o.name}. Take it back to choose this instead.`;
   const left = ROWS[n.r] - b.nodes.reduce((a, q) => a + (q.r < n.r ? (t[q.id] ?? 0) : 0), 0);
   if (left > 0) return `Spend ${left} points higher up in ${b.name} first.`;
-  if (n.req.length && !n.req.some((q) => t[q]))
-    return `Requires ${n.req.map((q) => b.nodes.find((o) => o.id === q)!.name).join(' eller ')}.`;
+  if (n.req.length && !n.req.some((q) => t[q])) return `Requires ${n.req.map((q) => b.nodes.find((o) => o.id === q)!.name).join(' or ')}.`;
   return '';
 }
 /** Everything learnt still has its road and its row. */
@@ -1501,4 +1500,6 @@ export function mendTalents(c: Cls, t: Ranks): Ranks {
   return out;
 }
 export const talentText = (n: TalentDef, rank: number) => n.text.replace('#', `${Math.round(n.per * Math.max(1, rank) * 10) / 10}`);
+/** How far a hero may outgrow a map before its monsters follow. */
+export const AHEAD = 8;
 export const TIERS = ['Normal', 'Nightmare', 'Torment', 'Abyss', 'Abyss II', 'Abyss III'];

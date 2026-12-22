@@ -264,7 +264,7 @@ export class Enemy {
       steep(this.lvl, 1.5, 3.3) *
       (this.affix ? 1.3 : 1) *
       (1 + BOSS.blowEach * (this.n - 1)) *
-      (this.def.boss ? byLevel(BOSS.blow, this.lvl, 22) * (1 + BOSS.fury * this.fury) : 1)
+      (this.def.boss ? byLevel(BOSS.blow, this.lvl, 22) * (this.lvl < 6 ? 0.75 : 1) * (1 + BOSS.fury * this.fury) : 1)
     );
   }
   get fast() {

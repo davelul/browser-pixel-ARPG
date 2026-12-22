@@ -1,5 +1,5 @@
 import { CLASSES, type Cls, type Gear } from '../entities/gear';
-import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
+import { AHEAD, branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
 import {
@@ -1272,7 +1272,7 @@ export class Menus {
       top = s.tiers[this.map] ?? 0,
       tiers = Math.min(TIERS.length, top + 1),
       b = s.best[`${this.map}${this.tier}`],
-      lv = d.lvl + this.tier * 8,
+      lv = Math.max(d.lvl + this.tier * 8, this.g.char.lvl - AHEAD),
       hard = lv - this.g.char.lvl;
     return `<div class="quest"><ol>${MISSIONS.map((id, i) => {
       const m = MAPS[id],
