@@ -359,7 +359,7 @@ export class Hud {
     if (!z) return '';
     if (z.goal === 'hold') {
       const n = `${Math.floor(g.prog * 100)} %`;
-      return g.hold?.in ? two('Hold ut i ringen', `Flammen vokser, ${n}`) : two('Stå i ringen ved lykten', `Flammen synker, ${n}`);
+      return g.hold?.in ? two('Hold ut i ringen', `Flammen vokser, ${n}`) : two('Stå i ringen', `Flammen synker, ${n}`);
     }
     if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
     if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
@@ -618,7 +618,8 @@ export class Hud {
     if (h) {
       g.pipe.toScreen({ x: h.x, y: heightAt(h.x, h.z) + 3.5, z: h.z } as never, q);
       const r = S * 1.25,
-        Y = q.y - r,
+        // never up under the health bar
+        Y = Math.max(S * 7, q.y - r),
         col = h.in ? '#ffd86a' : '#ff8a5a';
       x.lineCap = 'butt';
       for (const [c, w, a] of [

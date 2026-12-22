@@ -135,7 +135,7 @@ export function buildHav(k: Kit) {
   F.clam(k, ...q(-6.4, 6.8), 0.785, 1.35);
   S.temple(k, ...q(7.4, 9.4), 0.785, '#7affe0', TEAL, W);
   F.clam(k, ...q(-11, 0.6), 1.2, 0.7);
-  F.clam(k, ...q(11, 0.4), 0.4, 0.7);
+  F.clam(k, ...q(11.4, -5), 0.4, 0.7);
   // --- the skipper's cabin
   q = from(J.sides[0]);
   S.hoard(k, ...q(0, 3.6), TEAL);
@@ -321,7 +321,7 @@ export function buildKrone(k: Kit) {
     F.candelabra(k, ...(r > 0 ? q(4.4, 6.4) : q(-10.4, 3.8)));
     F.kingsPillar(k, ...q(r * 9.4, 7), 5.2);
     F.kingsPillar(k, ...q(r * 12.4, 0.6), 4.8);
-    F.armour(k, ...q(r * 7.4, 5), 0.785);
+    F.armour(k, ...q(r * 11.8, -4), 0.785);
   }
   // --- the treasury
   q = from(J.sides[0]);

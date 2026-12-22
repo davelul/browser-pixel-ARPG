@@ -672,7 +672,8 @@ void main(){
   else if(uKind>10.5){ // scorched ground that glows in the cracks while it cools
     float n=fbm(vUv*3.4+uSeed),m=abs(noise(vUv*6.+uSeed)-.5); float e=1.-smoothstep(.45,.98,r+n*.55-.22); float hot=(1.-smoothstep(.0,.6,uK))*cut(m,.09*(1.-uK)+.015)*cut(r,.8); float al=(e*(1.-smoothstep(.6,1.,uK)))*.72; if(al<=0.) discard; o=vec4(mix(vec3(.012,.01,.012)*al,uCol*1.2,hot*cut(.2,al)),al); return; }
   else { float n=fbm(vUv*3.+uSeed); a=step(r+n*.3,.95)*.9*uK; float h=cut(.5,fbm(vUv*5.+uSeed+uTime*.1)); c=mix(uCol*.25,uCol*vec3(1.1,1.4,1.8),h); o=vec4(c*a,a*.9); if(a<.05) discard; return; }
-  if(a<=.01) discard; o=vec4(c*a,a*.15);
+  // warnings and the lantern's ring cover the ground a little, or they would drown in snow and sand
+  float body=uKind>11.5?.72:(uKind>1.5&&uKind<2.5)||(uKind>8.5&&uKind<9.5)?.5:.15; if(a<=.01) discard; a=min(a,uKind>11.5?1.:9.); o=vec4(c*a,min(1.,a*body));
 }`;
 export const beamFrag = /* glsl */ `
 ${FXCOMMON}
