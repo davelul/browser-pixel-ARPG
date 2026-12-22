@@ -720,7 +720,7 @@ function* gaze(e: Enemy, w: Arena): Riddle {
   yield 1.3;
   const h0 = e.target(w);
   e.x = [0.3, h0 ? e.ang(h0.pos) : a0, 20];
-  w.cast({ k: 'gaze', src: e.id, x: 0, z: 0, w: 0.42, dmg: e.dmg * 0.55, c: 'void' });
+  w.cast({ k: 'gaze', src: e.id, x: 0, z: 0, w: 0.42, dmg: e.dmg * 0.38, c: 'void' });
   w.sound('charge', 1, 0.6);
   e.act('cast', 0.6);
   let t = 0,
@@ -784,6 +784,6 @@ Object.assign(ENEMIES, {
   mother: D('The Spore Mother', 1100, 15, 0, 180, 30, 1.35, 4, '#c77bff', 'spore', mother, { boss: true }),
   bell: D('The Bell Ringer', 1150, 16, 2.2, 240, 30, 0.9, 3.6, '#8fb8ff', 'mist', bell, { boss: true, fly: true }),
   smith: D('The Molten Smith', 1250, 18, 1.8, 320, 30, 1.1, 3.2, '#ff7a2a', 'magma', smith, { boss: true }),
-  eye: D('The Thing That Sees', 1150, 13.5, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
+  eye: D('The Thing That Sees', 980, 11, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
 });
 export { adds, crawl, spot, summon, trial, under, type Riddle };
