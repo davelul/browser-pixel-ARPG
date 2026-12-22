@@ -560,7 +560,7 @@ const doom: Move = function* (h, g, a) {
   }
   g.snd.play('ultcharge');
   g.cineZoom(1.12, 1.3);
-  g.fx.disc(DISC.RUNE, p, 5.6, 1.35, new THREE.Color(3, 2.2, 0.8));
+  g.fx.disc(DISC.RUNE, p, 5.6, 1.35, new THREE.Color(1.7, 1.15, 0.38));
   u.uFlashCol.value.setRGB(2.0, 1.25, 0.35);
   u.uFlash.value = 0.42;
   const m = new THREE.Mesh(pieceGeo('sword', h.gear.sword, 'knight'), mat);
@@ -604,8 +604,8 @@ const doom: Move = function* (h, g, a) {
   });
   g.combat.boom(p, 6, 'phys', 2);
   g.fx.disc(DISC.CRACK, p, 5.5, 4, new THREE.Color(3, 2, 0.6));
-  g.fx.flash(p.clone().setY(2), 16, 0.8, [8, 6, 2.6]);
-  if (h.mine) g.pipe.flash = 0.7;
+  g.fx.flash(p.clone().setY(2), 13, 0.6, [4.5, 3.2, 1.2]);
+  if (h.mine) g.pipe.flash = 0.35;
   g.snd.play('doom');
   g.fx.parts.burst(60, p, 9, 11, { life: 1.2, grav: 7, drag: 1, s0: 0.14, s1: 0.03, stretch: 0.14, r: 3.2, g: 2.4, b: 0.9 });
   const set = new Set<unknown>();

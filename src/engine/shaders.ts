@@ -62,7 +62,7 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
     float q=a*a*(dot(N,normalize(d))*.6+.4);
     pl+=uLC[i]*max(0.,floor(q*9.+.5+dz*.9)/9.);
   }
-  pl=min(pl,vec3(2.));
+  pl*=1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   vec3 c=alb*(lit+pl);
   vec3 H=normalize(uSunDir+uView);
   float s=pow(max(dot(N,H),0.),mix(14.,80.,gloss));

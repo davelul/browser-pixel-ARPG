@@ -484,7 +484,12 @@ export class Fx {
     if (strip) m.scale.set(r, 1, o.len ?? 5);
     else m.scale.setScalar(r);
     m.rotation.y = o.ang ?? 0;
-    u.uCol.value = c;
+    // Rings are additive, so a pile of them in one spot would wash out the fighters.
+    const near =
+      kind === DISC.WAVE || kind === DISC.RING
+        ? this.discs.filter((d) => d.kind === kind && d.t < 0.3 && d.m.position.distanceTo(p) < r).length
+        : 0;
+    u.uCol.value = near ? c.clone().multiplyScalar(1 / (1 + near * 0.8)) : c;
     u.uSeed.value = rnd(99);
     u.uArc.value = o.arc ?? 4;
     u.uRad.value = strip ? (o.len ?? 5) : r;
@@ -515,7 +520,8 @@ export class Fx {
     o.m.material.dispose();
   }
   flash(p: THREE.Vector3, r: number, dur: number, c: [number, number, number]) {
-    this.flashes.push({ p: p.clone(), c: new THREE.Vector3(...c), r, t: 0, dur });
+    const near = this.flashes.filter((f) => f.t < 0.25 && f.p.distanceTo(p) < r * 0.6).length;
+    this.flashes.push({ p: p.clone(), c: new THREE.Vector3(...c).multiplyScalar(1 / (1 + near)), r, t: 0, dur });
     if (this.flashes.length > 12) this.flashes.shift();
   }
   /** Ask for a light this frame. The strongest requests win the uniform slots. */

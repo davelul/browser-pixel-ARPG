@@ -890,7 +890,9 @@ export class Game {
     if (!e) return;
     const c = V(e.pos.x, e.pos.y + 0.8, e.pos.z),
       col = new THREE.Color(S.col),
-      el = ({ knus: 'ice', deton: 'fire', over: 'arc', gjennom: 'arcane' } as const)[v.s];
+      el = ({ knus: 'ice', deton: 'fire', over: 'arc', gjennom: 'arcane' } as const)[v.s],
+      // A frozen crowd can go off all at once. The words only need to be read a couple of times.
+      fresh = this.pops.filter((o) => o.txt === S.name && o.t < 0.5).length;
     if (v.s !== 'over') this.combat.boom(c, v.s === 'gjennom' ? 1.8 : 2.7, el, 1);
     else {
       let a = c.clone();
@@ -910,12 +912,12 @@ export class Game {
       const o = this.enemies.find((w) => w.id === id);
       if (o) {
         o.body.flash(1);
-        this.pop(V(o.pos.x, o.pos.y + 1, o.pos.z), `${d}`, S.col, o === e ? 1.7 : 1.15);
+        if (o === e || fresh < 1) this.pop(V(o.pos.x, o.pos.y + 1, o.pos.z), `${d}`, S.col, o === e ? 1.7 : 1.15);
       }
     }
-    this.pop(c.clone().setY(c.y + 1.4), S.name, S.col, team ? 1.7 : 1.35, 1.1);
+    if (fresh < 2) this.pop(c.clone().setY(c.y + 1.4), S.name, S.col, team ? 1.7 : 1.35, 1.1);
     if (team) {
-      this.pop(c.clone().setY(c.y + 2.2), 'SAMSPILL!', '#ffe08a', 1.5, 1.2);
+      if (fresh < 1) this.pop(c.clone().setY(c.y + 2.2), 'SAMSPILL!', '#ffe08a', 1.5, 1.2);
       this.fx.disc(DISC.RING, e.pos, 4.4, 0.5, col.clone().multiplyScalar(2.4));
     }
     this.snd.play('syn', team ? 1 : 0.8, v.s === 'knus' ? 1.2 : v.s === 'deton' ? 0.8 : 1);

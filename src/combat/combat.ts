@@ -414,7 +414,7 @@ export class Combat {
       col = new THREE.Color(...c),
       q = v3(p.x, heightAt(p.x, p.z) + 0.15, p.z),
       P = f.parts;
-    f.disc(DISC.WAVE, q, r * 1.3, 0.5, col.clone().multiplyScalar(0.8));
+    f.disc(DISC.WAVE, q, r * 1.3, 0.5, col.clone().multiplyScalar(0.7 * Math.min(1, 3 / r)));
     f.flash(q.clone().setY(q.y + 0.7), r * 2.4, 0.4, [c[0] * 1.3, c[1] * 1.3, c[2] * 1.3]);
     if (r > 2) {
       f.disc(DISC.CRACK, q, r * 0.9, 2.6, col.clone().multiplyScalar(0.6));
