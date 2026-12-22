@@ -159,5 +159,6 @@ Lys og skygger på «Enkel» skal gå på en PC med innebygd grafikk. Da er `Pip
 - Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.
 - Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
 - Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
+- Menyene venter heller ikke: `itemSrc()` og `heroSrc()` gir et bilde som fylles inn når det er klart, `prepare()` lager det meste på forhånd når kartet er lastet, og `pump()` bruker høyst noen få millisekunder per bilde.
 - Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz, og musikken fra forrige sted slippes før den neste pakkes ut.
 - I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

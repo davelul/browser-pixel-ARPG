@@ -1,4 +1,4 @@
-import { CLASSES, type Cls } from '../entities/gear';
+import { CLASSES, type Cls, type Gear } from '../entities/gear';
 import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
@@ -46,7 +46,7 @@ import { runesAct, runesPanel } from './runes';
 import type { SpotId } from '../world/town';
 import { CLASS } from './classes';
 import { $, esc, type Hud } from './hud';
-import { icon, img, itemIcon, portrait } from './icons';
+import { heroSrc, icon, img, itemIcon, itemSrc, portrait, prepare, pump } from './icons';
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
 import { patch } from './patch';
@@ -374,6 +374,7 @@ export class Menus {
   /** Move the focus with a gamepad or the arrow keys: nearest button in the pushed direction. */
   update(dt: number) {
     this.logo.update(dt);
+    if (!this.g.busy && (this.cur || this.g.mode !== 'run')) pump(this.el);
     if (this.cur === 'lost' && !this.g.allDown()) this.close(true);
     if (!this.cur || this.intro || this.grab || this.g.input.mode === 'touch') return;
     this.navT -= dt;
@@ -444,6 +445,7 @@ export class Menus {
   }
   /** The town has loaded after a mission. */
   arrived(id: MapId) {
+    this.ready(id);
     if (this.entering && id === 'town') this.welcome();
     else {
       // Someone who joins a team on the road never sees the town first
@@ -569,6 +571,7 @@ export class Menus {
         v.seen.hero = true;
         ok();
         g.swap(a as Cls);
+        if (g.mode === 'town') this.ready('town');
         this.hud.keys();
         if (this.cur === 'pick') {
           if (this.swapOnly) {
@@ -1083,16 +1086,35 @@ export class Menus {
     return `<div class="heroes">${CLASSES.map((c) => {
       const ch = g.save.chars[c],
         on = this.cur === 'mirror' && c === g.save.cls;
-      return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
+      return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img ${this.pic(c)} alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
     }).join(
       '',
     )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
   }
-  /** The hero as dressed, or as they would look with `on` as well. */
+  /** The hero as dressed, or as they would look with `on` as well. As attributes of an <img>. */
   private pic(c: Cls, on?: Item) {
+    return heroSrc(this.g.pipe, ...this.dressed(c, on));
+  }
+  private dressed(c: Cls, on?: Item): [Cls, Gear, string] {
+    const eq = { ...this.g.save.chars[c].eq, ...(on ? { [on.slot]: on } : {}) };
+    return [c, gearOf(eq, c), `p${c}${SLOTS.map((s) => `${eq[s]?.id ?? 0}+${eq[s]?.up ?? 0}`).join()}`];
+  }
+  /** Get the pictures of the menus ahead of time. The first of each kind is made at once, since its shader takes long. */
+  private ready(id: MapId) {
     const g = this.g,
-      eq = { ...g.save.chars[c].eq, ...(on ? { [on.slot]: on } : {}) };
-    return portrait(g.pipe, c, gearOf(eq, c), `p${c}${SLOTS.map((s) => `${eq[s]?.id ?? 0}+${eq[s]?.up ?? 0}`).join()}`);
+      v = g.save,
+      town = id === 'town',
+      own = [...Object.values(g.char.eq), ...v.bag],
+      all = town ? [...own, ...SHOPS.flatMap((s) => this.stock(s))] : own,
+      items = all.filter((i): i is Item => !!i);
+    portrait(g.pipe, ...this.dressed(v.cls));
+    if (items[0]) itemIcon(g.pipe, items[0], v.cls);
+    prepare(
+      g.pipe,
+      items,
+      v.cls,
+      (town || id === 'title' ? CLASSES : [v.cls]).map((c) => this.dressed(c)),
+    );
   }
   private room() {
     const n = this.net,
@@ -1188,7 +1210,7 @@ export class Menus {
     if (!it) return `<div class="sl e" title="${slot ? SLOT_NAME[slot] : ''}">${slot ? `<img src="${icon(slot)}" alt="">` : ''}</div>`;
     const g = this.g,
       c = RARITY[it.rar].col;
-    return `<button class="sl r${it.rar} ${this.sel === it.id ? 'sel' : ''} ${fits(it, g.save.cls) ? '' : 'no'}" style="--c:${c}" data-do="sel:${it.id}" aria-label="${esc(it.name)}" title="${esc(it.name)}"><img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="">${it.up ? `<s>+${it.up}</s>` : ''}${it.isNew ? '<em></em>' : ''}${!Object.values(g.char.eq).includes(it) && this.better(it) ? '<u></u>' : ''}</button>`;
+    return `<button class="sl r${it.rar} ${this.sel === it.id ? 'sel' : ''} ${fits(it, g.save.cls) ? '' : 'no'}" style="--c:${c}" data-do="sel:${it.id}" aria-label="${esc(it.name)}" title="${esc(it.name)}"><img ${itemSrc(g.pipe, it, g.save.cls)} alt="">${it.up ? `<s>+${it.up}</s>` : ''}${it.isNew ? '<em></em>' : ''}${!Object.values(g.char.eq).includes(it) && this.better(it) ? '<u></u>' : ''}</button>`;
   }
   /** Everything about one thing, with the difference from what is worn now on every line. */
   private detail(it: Item, acts: string, next = false, me = '') {
@@ -1215,7 +1237,7 @@ export class Menus {
               : this.better(it)
                 ? '<span class="tag up">Bedre enn din</span>'
                 : '<span class="tag dn">Svakere enn din</span>';
-    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" src="${me}" alt="">` : ''}<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}. Nivå ${it.lvl}</small>${say}</div></div><table>${keys
+    return `<div class="det" style="--c:${RARITY[it.rar].col}"><div class="hd">${me ? `<img class="me" ${me} alt="">` : ''}<img ${itemSrc(g.pipe, it, g.save.cls)} alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}. Nivå ${it.lvl}</small>${say}</div></div><table>${keys
       .map((k) => {
         const a = statOf(it, k),
           d = up ? statOf(up, k) - a : e ? a - statOf(e, k) : 0,
@@ -1286,7 +1308,7 @@ export class Menus {
       list = s.bag.filter(KINDS[this.kind]?.[1] ?? (() => true)),
       row = (n: string, v: string) => `<tr><th>${n}</th><td>${v}</td></tr>`;
     const sum = `<div class="det sum"><h3>${esc(s.name)}</h3><small>${CLASS[s.cls].n}, nivå ${g.char.lvl}</small><table>${row('Liv', `${S.hp}`)}${row('Skade', num(a.dmg))}${row('Rustning', `${Math.round(a.armor)}`)}${row('Kritisk sjanse', `${Math.round(a.crit)} %`)}${row('Evneskade', `+${Math.round(a.power)} %`)}${row('Synergiskade', `+${Math.round(a.syn)} %`)}${row('Angrepsfart', `+${Math.round(a.speed)} %`)}${row('Kortere nedkjøling', `${Math.round(a.cdr)} %`)}${s.brew ? row(BREW[s.brew].name, BREW[s.brew].text) : ''}</table><p class="dim">Trykk på noe for å se nærmere på det.</p></div>`;
-    return `<div class="split ${it ? '' : 'none'}"><div class="list"><div class="doll">${col(['helm', 'shoulder', 'chest', 'cape', 'legs'])}<figure><img src="${this.pic(s.cls, try1)}" alt="">${try1 ? '<figcaption>Slik ser den ut på deg</figcaption>' : ''}</figure>${col(['sword', 'gloves', 'amulet', 'ring', 'boots'])}</div><div class="tabs kinds">${Object.entries(
+    return `<div class="split ${it ? '' : 'none'}"><div class="list"><div class="doll">${col(['helm', 'shoulder', 'chest', 'cape', 'legs'])}<figure><img ${this.pic(s.cls, try1)} alt="">${try1 ? '<figcaption>Slik ser den ut på deg</figcaption>' : ''}</figure>${col(['sword', 'gloves', 'amulet', 'ring', 'boots'])}</div><div class="tabs kinds">${Object.entries(
       KINDS,
     )
       .map(([k, [t]]) => btn(`kind:${k}`, k === 'goods' && loot ? `${t} <i>${loot}</i>` : t, { c: this.kind === k ? 'on' : '' }))
@@ -1320,12 +1342,12 @@ export class Menus {
     return `${tabs}<div class="split ${it ? '' : 'none'}"><div class="list">${say}<ul class="wares">${st
       .map((i) =>
         i
-          ? `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${fits(i, s.cls) ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img src="${itemIcon(g.pipe, i, s.cls)}" alt=""><span><b>${esc(i.name)}</b><small>${SLOT_NAME[i.slot]}. ${RARITY[i.rar].name}</small>${fits(i, s.cls) ? (this.better(i) ? '<em class="up">▲ Bedre enn din</em>' : '<em>Svakere enn din</em>') : `<em>For ${CLASS[i.cls!].n.toLowerCase()}</em>`}</span><span class="cost ${s.gold < this.cost(i) ? 'dn' : ''}">${img('coin')}${this.cost(i)}</span></button></li>`
+          ? `<li><button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''} ${fits(i, s.cls) ? '' : 'no'}" style="--c:${RARITY[i.rar].col}"><img ${itemSrc(g.pipe, i, s.cls)} alt=""><span><b>${esc(i.name)}</b><small>${SLOT_NAME[i.slot]}. ${RARITY[i.rar].name}</small>${fits(i, s.cls) ? (this.better(i) ? '<em class="up">▲ Bedre enn din</em>' : '<em>Svakere enn din</em>') : `<em>For ${CLASS[i.cls!].n.toLowerCase()}</em>`}</span><span class="cost ${s.gold < this.cost(i) ? 'dn' : ''}">${img('coin')}${this.cost(i)}</span></button></li>`
           : '<li class="sold">Solgt</li>',
       )
       .join(
         '',
-      )}</ul>${id === 'trader' ? '' : `<div class="bar2"><span>Nye varer kommer etter hvert oppdrag.</span>${btn('restock', `Hent nye nå ${cost({ gold: this.restock })}`, { off: s.gold < this.restock })}</div>`}</div><aside class="side"><figure class="try"><img src="${this.pic(s.cls, mine ? it : undefined)}" alt="">${it ? '' : '<figcaption>Trykk på en vare for å se den på deg.</figcaption>'}</figure>${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, acts, false, mine ? this.pic(s.cls, it) : '') : ''}</aside></div>`;
+      )}</ul>${id === 'trader' ? '' : `<div class="bar2"><span>Nye varer kommer etter hvert oppdrag.</span>${btn('restock', `Hent nye nå ${cost({ gold: this.restock })}`, { off: s.gold < this.restock })}</div>`}</div><aside class="side"><figure class="try"><img ${this.pic(s.cls, mine ? it : undefined)} alt="">${it ? '' : '<figcaption>Trykk på en vare for å se den på deg.</figcaption>'}</figure>${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, acts, false, mine ? this.pic(s.cls, it) : '') : ''}</aside></div>`;
   }
   private sellTab() {
     const s = this.g.save,
