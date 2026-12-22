@@ -385,10 +385,10 @@ const thunderarrow: Move = function* (h, g, a) {
 /** Arrows for a while over one place. */
 const rain = (g: Game, h: Hero, p: THREE.Vector3, R: number, T: number) => {
   const ring = g.fx.disc(DISC.RUNE, p, R, T + 0.4, col(GOLD, 0.35)),
-    drop = beat(0.045, () => {
+    drop = beat(0.03, () => {
       const a = rnd(6.28),
         d = Math.sqrt(Math.random()) * R;
-      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1, GOLD, () => undefined);
+      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1.5, GOLD, () => undefined);
     }),
     bite = beat(
       0.35,
@@ -1038,7 +1038,7 @@ const wildhunt: Move = function* (h, g) {
   g.snd.play('horn', 0.8, 1.3);
   h.model.play('raise', 1.1);
   g.cineZoom(1.08, 1.4);
-  g.fx.disc(DISC.SWIRL, h.pos, 4, 1.6, col(MOON));
+  g.fx.disc(DISC.SWIRL, h.pos, 4, 1.6, col(MOON, 0.5));
   g.fx.disc(DISC.RUNE, h.pos, 2.6, 1.6, col(MOON));
   yield* until(h, 0.4, () => sparks(g, h.pos, 2, MOON, 4));
   const T = 10,
@@ -1055,7 +1055,7 @@ const wildhunt: Move = function* (h, g) {
       s.forEach((o, i) => {
         const p = hunter(g, h, i);
         o.pose(p.x - h.pos.x, p.z - h.pos.z);
-        o.k(0.62 * Math.min(1, t * 4, (T - t) * 2));
+        o.k(0.95 * Math.min(1, t * 4, (T - t) * 2));
         if (Math.random() < 0.12) sparks(g, p, 0.4, MOON, 1.4);
       });
     },

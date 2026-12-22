@@ -31,7 +31,335 @@ export const spellIcons = ({ grad, poly, disc, line, arc, flame, blade, star, fl
     spiral = (x: X, a: string, b: string) => {
       for (let i = 0; i < 3; i++) arc(x, i % 2 ? b : a, 2.8 - i * 0.4, 16, 16, 13 - i * 4, i * 1.6, i * 1.6 + 3.7);
     };
+  /** An arrow from its tail to its point. */
+  const shaft = (x: X, x0: number, y0: number, x1: number, y1: number, k = 1, tip: Fill = '#f2f6fc', wing = '#ffb84a') => {
+      const L = Math.hypot(x1 - x0, y1 - y0),
+        dx = (x1 - x0) / L,
+        dy = (y1 - y0) / L,
+        at = (f: number, s: number) => [x0 + dx * f - dy * s, y0 + dy * f + dx * s];
+      line(x, '#a87a4a', 2 * k, x0, y0, x1 - dx * 4 * k, y1 - dy * 4 * k);
+      for (const s of [-1, 1]) poly(x, wing, ...at(-0.5, 0), ...at(-1.5 * k, 3 * k * s), ...at(3.5 * k, 3 * k * s), ...at(6 * k, 0));
+      poly(x, tip, ...at(L + 1, 0), ...at(L - 7 * k, 3.6 * k), ...at(L - 5 * k, 0), ...at(L - 7 * k, -3.6 * k));
+    },
+    /** A bow with its belly to the upper right. */
+    longbow = (x: X, c: string, string = '#e8ecf4') => {
+      arc(x, c, 3, 11, 21, 15, -2.35, 0.78);
+      line(x, string, 1.1, 0.5, 10.5, 21.5, 31.5);
+    },
+    skull = (x: X, c: string, px: number, py: number, r: number) => {
+      disc(x, c, px, py, r, r * 0.95);
+      poly(x, c, px - r * 0.55, py + r * 0.5, px + r * 0.55, py + r * 0.5, px + r * 0.45, py + r * 1.4, px - r * 0.45, py + r * 1.4);
+      for (const s of [-1, 1]) disc(x, '#1a0c18', px + s * r * 0.42, py + r * 0.15, r * 0.27, r * 0.33);
+    },
+    eye = (x: X, c: string, iris: string) => {
+      poly(x, c, 1, 16, 9, 8.5, 16, 6.5, 23, 8.5, 31, 16, 23, 23.5, 16, 25.5, 9, 23.5);
+      disc(x, iris, 16, 16, 7);
+      disc(x, '#120818', 16, 16, 3.2);
+      disc(x, '#ffffff', 18.4, 13.4, 1.5);
+    },
+    BLOOD = '#ff4a72',
+    DEEP = '#a01a48';
   return {
+    // rogue
+    fan: (x) => {
+      for (const a of [-1.05, -0.52, 0, 0.52, 1.05])
+        blade(x, 16 + Math.sin(a) * 6, 30 - Math.cos(a) * 6, 16 + Math.sin(a) * 27, 30 - Math.cos(a) * 27, 2.3);
+      disc(x, DEEP, 16, 29, 4);
+    },
+    pounce: (x) => {
+      arc(x, '#8a5ae0', 2.6, 15, 24, 14, 3.3, 5.6);
+      blade(x, 27, 5, 23, 28, 3.6);
+      star(x, BLOOD, 22.5, 28, 5, 6, 0.35);
+      disc(x, '#c8a8ff', 3, 24, 2.2);
+    },
+    smoke: (x) => {
+      cloud(x, grad(x, '#b49ae0', '#4a3478', 8, 28), 18);
+      disc(x, '#20162e', 16, 20, 6);
+      line(x, '#c8a878', 1.8, 16, 14, 18, 9, 22, 7);
+      star(x, '#ffd86a', 23, 6, 4.6, 5, 0.4);
+    },
+    venom: (x) => {
+      poly(x, '#d8f0dc', 12.5, 3, 19.5, 3, 19.5, 12, 12.5, 12);
+      disc(x, '#d8f0dc', 16, 20, 10.5);
+      disc(x, grad(x, '#b0ff5a', '#2a9a2a', 14, 29), 16, 21, 8.6, 7.6);
+      disc(x, '#eaffc8', 12.5, 19, 1.8);
+      disc(x, '#eaffc8', 18.5, 23, 1.3);
+      poly(x, '#a8763e', 13.5, 0.5, 18.5, 0.5, 18.5, 5, 13.5, 5);
+    },
+    hook: (x) => {
+      for (let i = 0; i < 4; i++) arc(x, i % 2 ? '#8a94a8' : '#c8d0dc', 1.8, 4 + i * 4, 28 - i * 4, 2.5, 0, 6.3);
+      arc(x, '#eef2f8', 3.4, 20, 13, 7.5, -2.2, 2);
+      poly(x, '#eef2f8', 14, 21.5, 22, 17, 19, 25);
+    },
+    rimeknives: (x) => {
+      blade(x, 3, 24, 15, 4, 2.8, '#f0fcff', '#5ab8ec');
+      blade(x, 10, 29, 23, 7, 3.2, '#f0fcff', '#5ab8ec');
+      blade(x, 19, 30, 30, 12, 2.8, '#f0fcff', '#5ab8ec');
+      flake(x, '#bfeeff', 26, 5, 4.6, 1.3);
+    },
+    caltrops: (x) => {
+      for (const [px, py, k] of [
+        [8, 22, 1],
+        [23, 24, 1.1],
+        [16, 10, 1.2],
+      ]) {
+        for (const a of [-1.571, 0.55, 2.6])
+          poly(
+            x,
+            a < 0 ? '#eef2f8' : '#8a94a8',
+            px + Math.cos(a) * 8 * k,
+            py + Math.sin(a) * 8 * k,
+            px - Math.sin(a) * 2.2,
+            py + Math.cos(a) * 2.2,
+            px + Math.sin(a) * 2.2,
+            py - Math.cos(a) * 2.2,
+          );
+        disc(x, BLOOD, px + 0.4, py - 7.5 * k, 1.4);
+      }
+    },
+    firebombs: (x) => {
+      for (const [px, py] of [
+        [8, 23],
+        [24, 23],
+        [16, 15],
+      ]) {
+        flame(x, px + 1, py - 7, 0.5);
+        disc(x, '#2a2230', px, py, 6);
+        disc(x, '#7a6a80', px - 2, py - 2, 1.7);
+      }
+    },
+    stormstep: (x) => {
+      line(x, '#6a7aff', 5, 2, 28, 10, 12, 17, 23, 29, 4);
+      line(x, '#e8ecff', 2.2, 2, 28, 10, 12, 17, 23, 29, 4);
+      star(x, '#ffffff', 10, 12, 4, 4, 0.3);
+      star(x, '#ffffff', 17, 23, 4, 4, 0.3);
+    },
+    double: (x) => {
+      for (const [o, c] of [
+        [6, '#5a3a9a'],
+        [-5, '#e0ccff'],
+      ] as const) {
+        disc(x, c, 16 + o, 8.5, 5);
+        poly(x, c, 8.5 + o, 30, 10 + o, 17, 16 + o, 14, 22 + o, 17, 23.5 + o, 30);
+      }
+      disc(x, '#1a0c28', 9.4, 9, 1);
+      disc(x, '#1a0c28', 13, 9, 1);
+    },
+    deathmark: (x) => {
+      arc(x, BLOOD, 2, 16, 16, 13, 0, 6.3);
+      for (let i = 0; i < 4; i++)
+        line(
+          x,
+          BLOOD,
+          2.4,
+          16 + Math.sin(i * 1.571) * 15.5,
+          16 + Math.cos(i * 1.571) * 15.5,
+          16 + Math.sin(i * 1.571) * 10.5,
+          16 + Math.cos(i * 1.571) * 10.5,
+        );
+      skull(x, '#ffe8ee', 16, 14, 7);
+    },
+    chakram: (x) => {
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047;
+        poly(
+          x,
+          i % 2 ? '#f0f4fa' : '#b8c0d0',
+          16 + Math.cos(a) * 9,
+          16 + Math.sin(a) * 9,
+          16 + Math.cos(a + 0.25) * 16,
+          16 + Math.sin(a + 0.25) * 16,
+          16 + Math.cos(a + 0.95) * 9,
+          16 + Math.sin(a + 0.95) * 9,
+        );
+      }
+      arc(x, '#8a94a8', 3.6, 16, 16, 7.8, 0, 6.3);
+      arc(x, BLOOD, 1.2, 16, 16, 7.8, 0, 6.3);
+    },
+    tripwire: (x) => {
+      for (const px of [5, 27]) {
+        line(x, '#7a5a3a', 3, px, 13, px, 30);
+        poly(x, '#c8d4ff', px, 2, px + 4, 8, px, 14, px - 4, 8);
+      }
+      line(x, '#6a7aff', 4, 7, 11, 12, 16, 16, 9, 20, 15, 25, 10);
+      line(x, '#f0f2ff', 1.6, 7, 11, 12, 16, 16, 9, 20, 15, 25, 10);
+    },
+    phantoms: (x) => {
+      arc(x, '#6a3ab8', 1.6, 16, 16, 9, 0, 6.3);
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047;
+        blade(x, 16 + Math.cos(a) * 5, 16 + Math.sin(a) * 5, 16 + Math.cos(a) * 15.5, 16 + Math.sin(a) * 15.5, 2, '#f0e4ff', '#a070f0');
+      }
+    },
+    emberblades: (x) => {
+      flame(x, 9, 15, 0.8);
+      flame(x, 23, 15, 0.8);
+      blade(x, 25, 29, 6, 4, 2.7, '#fff0b8', '#ff9a3a');
+      blade(x, 7, 29, 26, 4, 2.7, '#fff0b8', '#ff9a3a');
+    },
+    thousand: (x) => {
+      for (const [a, b, c, d, w] of [
+        [2, 9, 30, 19, 2],
+        [5, 29, 25, 2, 2.4],
+        [2, 22, 30, 7, 2],
+        [11, 2, 22, 30, 1.7],
+      ])
+        poly(x, w > 2.2 ? '#fff0f4' : BLOOD, a, b, (a + c) / 2 + w, (b + d) / 2 + w, c, d, (a + c) / 2 - w, (b + d) / 2 - w);
+      star(x, '#ffffff', 16, 15, 7, 4, 0.25);
+    },
+    nightfall: (x) => {
+      disc(x, grad(x, '#5a34a8', '#1a0c38'), 16, 16, 15);
+      disc(x, '#e8d8ff', 13, 14, 8.5);
+      disc(x, '#3a2078', 17.5, 11.5, 7.6);
+      for (const [a, b, r] of [
+        [24, 9, 2.8],
+        [22, 23, 2.2],
+        [27, 17, 1.6],
+      ])
+        star(x, '#ffffff', a, b, r, 4, 0.3);
+    },
+    execution: (x) => {
+      star(x, DEEP, 16, 23, 14, 9, 0.45);
+      blade(x, 16, 0.5, 16, 28, 4.6);
+      line(x, '#ffd05a', 3, 9, 7, 23, 7);
+      disc(x, BLOOD, 16, 7, 2.6);
+    },
+    // archer
+    skewer: (x) => {
+      for (const o of [0, 6, 12]) arc(x, '#ffd890', 1.5, 7 + o, 25 - o, 6, -1.9, 0.35);
+      shaft(x, 3, 29, 29, 3, 1.35);
+    },
+    multishot: (x) => {
+      for (const a of [-0.9, -0.45, 0, 0.45, 0.9])
+        shaft(x, 16 + Math.sin(a) * 7, 32 - Math.cos(a) * 7, 16 + Math.sin(a) * 29, 32 - Math.cos(a) * 29, 0.78);
+    },
+    snare: (x) => {
+      arc(x, '#aab4c4', 3, 16, 20, 12, 3.3, 6.12);
+      arc(x, '#7a8498', 3, 16, 20, 12, 0.1, 3.04);
+      for (let i = 0; i < 6; i++) {
+        const a = 3.55 + i * 0.44;
+        poly(
+          x,
+          '#f2f6fc',
+          16 + Math.cos(a - 0.14) * 11,
+          20 + Math.sin(a - 0.14) * 11,
+          16 + Math.cos(a) * 5.5,
+          20 + Math.sin(a) * 5.5,
+          16 + Math.cos(a + 0.14) * 11,
+          20 + Math.sin(a + 0.14) * 11,
+        );
+      }
+      disc(x, '#ffb84a', 16, 21, 3.4, 2.4);
+    },
+    firearrow: (x) => {
+      flame(x, 22, 12, 1.05);
+      shaft(x, 3, 29, 25, 7, 1.15, '#fff0b8', '#ff7a2a');
+    },
+    frostarrow: (x) => {
+      flake(x, '#8ad8ff', 21, 11, 10.5, 2);
+      shaft(x, 3, 29, 26, 6, 1.15, '#f0fcff', '#5ab8ec');
+    },
+    arrowrain: (x) => {
+      arc(x, '#ffb84a', 1.6, 16, 31, 13, 3.4, 6.02);
+      shaft(x, 9, 2, 5, 22, 0.85);
+      shaft(x, 19, 4, 15, 27, 1);
+      shaft(x, 29, 1, 25, 21, 0.85);
+    },
+    hopshot: (x) => {
+      arc(x, '#8ae89a', 2.8, 12, 22, 9.5, 3.4, 5.9);
+      poly(x, '#8ae89a', 0, 18, 7, 20, 1.5, 26);
+      shaft(x, 13, 12, 30, 5, 0.85);
+      shaft(x, 15, 19, 31, 15, 0.85);
+      shaft(x, 15, 26, 31, 26, 0.85);
+    },
+    thunderarrow: (x) => {
+      bolt(x, 0.85, 5, -2);
+      shaft(x, 3, 29, 24, 9, 1.15, '#f0f2ff', '#7a8aff');
+    },
+    falcon: (x) => {
+      poly(x, '#8a78e8', 16, 12, 2, 3, 0, 9, 4, 12, 3, 16, 8, 17, 9, 20, 16, 20);
+      poly(x, '#b8a8ff', 16, 12, 30, 3, 32, 9, 28, 12, 29, 16, 24, 17, 23, 20, 16, 20);
+      poly(x, '#efe8ff', 11.5, 13, 16, 6, 20.5, 13, 18.5, 23, 22, 30, 16, 27, 10, 30, 13.5, 23);
+      poly(x, '#ffc04a', 14, 8, 18, 8, 16, 12);
+    },
+    bramble: (x) => {
+      arc(x, '#6a5ac0', 3.4, 10, 30, 14, 3.5, 5.9);
+      arc(x, '#a898ff', 3.2, 22, 30, 14, 3.5, 5.9);
+      arc(x, '#d8ccff', 3, 16, 32, 18, 4.2, 5.3);
+      for (const [a, b, c, d] of [
+        [3, 18, -3, -5],
+        [11, 16, 1, -7],
+        [21, 15, 1, -7],
+        [29, 18, 3, -5],
+        [16, 14, 0, -8],
+      ])
+        poly(x, '#f4f0ff', a - 2, b, a + c, b + d, a + 2, b);
+    },
+    huntmark: (x) => {
+      eye(x, '#e8e0ff', '#8a6af0');
+      for (const s of [-1, 1]) {
+        line(x, '#c8b8ff', 2, 16 + s * 6, 1.5, 16 + s * 14.5, 1.5, 16 + s * 14.5, 7);
+        line(x, '#c8b8ff', 2, 16 + s * 6, 30.5, 16 + s * 14.5, 30.5, 16 + s * 14.5, 25);
+      }
+    },
+    ricochet: (x) => {
+      line(x, '#ffd890', 1.8, 2, 27, 11, 5, 19, 26);
+      shaft(x, 19, 26, 29, 4, 1.05);
+      star(x, '#ffffff', 11, 5, 5, 5, 0.35);
+      star(x, '#ffffff', 19, 27, 5, 5, 0.35);
+    },
+    frostmine: (x) => {
+      for (const a of [-1.25, -0.62, 0, 0.62, 1.25])
+        poly(
+          x,
+          a ? '#7cc8f0' : '#e8fbff',
+          16 + Math.sin(a) * 17,
+          25 - Math.cos(a) * 23,
+          16 + Math.cos(a) * 3.4,
+          25 + Math.sin(a) * 3.4,
+          16 - Math.cos(a) * 3.4,
+          25 - Math.sin(a) * 3.4,
+        );
+      disc(x, '#3a4a68', 16, 26, 10, 4.6);
+      disc(x, '#aef0ff', 16, 25, 4, 2.4);
+    },
+    stormbow: (x) => {
+      longbow(x, '#7a8aff', '#f0f2ff');
+      bolt(x, 0.75, 4, -3);
+    },
+    arrowstorm: (x) => {
+      for (const [a, b] of [
+        [0, 11],
+        [5, 19],
+        [1, 27],
+      ]) {
+        flame(x, a + 21, b - 3, 0.5);
+        shaft(x, a + 1, b, a + 25, b - 5, 0.9, '#fff0b8', '#ff7a2a');
+      }
+    },
+    skyfall: (x) => {
+      star(x, '#c8761e', 16, 28, 11, 9, 0.5);
+      shaft(x, 16, 0, 16, 29, 1.9, '#fff6d8', '#ffc04a');
+      shaft(x, 5, 1, 5, 17, 0.8);
+      shaft(x, 27, 1, 27, 17, 0.8);
+    },
+    sunbow: (x) => {
+      sun(x, 20, 12, 6.4);
+      longbow(x, '#ffb03a', '#fff0b8');
+      shaft(x, 5, 27, 24, 8, 1, '#ffffff', '#ff7a2a');
+    },
+    wildhunt: (x) => {
+      disc(x, '#dcd0ff', 16, 13, 12);
+      for (const [px, c] of [
+        [6, '#4a3a98'],
+        [26, '#4a3a98'],
+        [16, '#1e1440'],
+      ] as const) {
+        poly(x, c, px - 5, 31, px - 3.5, 18, px, 11, px + 3.5, 18, px + 5, 31);
+        disc(x, '#a8f0ff', px - 1.2, 18, 0.9);
+        disc(x, '#a8f0ff', px + 1.2, 18, 0.9);
+      }
+    },
     // knight
     parry: (x) => {
       blade(x, 5, 27, 27, 5, 2.6);

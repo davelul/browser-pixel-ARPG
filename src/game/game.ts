@@ -2137,7 +2137,10 @@ export class Game {
     this.combat.update(dt);
     this.crescents(dt);
     this.haz.update(dt);
-    this.jobs = this.jobs.filter((j) => j(dt));
+    // A job that ends may start another, so the new ones are gathered on the side.
+    const jobs = this.jobs;
+    this.jobs = [];
+    this.jobs = [...jobs.filter((j) => j(dt)), ...this.jobs];
     this.pieces.update(dt);
     this.loot.update(dt, me.pos, me.alive, (p, r) => this.map.keep(p, r));
     this.props = this.props.filter((p) => {
