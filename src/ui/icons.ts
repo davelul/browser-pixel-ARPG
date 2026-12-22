@@ -1279,7 +1279,7 @@ export function itemIcon(pipe: Pipeline, it: Item, cls: Cls): string {
   cache.set(k, r);
   return r;
 }
-/** For use during a fight: the picture arrives a few frames later, and the game never waits for it. */
+/** For use while the game is moving: the picture arrives a few frames later, and the game never waits for it. */
 export async function itemIconSoon(pipe: Pipeline, it: Item, cls: Cls): Promise<string> {
   const k = `i${it.id}${it.cls ?? cls}`,
     hit = cache.get(k);
@@ -1287,9 +1287,65 @@ export async function itemIconSoon(pipe: Pipeline, it: Item, cls: Cls): Promise<
   const s = still(pipe, it, cls),
     px = pipe.spriteSoon(s.g, ITEM, s.half);
   s.done();
-  const r = paint(await px, ITEM);
+  const r = await paintSoon(await px, ITEM);
   cache.set(k, r);
   return r;
+}
+
+/**
+ * Pictures the menus want, made a few at a time so that opening a menu never holds up a frame.
+ * What is on the screen goes before what may be wanted later.
+ */
+const now = new Map<string, () => unknown>(),
+  later = new Map<string, () => unknown>(),
+  doing = new Set<string>(),
+  BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+/** The attributes of an <img>. Until the picture is ready it shows `old`, and pump() fills it in. */
+function src(k: string, make: () => Promise<string>, old = BLANK) {
+  const hit = cache.get(k);
+  if (hit) return `src="${hit}"`;
+  later.delete(k);
+  if (!doing.has(k)) now.set(k, make);
+  return `src="${old}" data-pic="${k}"`;
+}
+export const itemSrc = (pipe: Pipeline, it: Item, cls: Cls) => src(`i${it.id}${it.cls ?? cls}`, () => itemIconSoon(pipe, it, cls));
+/** The last picture of each hero stands in for the next one. */
+const worn: Partial<Record<Cls, string>> = {};
+export function heroSrc(pipe: Pipeline, cls: Cls, gear: Gear, key: string) {
+  const hit = cache.get(key);
+  if (hit) worn[cls] = hit;
+  return src(key, () => portraitSoon(pipe, cls, gear, key), worn[cls]);
+}
+/** Make these when there is time. */
+export function prepare(pipe: Pipeline, items: Item[], cls: Cls, heroes: [Cls, Gear, string][]) {
+  const add = (k: string, f: () => unknown) => {
+    if (!cache.has(k) && !doing.has(k) && !now.has(k)) later.set(k, f);
+  };
+  for (const [c, gear, k] of heroes) add(k, () => portraitSoon(pipe, c, gear, k));
+  for (const it of items) add(`i${it.id}${it.cls ?? cls}`, () => itemIconSoon(pipe, it, cls));
+  for (const n of Object.keys(DRAW)) add(n, () => icon(n));
+}
+/** Once a frame: work for a few milliseconds, then let the game go on. */
+export function pump(root: HTMLElement) {
+  const t = performance.now();
+  while (performance.now() - t < 4) {
+    const from = now.size ? now : later,
+      next = from.entries().next().value;
+    if (!next) return;
+    const [k, make] = next;
+    from.delete(k);
+    doing.add(k);
+    void Promise.resolve(make())
+      .then((u) => {
+        for (const m of root.querySelectorAll<HTMLImageElement>('img[data-pic]'))
+          if (m.dataset.pic === k) {
+            m.src = u as string;
+            delete m.dataset.pic;
+          }
+      })
+      .catch(() => {})
+      .finally(() => doing.delete(k));
+  }
 }
 function still(pipe: Pipeline, it: Item, cls: Cls) {
   const c = it.cls ?? cls,
@@ -1327,6 +1383,21 @@ function still(pipe: Pipeline, it: Item, cls: Cls) {
 export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): string {
   const hit = cache.get(key);
   if (hit) return hit;
+  const s = pose(cls, gear),
+    r = paint(pipe.sprite(s.g, HERO, 1.14), HERO);
+  s.done();
+  cache.set(key, r);
+  return r;
+}
+async function portraitSoon(pipe: Pipeline, cls: Cls, gear: Gear, key: string): Promise<string> {
+  const s = pose(cls, gear),
+    px = pipe.spriteSoon(s.g, HERO, 1.14);
+  s.done();
+  const r = await paintSoon(await px, HERO);
+  cache.set(key, r);
+  return r;
+}
+function pose(cls: Cls, gear: Gear) {
   const h = new HeroModel(cls, gear),
     p = new THREE.Vector3(),
     v = new THREE.Vector3();
@@ -1334,12 +1405,13 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = paint(pipe.sprite(g, HERO, 1.14), HERO);
-  h.dispose();
-  cache.set(key, r);
-  return r;
+  return { g, done: () => h.dispose() };
 }
-function paint(px: Uint8Array, n: number) {
+const paint = (px: Uint8Array, n: number) => canvas(px, n).toDataURL();
+/** Packing the picture is left to the browser's own threads. */
+const paintSoon = (px: Uint8Array, n: number) =>
+  new Promise<string>((ok, no) => canvas(px, n).toBlob((b) => (b ? ok(URL.createObjectURL(b)) : no(new Error('no picture')))));
+function canvas(px: Uint8Array, n: number) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   const x = cv.getContext('2d')!,
@@ -1360,5 +1432,5 @@ function paint(px: Uint8Array, n: number) {
       }
     }
   x.putImageData(d, 0, 0);
-  return rim(cv, n / 110).toDataURL();
+  return rim(cv, n / 110);
 }

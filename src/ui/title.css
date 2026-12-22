@@ -60,7 +60,7 @@
     2px 0 #05070c,
     -2px 0 #05070c,
     0 -2px #05070c;
-  animation: press 1.5s steps(6) infinite alternate;
+  animation: press 1.5s ease-in-out infinite alternate;
   transition: opacity 0.25s;
   pointer-events: none;
 }
@@ -395,7 +395,7 @@ input[type='range']::-moz-range-thumb {
   width: 22px;
   height: 20px;
   background: linear-gradient(#8a8498 0 60%, #4f4a5e 60%);
-  transition: transform 0.12s steps(3);
+  transition: transform 0.12s ease-out;
 }
 .flip.on i {
   background: #5a3c14;
