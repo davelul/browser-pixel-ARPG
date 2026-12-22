@@ -626,8 +626,7 @@ export class Fx {
   /** One of each effect, for Pipeline.warm(). */
   samples(at: THREE.Vector3) {
     const c = new THREE.Color(1, 1, 1);
-    this.disc(DISC.WAVE, at, 1, 0.01, c);
-    this.disc(DISC.STRIP, at, 1, 0.01, c);
+    const own = [this.disc(DISC.WAVE, at, 1, 0.01, c), this.disc(DISC.STRIP, at, 1, 0.01, c)];
     this.parts.add({ x: at.x, y: at.y, z: at.z, life: 1 });
     this.goo.spray(at, 1, c, 0, 0);
     this.splat.add(at.x, at.z, 0.01, c);
@@ -641,8 +640,26 @@ export class Fx {
       this.drop({ m: b });
       this.parts.clear();
       this.goo.clear();
-      this.reset();
+      this.splat.clear();
+      // Only what was made here: the place itself may already have discs that should stay.
+      own.forEach((d) => this.drop(d));
+      this.discs = this.discs.filter((d) => !own.includes(d));
     };
+  }
+  /** A one-off mesh for an attack. It goes with the place if the attack is cut off before it cleans up. */
+  loose(m: THREE.Mesh) {
+    m.userData.loose = true;
+    this.group.add(m);
+  }
+  /** Take away what a cut-off job or attack left behind. Only when nothing alive holds an effect any more. */
+  sweep() {
+    for (const o of [...this.group.children] as FxMesh[]) {
+      if (o.userData.shelf) this.drop({ m: o });
+      else if (o.userData.loose) {
+        o.removeFromParent();
+        o.material?.dispose();
+      }
+    }
   }
   reset() {
     this.discs.forEach((d) => this.drop(d));

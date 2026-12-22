@@ -568,6 +568,7 @@ export class Game {
     this.npcs = [];
     this.cine.stop();
     this.fx.reset();
+    this.fx.sweep();
     this.map?.dispose();
     this.map = new GameMap(MAPS[id], this.pipe, this.mobile);
     this.scene.add(this.map.group);
