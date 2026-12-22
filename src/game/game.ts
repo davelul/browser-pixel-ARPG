@@ -1500,9 +1500,13 @@ export class Game {
       if (b >= 4) this.snd.play('tick', 0.8, 0.8 + b * 0.12);
     }
   }
-  /** Falling costs half of the gold from this trip. What was brought from home is safe. */
+  /** Falling costs half of the gold and the finds to sell from this trip. What was brought from home is safe. */
   get tollNow() {
     return Math.floor((this.run?.gold ?? 0) * TOLL);
+  }
+  /** What the same fall takes out of the bag of things to sell. */
+  get tollGoods() {
+    return Object.values(this.run?.goods ?? {}).reduce((a, n) => a + Math.floor(n * TOLL), 0);
   }
   private toll() {
     const r = this.run;
@@ -1512,6 +1516,7 @@ export class Game {
     r.gold -= n;
     r.lost += n;
     this.save.gold -= n;
+    for (const id in r.goods) r.goods[id] -= Math.floor(r.goods[id] * TOLL);
   }
   /** A boss teaches the ones it beats: the further it was brought down, the more. */
   lesson = 0;
