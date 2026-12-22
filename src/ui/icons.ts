@@ -975,6 +975,23 @@ const DRAW: Record<string, (x: X) => void> = {
     poly(x, '#c8d4dc', 9, 20, 17, 20, 9, 28);
     for (const a of [10, 16, 22]) disc(x, '#3a4a56', a, 13.5, 1.9);
   },
+  portal: (x) => {
+    arc(x, grad(x, '#c8ccd8', '#6a7086') as unknown as string, 4, 16, 16, 11.5, 0, 6.3);
+    disc(x, grad(x, '#8ae0ff', '#1e5ac0'), 16, 16, 9);
+    arc(x, '#e8fbff', 2, 16, 16, 5.6, 0.4, 3.4);
+    arc(x, '#e8fbff', 1.8, 16, 16, 2.4, 3.2, 6);
+  },
+  mirror: (x) => {
+    disc(x, grad(x, '#ffe08a', '#a8701e'), 16, 14, 9.6, 11.6);
+    disc(x, grad(x, '#e8f2ff', '#7a9ae0'), 16, 14, 6.6, 8.6);
+    line(x, '#ffffff', 1.8, 13, 13, 17, 8);
+    line(x, '#c88a2a', 3.4, 10, 28, 22, 28);
+    line(x, '#c88a2a', 3, 16, 25, 16, 28);
+  },
+  rune: (x) => {
+    poly(x, grad(x, '#c8a0ff', '#5a2aa8'), 16, 2, 27, 11, 23, 28, 9, 28, 5, 11);
+    line(x, '#ffffff', 2.6, 13, 23, 13, 9, 20, 13, 13, 17, 20, 23);
+  },
   people: (x) => {
     disc(x, '#8a9aac', 22, 11, 4.4);
     disc(x, '#6a7a8c', 22, 25, 7, 7);

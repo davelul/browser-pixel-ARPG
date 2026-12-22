@@ -56,7 +56,13 @@ export type SpotId =
   'portal' | 'smith' | 'armor' | 'tailor' | 'staves' | 'jewel' | 'herbs' | 'trader' | 'runes' | 'mentor' | 'tavern' | 'mirror';
 export interface Spot {
   id: SpotId;
+  /** What you get here. This is the word on every sign, map and menu. */
   name: string;
+  /** Who runs it. */
+  who: string;
+  icon: string;
+  /** Buy gear, grow stronger, or go somewhere. */
+  kind: 'gear' | 'grow' | 'go';
   /** What the place is for, under the name. */
   sub: string;
   verb: string;
@@ -67,12 +73,26 @@ export interface Spot {
 }
 /** Everything the hero can walk up to and use. */
 export const SPOTS: Spot[] = [
-  { id: 'portal', name: 'Oppdragsporten', sub: 'Dra på oppdrag', verb: 'Velg oppdrag', x: -11.1, z: -11.1, r: 2.6 },
+  {
+    id: 'portal',
+    name: 'Missions',
+    who: '',
+    sub: 'Choose where to fight',
+    verb: 'Choose a mission',
+    icon: 'portal',
+    kind: 'go',
+    x: -11.1,
+    z: -11.1,
+    r: 2.6,
+  },
   {
     id: 'smith',
-    name: 'Smeden Brage',
-    sub: 'Sverd og sliping',
-    verb: 'Handle hos smeden',
+    name: 'Weapons',
+    who: 'Brage',
+    sub: 'Swords and daggers',
+    verb: 'Shop for weapons',
+    icon: 'sword',
+    kind: 'gear',
     x: -11.6,
     z: -3.8,
     r: 2,
@@ -94,14 +114,17 @@ export const SPOTS: Spot[] = [
         size: 1.08,
         boots: '#2a2020',
       },
-      greet: ['Stålet er varmt. Hva skal det være?', 'Pass gnistene, venn.', 'Et sløvt sverd er bare en tung pinne.'],
+      greet: ['The steel is hot. What will it be?', 'Mind the sparks, friend.', 'A dull sword is just a heavy stick.'],
     },
   },
   {
     id: 'armor',
-    name: 'Rustningsmaker Sigrun',
-    sub: 'Hjelmer og plater',
-    verb: 'Se på rustninger',
+    name: 'Armor',
+    who: 'Sigrun',
+    sub: 'Helmets, plate and leather',
+    verb: 'Shop for armor',
+    icon: 'helm',
+    kind: 'gear',
     x: -10.9,
     z: 2.0,
     r: 1.9,
@@ -122,17 +145,20 @@ export const SPOTS: Spot[] = [
         boots: '#4a3828',
       },
       greet: [
-        'Går du ut slik? Det kan vi gjøre noe med.',
-        'Hver bulk i platen er et sår du slapp.',
-        'Prøv hjelmen. Den sitter, eller så gjør den ikke det.',
+        'Going out like that? We can fix it.',
+        'Every dent in the plate is a wound you were spared.',
+        'Try the helmet. It fits, or it does not.',
       ],
     },
   },
   {
     id: 'tailor',
-    name: 'Skredder Liv',
-    sub: 'Klær, kapper og støvler',
-    verb: 'Se på klær',
+    name: 'Clothing',
+    who: 'Liv',
+    sub: 'Robes, capes and boots',
+    verb: 'Shop for clothing',
+    icon: 'cape',
+    kind: 'gear',
     x: -10.5,
     z: 6.7,
     r: 1.9,
@@ -151,14 +177,17 @@ export const SPOTS: Spot[] = [
         skin: '#c98a62',
         glasses: true,
       },
-      greet: ['Stå stille, så tar jeg mål.', 'Fløyel tåler mer enn folk tror.', 'Den fargen kler deg ikke. Denne gjør det.'],
+      greet: ['Hold still while I measure you.', 'Velvet is tougher than people think.', 'That color does nothing for you. This one does.'],
     },
   },
   {
     id: 'staves',
-    name: 'Treskjærer Eir',
-    sub: 'Staver og tryllevåpen',
-    verb: 'Se på staver',
+    name: 'Staves & Bows',
+    who: 'Eir',
+    sub: 'Staves and bows',
+    verb: 'Shop for staves and bows',
+    icon: 'staff',
+    kind: 'gear',
     x: -1.0,
     z: -11.3,
     r: 1.9,
@@ -178,14 +207,17 @@ export const SPOTS: Spot[] = [
         hatC: '#d9a441',
         item: 'staff',
       },
-      greet: ['Staven velger. Jeg tar bare betalt.', 'Hør på den. Den nynner når du kommer.', 'Denne vokste der lynet slo ned.'],
+      greet: ['The staff chooses. I only take the money.', 'Listen. It hums when you come near.', 'This one grew where lightning struck.'],
     },
   },
   {
     id: 'jewel',
-    name: 'Gullsmed Alva',
-    sub: 'Ringer og smykker',
-    verb: 'Se på smykker',
+    name: 'Jewelry',
+    who: 'Alva',
+    sub: 'Rings and amulets',
+    verb: 'Shop for jewelry',
+    icon: 'ring',
+    kind: 'gear',
     x: 4.4,
     z: -11.1,
     r: 1.9,
@@ -205,17 +237,20 @@ export const SPOTS: Spot[] = [
         sash: '#e8b648',
       },
       greet: [
-        'Se, men ikke pust på steinene.',
-        'En god ring er en liten forbannelse på din side.',
-        'Gull blir aldri redd. Derfor bærer vi det.',
+        'Look, but do not breathe on the stones.',
+        'A good ring is a small curse on your side.',
+        'Gold is never afraid. That is why we wear it.',
       ],
     },
   },
   {
     id: 'herbs',
-    name: 'Urtekona Marit',
-    sub: 'Drikker og urter',
-    verb: 'Kjøp urter og drikker',
+    name: 'Potions',
+    who: 'Marit',
+    sub: 'Healing herbs and brews',
+    verb: 'Buy potions',
+    icon: 'potion',
+    kind: 'gear',
     x: 8.6,
     z: -10.9,
     r: 1.9,
@@ -238,17 +273,20 @@ export const SPOTS: Spot[] = [
         size: 0.95,
       },
       greet: [
-        'Drikk dette. Ikke lukt først.',
-        'Tre blader for feber, fire for trøbbel.',
+        'Drink this. Do not smell it first.',
+        'Three leaves for fever, four for trouble.',
         'Du ser blek ut. Alle ser bleke ut i dette lyset.',
       ],
     },
   },
   {
     id: 'trader',
-    name: 'Kremmer Falk',
-    sub: 'Kjøper materialer, selger sjeldne funn',
-    verb: 'Se hva kremmeren har',
+    name: 'Trader',
+    who: 'Falk',
+    sub: 'Sell finds, buy rare gear',
+    verb: 'Trade with Falk',
+    icon: 'coin',
+    kind: 'gear',
     x: 11.0,
     z: 7.4,
     r: 2,
@@ -271,18 +309,21 @@ export const SPOTS: Spot[] = [
         belly: 0.12,
       },
       greet: [
-        'Skinn, malm, slim på glass. Jeg kjøper alt.',
-        'Tøm sekken på bordet, så veier vi.',
-        'Spør ikke hvor det kommer fra. Det gjør ikke jeg heller.',
+        'Hides, ore, slime in jars. I buy it all.',
+        'Empty your bag on the table and we will weigh it.',
+        'Do not ask where it comes from. I never do.',
         'Sjeldent? Unikt! Nesten ubrukt!',
       ],
     },
   },
   {
     id: 'runes',
-    name: 'Runemester Ylva',
-    sub: 'Evner',
-    verb: 'Lær evner',
+    name: 'Abilities',
+    who: 'Ylva',
+    sub: 'Learn and improve abilities',
+    verb: 'Learn abilities',
+    icon: 'rune',
+    kind: 'grow',
     x: -6.4,
     z: -11.8,
     r: 2,
@@ -302,14 +343,17 @@ export const SPOTS: Spot[] = [
         style: 'long',
         item: 'staff',
       },
-      greet: ['Runene snakket om deg i natt.', 'Hold hendene stille når du leser.', 'Magi er bare vilje med god håndskrift.'],
+      greet: ['The runes spoke of you last night.', 'Keep your hands still while you read.', 'Magic is only will with good handwriting.'],
     },
   },
   {
     id: 'mentor',
-    name: 'Læremester Tor',
-    sub: 'Talenter',
-    verb: 'Sett talenter',
+    name: 'Talents',
+    who: 'Tor',
+    sub: 'Spend talent points',
+    verb: 'Spend talent points',
+    icon: 'star',
+    kind: 'grow',
     x: -8.7,
     z: 9.7,
     r: 1.9,
@@ -329,14 +373,17 @@ export const SPOTS: Spot[] = [
         style: 'short',
         size: 1.05,
       },
-      greet: ['Rett rygg. Så snakker vi.', 'Du er sterkere enn sist. Vis meg.', 'Fall sju ganger. Reis deg åtte.'],
+      greet: ['Straighten your back. Then we talk.', 'You are stronger than last time. Show me.', 'Fall seven times. Get up eight.'],
     },
   },
   {
     id: 'tavern',
-    name: 'Kroa Den siste lykt',
-    sub: 'Spill sammen',
-    verb: 'Finn medspillere',
+    name: 'Co-op',
+    who: 'The Last Lantern',
+    sub: 'Play with friends',
+    verb: 'Play with friends',
+    icon: 'people',
+    kind: 'go',
     x: 12.9,
     z: -9.4,
     r: 2,
@@ -356,10 +403,25 @@ export const SPOTS: Spot[] = [
         item: 'tray',
         size: 1.05,
       },
-      greet: ['Sett deg! Første krus er på huset.', 'Ingen bør gå ut i mørket alene.', 'Suppen er varm. Hva den er, vet jeg ikke.'],
+      greet: [
+        'Sit down! The first mug is on the house.',
+        'Nobody should walk into the dark alone.',
+        'The soup is hot. What it is, I do not know.',
+      ],
     },
   },
-  { id: 'mirror', name: 'Speilet', sub: 'Bytt helt', verb: 'Bytt helt', x: 3.1, z: 10.6, r: 1.6 },
+  {
+    id: 'mirror',
+    name: 'Change Hero',
+    who: '',
+    sub: 'Play as another hero',
+    verb: 'Change hero',
+    icon: 'mirror',
+    kind: 'go',
+    x: 3.1,
+    z: 10.6,
+    r: 1.6,
+  },
 ];
 
 /** Walking network: crossroads and which of them are joined. */
@@ -406,31 +468,27 @@ export interface Role {
 }
 export const LINES = {
   any: [
-    'God kveld, helt.',
-    'Hørte du ulvene i natt? Det var ikke ulver.',
-    'Lyktene brenner lavere enn før.',
-    'Har du smakt brødet på markedet?',
-    'Mora mi sier porten hvisker.',
-    'Pass deg for slimet. Det går ikke av i vask.',
-    'Fint vær for å bli hjemme.',
-    'Smeden synger når han tror ingen hører.',
-    'Jeg skulle også blitt helt. Men så har jeg vondt i kneet.',
-    'Katten til Marit ser rett gjennom deg.',
-    'Så lenge lykten brenner, blir vi.',
+    'Good evening, hero.',
+    'Did you hear the wolves last night? Those were not wolves.',
+    'The lanterns burn lower than they used to.',
+    'Have you tried the bread at the market?',
+    'My mother says the gate whispers.',
+    'Watch out for the slime. It does not wash off.',
+    'Fine weather for staying at home.',
+    'The smith sings when he thinks nobody hears.',
+    'I was going to be a hero too. But my knee hurts.',
+    "Marit's cat looks right through you.",
+    'As long as the lantern burns, we stay.',
   ],
-  won: ['Det er deg! Du som slo ham!', 'Folk sover bedre nå. Takk.', 'De snakker om deg i kroa.', 'Skogen er stillere etter at du kom.'],
-  kid: ['Fanget deg!', 'Jeg skal bli ridder!', 'Er det et ekte sverd?', 'Hunden heter Pølse!', 'Du får ikke være med!'],
-  guard: [
-    'Porten er åpen. Kom tilbake i live.',
-    'Ingen slipper ut etter mørkets frembrudd. Unntatt deg.',
-    'Vi holder vakt. Du gjør resten.',
+  won: [
+    'It is you! You beat him!',
+    'People sleep better now. Thank you.',
+    'They talk about you in the tavern.',
+    'The woods are quieter since you came.',
   ],
-  drink: [
-    'Skål for dem som ikke kom hjem!',
-    'Så sa trollet … nei, jeg har glemt det.',
-    'En runde til!',
-    'Jeg så Slimkongen en gang. Han så meg.',
-  ],
+  kid: ['Got you!', 'I am going to be a knight!', 'Is that a real sword?', 'The dog is called Sausage!', 'You cannot play with us!'],
+  guard: ['The gate is open. Come back alive.', 'Nobody goes out after nightfall. Except you.', 'We keep watch. You do the rest.'],
+  drink: ['To those who never came home!', 'So the troll said … no, I forgot.', 'Another round!', 'I saw the Slime King once. He saw me.'],
 };
 const GUARD: Dress = {
   top: '#8a2f3a',
@@ -455,7 +513,7 @@ export const CAST: Role[] = [
     z: -5.52,
     face: 0.785,
     fixed: true,
-    lines: ['Epler! Nesten uten mark!', 'Plommer fra sørsiden av muren!', 'Tre for prisen av fire!'],
+    lines: ['Apples! Hardly any worms!', 'Plums from the south side of the wall!', 'Three for the price of four!'],
   },
   {
     look: {
@@ -473,7 +531,7 @@ export const CAST: Role[] = [
     z: -8.02,
     face: 0.785,
     fixed: true,
-    lines: ['Rett fra ovnen!', 'Ta et rundstykke, du ser tynn ut.', 'Brød først. Drager etterpå.'],
+    lines: ['Straight from the oven!', 'Have a roll, you look thin.', 'Bread first. Dragons later.'],
   },
   {
     look: {
@@ -491,7 +549,7 @@ export const CAST: Role[] = [
     z: -2.12,
     face: 0.785,
     fixed: true,
-    lines: ['Fersk fisk! Den blunket nettopp!', 'Ikke spør hva slags fisk.', 'Dammen gir, dammen tar.'],
+    lines: ['Fresh fish! It just blinked!', 'Do not ask what kind of fish.', 'The pond gives, the pond takes.'],
   },
   {
     look: { top: '#7a9a5a', trim: '#f0dcb0', skirt: '#c86a8a', apron: '#f0e4d0', hat: 'flowers', hair: '#c87a3a', style: 'long' },
@@ -500,7 +558,7 @@ export const CAST: Role[] = [
     z: -4.72,
     face: 0.785,
     fixed: true,
-    lines: ['En blomst til den du savner?', 'Roser som tåler måneskinn!', 'De lukter bedre enn helter flest.'],
+    lines: ['A flower for someone you miss?', 'Roses that can stand moonlight!', 'They smell better than most heroes.'],
   },
   // musicians and their audience
   {
@@ -520,7 +578,11 @@ export const CAST: Role[] = [
     z: 1.6,
     face: 0.9,
     fixed: true,
-    lines: ['♪ Lykten brant og skogen lo … ♪', '♪ … og slimet rant til Lyktheim bro ♪', 'Ønsker du en sang? Den koster ingenting. Nesten.'],
+    lines: [
+      '♪ The lantern burned, the forest smiled … ♪',
+      "♪ … and slime ran down to Lanternheim's tide ♪",
+      'Would you like a song? It costs nothing. Almost.',
+    ],
   },
   {
     look: { top: '#d87a4a', trim: '#f0dcb0', skirt: '#c84a4a', hair: '#4a2a20', style: 'long', hat: 'flowers' },
@@ -545,7 +607,7 @@ export const CAST: Role[] = [
     x: -5.0,
     z: 4.15,
     face: 0.785 + 1.2,
-    lines: ['Kom da, småene mine.', 'Den grå heter Gustav.', 'Ikke løp! Du skremmer dem!'],
+    lines: ['Come along, my little ones.', 'The gray one is called Gustav.', 'Do not run! You scare them!'],
     fixed: true,
   },
   // sparring pupils
@@ -565,7 +627,7 @@ export const CAST: Role[] = [
     z: 13.1,
     face: -1.57,
     fixed: true,
-    lines: ['Opp med garden!', 'En gang til!'],
+    lines: ['Keep your guard up!', 'Once more!'],
   },
   // terrace guests
   {
@@ -602,7 +664,7 @@ export const CAST: Role[] = [
     z: -7.2,
     face: 0,
     fixed: true,
-    lines: ['…', 'Du så meg ikke.', 'Det finnes en sjette port. Spør ikke meg.'],
+    lines: ['…', 'You did not see me.', 'There is another gate. Do not ask me.'],
   },
   // everyday work
   {
@@ -621,7 +683,7 @@ export const CAST: Role[] = [
     z: 4.15,
     face: -1.57,
     fixed: true,
-    lines: ['Tørker aldri i denne tåka.', 'Tolv skjorter, og alle er brune.'],
+    lines: ['Nothing ever dries in this fog.', 'Twelve shirts, and every one is brown.'],
   },
   {
     look: {
@@ -639,7 +701,7 @@ export const CAST: Role[] = [
     z: -8.9,
     face: 0.8,
     fixed: true,
-    lines: ['Løv. Alltid løv. Hvor kommer det fra?', 'Tørk av bena, helt.'],
+    lines: ['Leaves. Always leaves. Where do they come from?', 'Wipe your feet, hero.'],
   },
   {
     look: { top: '#5a7a8a', trim: '#d8c080', pants: '#4a4a3a', hat: 'straw', hatC: '#c8a860', hair: '#8a6a4a', item: 'rod' },
@@ -649,7 +711,7 @@ export const CAST: Role[] = [
     y: 0.0,
     face: 0.785,
     fixed: true,
-    lines: ['Hysj. Den er på vei.', 'Tre timer. Én støvel.', 'Endene ler av meg.'],
+    lines: ['Hush. It is coming.', 'Three hours. One boot.', 'The ducks laugh at me.'],
   },
   {
     look: {
@@ -668,7 +730,7 @@ export const CAST: Role[] = [
     z: -12.7,
     face: 0.4,
     fixed: true,
-    lines: ['… og så tre dråper månelys.', 'Ylva sier jeg får trylle når jeg er femten.'],
+    lines: ['… and then three drops of moonlight.', 'Ylva says I may cast spells when I am fifteen.'],
   },
 ];
 export const WALKERS: Dress[] = [

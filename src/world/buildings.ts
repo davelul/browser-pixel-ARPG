@@ -388,6 +388,7 @@ function brace(a: V3, b: V3, bow: V3, r: number, col: string): G {
 
 export function house(k: Kit, x: number, z: number, ry: number, o: House) {
   const fine0 = detail.fine;
+  k.houses.push({ x, z, ry, w: o.w, d: o.d, roof: o.roof });
   if (o.plain) detail.fine = false;
   const { w, d, h } = o,
     beam = o.beam ?? '#4a3020',
