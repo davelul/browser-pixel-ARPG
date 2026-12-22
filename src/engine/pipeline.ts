@@ -147,7 +147,7 @@ export const RES = [0.5, 0.62, 0.75, 1];
 /** Lines on the short side that glow, light shafts and reflections were tuned for. They are soft, so they stay near it. */
 const SOFT = 560;
 /** Side of the blurred copy of the shadow map. */
-const SOFT_SIDE = 384;
+const SOFT_SIDE = 640;
 /** Above this many pixels, four samples in each would cost more memory than smoother leaves are worth. */
 const MSAA_MAX = 3.8e6;
 
@@ -241,7 +241,7 @@ export class Pipeline {
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.axes();
-    this.makeShadow(mobile ? 1536 : 3072);
+    this.makeShadow(mobile ? 1280 : 3072);
     this.sun.layers.set(LAYER.SHADOW);
     this.rcam.matrixAutoUpdate = false;
     this.rcam.matrixWorldAutoUpdate = false;
@@ -772,7 +772,7 @@ export class Pipeline {
     this.mGi.uniforms.uTaps.value = this.mobile || q < 2 ? 9 : 12;
     this.mGi.uniforms.uLamps.value = this.mobile || q < 2 ? 2 : 4;
     this.mGi.uniforms.uWalk.value = this.mobile || q < 2 ? 7 : 9;
-    const n = [1024, 1536, this.mobile ? 1536 : 3072][q];
+    const n = [1024, this.mobile ? 1280 : 1536, this.mobile ? 1280 : 3072][q];
     if (n !== this.shadow.width) {
       this.makeShadow(n);
     }
