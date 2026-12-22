@@ -1,8 +1,18 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LAYER } from './globals';
 import { boneMats, solidUniforms, type SolidU } from './materials';
 import { merge } from './util';
 
+const bake = (geos: THREE.BufferGeometry[]) =>
+  merge(
+    geos.map((g, i) => {
+      const q = g.clone(),
+        n = q.attributes.position.count;
+      q.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(n).fill(i), 1));
+      return q;
+    }),
+  );
 /** Many rigid parts drawn in one call. Each part follows its own matrix. */
 export class BoneMesh {
   mesh: THREE.Mesh;
@@ -11,9 +21,11 @@ export class BoneMesh {
   mat: THREE.ShaderMaterial;
   geos: THREE.BufferGeometry[];
   names: string[];
+  /** With a shared mesh, every monster of a kind draws from the same buffers. */
   constructor(
     parts: [string, THREE.BufferGeometry][],
     public u: SolidU = solidUniforms(),
+    private shared?: THREE.BufferGeometry,
   ) {
     this.names = parts.map((p) => p[0]);
     this.geos = parts.map((p) => p[1]);
@@ -23,31 +35,21 @@ export class BoneMesh {
     });
     const { mat, dep } = boneMats(this.u, this.mats);
     this.mat = mat;
-    const m = (this.mesh = new THREE.Mesh(this.bake(), mat));
+    const m = (this.mesh = new THREE.Mesh(shared ?? bake(this.geos), mat));
     m.castShadow = true;
     m.userData.depth = dep;
     m.frustumCulled = false;
     m.layers.set(LAYER.REFLECT);
     m.layers.enable(LAYER.SHADOW);
   }
-  private bake() {
-    return merge(
-      this.geos.map((g, i) => {
-        const q = g.clone(),
-          n = q.attributes.position.count;
-        q.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(n).fill(i), 1));
-        return q;
-      }),
-    );
-  }
   /** Swap the geometry of some parts, for new equipment. */
   dress(parts: Record<string, THREE.BufferGeometry>) {
     for (const k in parts) this.geos[this.index[k]] = parts[k];
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.bake();
+    this.mesh.geometry = bake(this.geos);
   }
   dispose() {
-    this.mesh.geometry.dispose();
+    if (!this.shared) this.mesh.geometry.dispose();
     this.mat.dispose();
     (this.mesh.userData.depth as THREE.Material).dispose();
   }
@@ -64,16 +66,44 @@ for (const [n, k] of [
 ] as const)
   EMPTY.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
 
+export interface Mould {
+  bones: Bone[];
+  geos: [string, THREE.BufferGeometry][];
+  mesh: THREE.BufferGeometry;
+  /** The same parts centred on themselves, biggest first, for when the monster falls apart. */
+  shards: { i: number; g: THREE.BufferGeometry; c: THREE.Vector3; r: number }[];
+}
+const moulds = new Map<() => Bone[], Mould>();
+/** Sculpting takes a moment, so each kind of monster is made once and kept. */
+export function mould(make: () => Bone[]): Mould {
+  let m = moulds.get(make);
+  if (!m) {
+    const bones = make(),
+      geos = bones.map(([n, , , , , g]): [string, THREE.BufferGeometry] => [n, g?.length ? merge(g) : EMPTY]),
+      mesh = mergeVertices(bake(geos.map((g) => g[1])), 1e-4);
+    const shards = geos
+      .map(([, g], i) => {
+        g.computeBoundingSphere();
+        const { center: c, radius: r } = g.boundingSphere!;
+        return { i, g: g.attributes.position.count > 30 ? g.clone().translate(-c.x, -c.y, -c.z) : g, c, r };
+      })
+      .filter((o) => o.g.attributes.position.count > 30)
+      .sort((p, q) => q.r - p.r);
+    moulds.set(make, (m = { bones, geos, mesh, shards }));
+  }
+  return m;
+}
+
 /** A small skeleton for monsters: bones are plain Object3Ds that code can turn. */
 export class Rig extends BoneMesh {
   b: Record<string, THREE.Object3D> = {};
   private top = new THREE.Object3D();
   private rest: Record<string, THREE.Vector3> = {};
-  constructor(bones: Bone[], u?: SolidU) {
-    super(
-      bones.map(([n, , , , , g]) => [n, g?.length ? merge(g) : EMPTY]),
-      u,
-    );
+  shards: Mould['shards'];
+  constructor(make: () => Bone[], u?: SolidU) {
+    const { bones, geos, mesh, shards } = mould(make);
+    super(geos, u, mesh);
+    this.shards = shards;
     for (const [n, p, x, y, z] of bones) {
       const o = new THREE.Object3D();
       o.position.set(x, y, z);

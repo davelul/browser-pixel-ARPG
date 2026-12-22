@@ -134,7 +134,7 @@ void main(){
 export const solidFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}
 in vec3 vP,vN,vCol,vL,vLN; in vec4 vMat;
-uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform float uFlash,uEdge,uCut; uniform vec4 uFx;
+uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform vec3 uRim; uniform float uDot,uFlash,uEdge,uCut; uniform vec4 uFx;
 /** Surface coordinates that follow walls and slopes at any heading. */
 vec2 wallUV(vec3 P,vec3 N){ if(abs(N.y)>.92) return P.xz; vec2 t=normalize(vec2(N.z,-N.x)); return vec2(dot(P.xz,t),P.y/max(.35,sqrt(1.-N.y*N.y))); }
 void main(){
@@ -185,7 +185,32 @@ void main(){
   } else if(pat==17){ // lit window
     vec2 u=wallUV(vP,N); float b=.82+.18*noise(vec2(uTime*2.,vP.x+vP.z)); add=vCol*emis*b*(.75+.4*noise(u*3.)); alb*=.2;
   } else if(pat==18){ alb*=.82+.32*floor(noise(vL.xy*8.+vL.z*6.)*4.)/4.; }
+  else if(pat==30){ // damp skin with freckles and warts
+    float n=noise(vL.xz*5.+vL.y*4.),s=noise(vL.zy*15.+vL.x*13.); alb*=.86+.24*floor(n*4.)/4.; alb*=1.-.28*step(.7,s); alb*=1.+.22*step(s,.2); gloss=max(gloss,.42);
+  } else if(pat==31){ // fur, combed downwards
+    float a=atan(vL.x,vL.z)*3.; float n=noise(vec2(a*4.+noise(vL.xy*5.)*2.,vL.y*6.+vL.z*4.)),t=noise(vec2(a*9.,vL.y*11.+vL.z*8.)); alb*=.68+.6*floor((n*.6+t*.4)*5.)/5.; N=normalize(N+vec3(t-.5,0.,n-.5)*.35);
+  } else if(pat==32){ // overlapping scales and chitin
+    vec2 u=vec2(atan(vL.x,vL.z)*2.6,vL.y*9.); float row=floor(u.y); u.x+=mod(row,2.)*.5; vec2 f=fract(u)-vec2(.5,.0); float k=length(f*vec2(1.,.8)); alb*=.62+.55*floor(smoothstep(.75,.1,k)*4.)/4.; alb*=.9+.2*hash(vec2(floor(u.x),row)); gloss=max(gloss,.5);
+  } else if(pat==33){ // twisted roots
+    float a=atan(vL.z,vL.x); float n=noise(vec2(a*3.+vL.y*2.5,vL.y*2.)),t=noise(vec2(a*8.+vL.y*5.,vL.y*3.+5.)); alb*=.6+.7*floor((n*.55+t*.45)*5.)/5.; alb*=1.-.4*step(abs(n-.5),.035);
+  } else if(pat==34){ // cooled rock, molten where the creases are deep
+    float n=noise(vL.xy*5.+vL.z*4.),t=noise(vL.zy*13.+vL.x*11.); alb*=.7+.5*floor(n*4.)/4.; alb*=.9+.22*step(.6,t);
+    float vein=1.-smoothstep(.0,.05,abs(noise(vL.xy*2.6-vL.z*2.2+7.)-.5)); float k=clamp(smoothstep(.3,.85,emis+(n-.5)*.35)+vein*.55*step(.35,t),0.,1.); k=floor(k*4.+dith()+.5)/4.; float pulse=.8+.3*sin(uTime*2.6+vL.y*3.); alb*=1.-k*.8; add=mix(uGlow*vec3(.55,.35,.2),uGlow*vec3(1.,1.5,2.),k)*k*pulse; emis=0.;
+  } else if(pat==35){ // forged iron, worn bright along the edges
+    float n=noise(vL.xy*6.+vL.z*5.),t=noise(vL.yz*19.+vL.x*17.); alb*=.72+.4*floor(n*4.)/4.; alb=mix(alb,vec3(.26,.12,.06),step(.66,n)*step(.45,t)*.4); alb*=1.+.5*step(.8,t); gloss=.6;
+  } else if(pat==36){ // skin of the abyss, stars deep inside
+    vec2 u=gl_FragCoord.xy+uPix; float h=hash(floor(u*.5)); float st=step(.985,h)*(.5+.5*sin(uTime*3.+h*4000.)); alb*=.7+.5*floor(noise(vL.xy*6.+vL.z*5.)*4.)/4.; float r=1.-max(dot(N,uView),0.); add=uGlow*(st*1.1+floor(pow(r,2.2)*4.+dith()+.5)/4.*.5);
+  } else if(pat==37){ // burial cloth, fraying away into nothing
+    float y=vMat.y; if(y>0.&&noise(vec2(atan(vL.x,vL.z)*5.,vL.y*3.))*.75+bayer4(gl_FragCoord.xy)*.35<y-.35) discard;
+    float a=atan(vL.x,vL.z)*3.; float n=noise(vec2(a*2.5,vL.y*1.6)); alb*=.62+.7*floor(n*5.)/5.; alb*=.92+.16*step(.5,fract(vL.y*15.))*step(.5,fract(a*4.)); add=uGlow*y*y*.4*metal; metal=gloss=emis=0.;
+  } else if(pat==38){ // toadstool cap: pale warts, darker towards the rim
+    vec2 u=vL.xz*(5.6/max(.3,uDot)); float s=0.,ring=0.; vec2 i0=floor(u),f0=fract(u); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j); float h=hash(i0+g+3.); vec2 q=g+.5+(hash2(i0+g)-.5)*.6-f0; float R=.12+.26*h; float d=length(q); s=max(s,step(d,R)*step(.25,h)); ring=max(ring,step(d,R+.09)*step(.25,h)); }
+    alb*=.8+.35*floor(noise(vL.xz*7.+vL.y*5.)*4.)/4.; if(vLN.y>.08){ alb=mix(alb,alb*.45,ring); alb=mix(alb,vec3(.86,.82,.66),s); add=uGlow*s*emis; } gloss=.16; emis=0.;
+  } else if(pat==39){ // thin wing, lit from behind
+    float n=noise(vL.xz*9.); alb*=.75+.4*floor(n*4.)/4.; alb*=1.-.35*step(abs(noise(vL.xz*5.+3.)-.5),.03); float k=max(0.,dot(-N,uSunDir)); add=alb*(uSunCol*k*.35+uGlow*.10);
+  }
   vec3 c=shade(alb,N,vP,metal,gloss,0.,ao)+add+((pat==6||pat==17||pat==14)?vec3(0):vCol*emis);
+  c+=uRim*floor(pow(1.-max(dot(N,uView),0.),2.4)*4.+.5+dith())/4.;
   c=statusFx(c,vP,N,uFx);
   c=mix(c,uFlashCol*(.16+.9*clamp(dot(c,vec3(.3,.55,.15))*1.5,0.,1.)),uFlash);
   put(fogged(c,vP),N,uEdge*(uFx.w>0.?.0:1.));
@@ -373,7 +398,7 @@ void main(){
 export const slimeFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}
 in vec3 vP,vN,vL; in float vCut;
-uniform vec3 uCol,uDeep,uCore; uniform float uFlash,uEyes,uAnger,uBlink,uPhase,uShield; uniform mat4 uInv; uniform vec4 uFx;
+uniform vec3 uCol,uDeep,uCore,uRim; uniform float uFlash,uEyes,uAnger,uBlink,uPhase,uShield,uSort,uMouth; uniform mat4 uInv; uniform vec4 uFx;
 void main(){
   if(vP.y<uClipY) discard;
   vec3 N=normalize(vN); float dz=dith(); float sh=shadowAt(vP+N*.06);
@@ -392,22 +417,34 @@ void main(){
     c=mix(uCol*1.25,uCore,step(r,.34))*(lit*.7+.25)*(.85+.3*rings);
     c+=uCol*step(.8,noise(vL.xz*9.+vL.y*7.))*.5; c+=uCol*.12;
   } else {
-    // core and bubbles, ray traced through the gel
-    vec3 o=vL-vec3(0.,.42,0.); float b=dot(o,rd); float h=b*b-dot(o,o)+.10;
-    if(h>0.){ float z=-b-sqrt(h); vec3 n=normalize(o+rd*z); float e=.55+.45*dot(n,normalize(vec3(-.6,.7,.3))); c=mix(c,uCore*(lit*.45+.3)*floor(e*5.+dz)/4.,.5); }
-    for(int i=0;i<6;i++){ float f=float(i); vec3 q=vec3(sin(f*2.4+uPhase)*.5,fract(uTime*(.16+f*.05)+f*.27+uPhase)*.85,cos(f*3.1+uPhase)*.45);
-      vec3 u=vL-q; float bb=dot(u,rd); float hh=bb*bb-dot(u,u)+.0065; if(hh>0.) c+=uCol*(hh<.0025?.5:.12); }
-    if(uEyes>.5){
-      vec2 e=vec2(abs(vL.x)-.27,(vL.y-.56)/(1.25-uAnger*.3)); e.y+=uAnger*(abs(vL.x)-.27)*-.8;
-      float ed=length(e*vec2(1.,uBlink));
-      if(vL.z>0.&&ed<.155){ c=vec3(.012,.02,.03); if(length(e-vec2(vL.x>0.?-.045:.045,.055))<.045) c=vec3(1.3); if(uAnger>.5&&ed<.07) c=vec3(2.6,.35,.1); }
-      float m=abs(vL.y-.33+vL.x*vL.x*(uAnger>.5?.9:-.9)); if(vL.z>0.&&abs(vL.x)<.13&&m<.03) c=vec3(.012,.02,.03);
+    // what floats inside, ray traced through the gel: a core, berries, coins or bones
+    vec3 o=vL-vec3(0.,.42,0.); int kd=int(uSort+.5); int cn=kd==0?2:kd==1?5:kd==2?1:kd==5?7:4; float near=9.;
+    for(int i=0;i<7;i++){ if(i>=cn) break; float f=float(i),t=uTime*.5+uPhase; float R=kd==2?.30:kd==1?.13:kd==0?(i==0?.24:.12):kd==5?.17:.12; float A=kd==2?0.:kd==0?float(i)*.3:kd==5?.36:.24;
+      vec3 q=vec3(sin(f*2.4+t)*A,(sin(f*1.7+t*1.3)*.5)*A,cos(f*2.4+t)*A); vec3 u=o-q; float b=dot(u,rd); float h=b*b-dot(u,u)+R*R;
+      if(h>0.){ float z=-b-sqrt(h); if(z<near){ near=z; vec3 n=normalize(u+rd*z); if(kd==3) n=normalize(n*vec3(1.,.35,1.)); float e=.5+.5*dot(n,normalize(vec3(-.6,.7,.3))); vec3 cc=kd==0&&i==0?uCore:kd==5&&i>3?vec3(.85,.8,.6):kd==1?uCore*(1.2+.4*f):uCore; vec3 k2=cc*(lit*.5+.3)*(floor(e*5.+dz)/4.+.12); k2+=(kd>=3?uCore*.45:vec3(0))*step(.88,e); c=mix(c,k2,.62*smoothstep(0.,.04,h)); } } }
+    for(int i=0;i<7;i++){ float f=float(i); vec3 q=vec3(sin(f*2.4+uPhase)*.5,fract(uTime*(.16+f*.05)+f*.27+uPhase)*.85,cos(f*3.1+uPhase)*.45);
+      vec3 u=vL-q; float bb=dot(u,rd); float hh=bb*bb-dot(u,u)+.0065; if(hh>0.) c+=uCol*(hh<.002?.65:hh>.0052?.5:.08); }
+    // a darker seam where the gel rests on the ground, and streaks running down
+    c*=.72+.28*smoothstep(.0,.16,vL.y); c*=1.+.16*step(.62,noise(vec2(atan(vL.z,vL.x)*4.,vL.y*2.2-uTime*.35)));
+    if(uEyes>.5&&vL.z>0.){
+      float ax=abs(vL.x),sd=vL.x>0.?1.:-1.; vec2 e=vec2(ax-.255,vL.y-.55); float lidK=uAnger>.5?.55:.0;
+      float lidY=.115-lidK*.13-(ax-.255)*(uAnger>.5?-.75:.12); // brow line
+      float ed=length(e*vec2(1.12,uBlink*.92));
+      if(ed<.172) c=mix(c,uDeep*.35,.8);
+      if(ed<.150&&e.y<lidY){ vec2 g=e+vec2(sd*sin(uTime*.7+uPhase)*.012,0.); float ir=length(g*vec2(1.12,.92*uBlink));
+        c=uAnger>.5?vec3(1.5,.72,.2):vec3(1.02,1.06,1.); if(ir<.118) c=uAnger>.5?vec3(1.7,.3,.06):mix(uDeep*.8,uCol*.9,smoothstep(.02,-.09,g.y)); if(ir<.072) c=vec3(.01,.012,.03);
+        if(length(e-vec2(-sd*.042,.05))<.034||length(e-vec2(sd*.04,-.052))<.017) c=vec3(1.7); if(e.y>lidY-.022) c*=.35; }
+      else if(ed<.172&&e.y>=lidY) c=mix(uCol*.85,uDeep,.35)*(lit*.4+.35);
+      if(uAnger<.5&&length((vec2(ax-.40,vL.y-.40))*vec2(1.,1.7))<.06) c=mix(c,vec3(1.1,.45,.45)*(lit*.4+.3),.55);
+      float mw=.115+.05*uMouth; vec2 mq=vec2(vL.x,vL.y-.315); float smile=mq.y-(uAnger>.5?-1.6:1.9)*mq.x*mq.x+.012;
+      if(uMouth<.18){ if(ax<mw&&abs(smile)<.017) c=vec3(.012,.02,.03); }
+      else { float mh=.035+.105*uMouth; vec2 mm=(mq+vec2(0.,.03*uMouth))/vec2(mw,mh); float md=dot(mm,mm); if(md<1.25) c=uDeep*.25; if(md<1.){ c=vec3(.16,.01,.05); if(mm.y<-.25&&length(mm-vec2(0.,-.95))<.75) c=vec3(1.,.28,.36)*(lit*.3+.4); float tx=abs(fract(mm.x*2.5+.5)-.5)*2.; if(mm.y>.95*sqrt(max(0.,1.-mm.x*mm.x))-.42*tx) c=vec3(1.1,1.05,.92); } }
     }
   }
   float rim=pow(1.-ndv,2.2); c+=uCol*floor(rim*4.+dz)/4.*(uAmbHi*1.6+uSunCol*.28*sh);
   vec3 H=normalize(uSunDir+uView); float s=pow(max(dot(N,H),0.),34.);
-  c+=uSunCol*step(.45+dz*.2,s)*(.35+.65*sh);
-  vec3 R=reflect(-uView,N); c+=envCol(R)*.13; c+=uCol*.05;
+  c+=uSunCol*step(.56+dz*.16,s)*(.22+.42*sh);
+  vec3 R=reflect(-uView,N); c+=envCol(R)*.13; c+=uCol*.05; c+=uRim*floor(rim*4.+dz+.5)/4.;
   if(uShield>0.){ float hx=noise(vL.xy*7.+uTime*.6); c=mix(c,vec3(.7,1.,.55)*(.35+rim*1.8+step(.62,hx)*.4),uShield*.62); }
   c=statusFx(c,vP,N,uFx);
   c=mix(c,uCol*1.5+vec3(.35,.34,.28),uFlash*.7);

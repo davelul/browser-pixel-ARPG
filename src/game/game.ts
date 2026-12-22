@@ -9,6 +9,7 @@ import { clamp, damp, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
 import { Enemy, ENEMIES } from '../entities/enemy';
+import { prepare } from '../entities/models';
 import type { Cls, Gear, Look } from '../entities/gear';
 import { HeroModel } from '../entities/heromodel';
 import { DISC, Fx, Ribbon, SHAPE } from '../fx/fx';
@@ -567,6 +568,7 @@ export class Game {
     this.map?.dispose();
     this.map = new GameMap(MAPS[id], this.pipe, this.mobile);
     this.scene.add(this.map.group);
+    if (id !== 'town') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
     this.wave = 0;
     this.won = false;
