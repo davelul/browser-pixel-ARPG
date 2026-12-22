@@ -823,6 +823,8 @@ export class Game {
     return out;
   }
   private loadMap(id: MapId, tier: number, re = false) {
+    // Somewhere else already: a walk into town that was still under way must not pull this hero back later
+    this.leaving = 0;
     // Coming back to the trip we fell out of: carry on with it instead of settling up.
     const kept = re && this.mode === 'run' && this.run?.map === id && !this.run.won ? this.run : null;
     if (this.run && this.mode === 'run' && !kept) this.finish();

@@ -299,7 +299,7 @@ export function coral(k: Kit, x: number, z: number, s: number, col?: string) {
         const grow = (a: THREE.Vector3, d: THREE.Vector3, l: number, r: number, n: number, q: number) => {
           const b = a.clone().addScaledVector(d, l);
           g.push(k.limb(a, b, r, r * 0.72, '#ffffff', { pat: PAT.HIDE, emis: 0.07 }));
-          if (!n) return void g.push(part(sph(r * 0.95, 6, 5).translate(b.x, b.y, b.z), '#ffe8e0', { emis: 0.3 }));
+          if (!n) return void g.push(part(sph(r * 0.95, 5, 4).translate(b.x, b.y, b.z), '#ffe8e0', { emis: 0.3 }));
           for (const e of [-1, 1]) {
             const u = d.clone().applyAxisAngle(V(Math.cos(q), 0, Math.sin(q)), e * 0.5);
             grow(b, u.setY(Math.max(0.35, u.y)).normalize(), l * 0.78, r * 0.72, n - 1, q + 1.5);
@@ -309,9 +309,9 @@ export function coral(k: Kit, x: number, z: number, s: number, col?: string) {
           grow(
             V(Math.cos(j * 2.1) * 0.12, 0, Math.sin(j * 2.1) * 0.12),
             V(Math.cos(j * 2.1) * 0.5, 1, Math.sin(j * 2.1) * 0.5).normalize(),
-            0.5,
+            0.6,
             0.11,
-            3,
+            2,
             j,
           );
       } else if (i === 2) {
@@ -359,7 +359,7 @@ export function coral(k: Kit, x: number, z: number, s: number, col?: string) {
           [0.6, 0.2, 0.36],
           [-0.4, 0.45, 0.3],
         ])
-          g.push(part(roughen(dome(r, 14, 6), 0.35, 9, r * 9).translate(a, -0.03, b), '#ffffff', { pat: PAT.FUNGUS }));
+          g.push(part(roughen(dome(r, 11, 5), 0.35, 9, r * 9).translate(a, -0.03, b), '#ffffff', { pat: PAT.FUNGUS }));
       }
       return merge(g);
     },
@@ -378,7 +378,7 @@ export function kelp(k: Kit, x: number, z: number, s = 1) {
       const g: G[] = [];
       for (let j = 0; j < 5; j++) {
         const h = 1.5 + (j % 3) * 0.6,
-          f = new THREE.PlaneGeometry(0.2, h, 2, 8).translate(0, h / 2, 0),
+          f = new THREE.PlaneGeometry(0.2, h, 1, 6).translate(0, h / 2, 0),
           p = f.attributes.position;
         for (let q = 0; q < p.count; q++) {
           const y = p.getY(q);

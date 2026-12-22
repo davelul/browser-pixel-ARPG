@@ -82,9 +82,9 @@ export function buildHav(k: Kit) {
     free = quiet(J),
     W = '#9db0aa';
   k.fill(1, 12, m ? 26 : 20, 2.1, (x, z) => k.rock(x, z, k.rnd(0.7, 2.0), true, k.pick(['#4f6f70', '#5f7f7a', '#466468'])), k.tall);
-  k.fill(0.4, 9, 13, 1.3, (x, z) => F.coral(k, x, z, k.rnd(0.8, 1.9)), k.tall);
+  k.fill(0.4, 8, m ? 21 : 17, 1.4, (x, z) => F.coral(k, x, z, k.rnd(0.8, 1.9)), k.tall);
   k.fill(0.8, 10, 34, 3, (x, z) => k.pillar(x, z, k.rnd(2.2, 5.5), k.rnd(-0.12, 0.12), W), k.tall);
-  k.fill(-2.5, 9, 9, 0.8, (x, z) => F.kelp(k, x, z, k.rnd(0.7, 1.4)), free);
+  k.fill(-2.5, 7, m ? 16 : 12, 0.9, (x, z) => F.kelp(k, x, z, k.rnd(0.7, 1.4)), free);
   k.fill(-3.4, 0.4, 42, 2.4, (x, z) => F.coral(k, x, z, k.rnd(0.45, 0.85)), free);
   k.fill(-30, 0, 13, 0.8, (x, z) => k.rock(x, z, k.rnd(0.05, 0.14), false, '#a8b0a0'));
   k.fill(
