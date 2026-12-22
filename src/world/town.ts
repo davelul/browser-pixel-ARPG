@@ -154,7 +154,7 @@ export const SPOTS: Spot[] = [
   },
   {
     id: 'staves',
-    name: 'Stavmaker Eir',
+    name: 'Treskjærer Eir',
     sub: 'Staver og tryllevåpen',
     verb: 'Se på staver',
     x: -1.0,

@@ -8,6 +8,7 @@ import { Enemy, ENEMIES, type Arena, type Brain } from '../entities/enemy';
 import type { Cls, Gear } from '../entities/gear';
 import { HeroModel } from '../entities/heromodel';
 import { SHAPE, type Fx } from '../fx/fx';
+import { HEROES } from '../ui/classes';
 import { castAndReflect, V, type Kit } from './kit';
 import type { MapDef } from './maps';
 import { heightAt } from './terrain';
@@ -179,6 +180,13 @@ function reed(k: Kit, x: number, z: number) {
   }
   k.add(merge(g), x, z, { y: -0.04 });
 }
+/** Places by the fire, seen from it. The first is for the chosen hero: two sit, the others stand watch behind them. */
+const SEATS: { x: number; z: number; f: number; stand?: boolean }[] = [
+  { x: -1.42, z: -0.32, f: 0.85 },
+  { x: 1.5, z: -0.32, f: -0.85 },
+  { x: -2.45, z: -1.25, f: 0.75, stand: true },
+  { x: 2.4, z: -1.35, f: -0.7, stand: true },
+];
 function camp(k: Kit) {
   const { x, z } = FIRE,
     log = (len: number, r: number, col = '#5b412c') =>
@@ -397,7 +405,7 @@ export class TitleScene {
   private lanterns: Lantern[] = [];
   private eyes: { m: THREE.Mesh; t: number; on: boolean }[] = [];
   private boat: THREE.Mesh;
-  private heroes: { cls: Cls; key: string; m: HeroModel; p: THREE.Vector3; f: number }[] = [];
+  private heroes: { cls: Cls; key: string; m: HeroModel; p: THREE.Vector3; f: number; stand: boolean }[] = [];
   private slimes: Enemy[] = [];
   private stub: Arena;
   private t = 0;
@@ -495,27 +503,28 @@ export class TitleScene {
     l.v = rnd(0.2, 0.3);
     l.s = lerp(1.05, 0.62, clamp((-l.z - 5) / 8, 0, 1));
   }
-  /** Dress the two by the fire in what the player owns. The chosen hero gets the seat closest to the middle. */
+  /** Dress the company by the fire in what the player owns. The chosen hero gets the best seat, and the rest keep their order. */
   private cast(cls: Cls) {
-    (['knight', 'mage'] as Cls[]).forEach((c) => {
+    [cls, ...HEROES.filter((c) => c !== cls)].forEach((c, i) => {
       const g = this.gear(c),
         key = g.key,
-        seat = c === cls ? 0 : 1,
-        x = FIRE.x + (seat ? 1.5 : -1.42),
-        z = FIRE.z - 0.32,
-        f = seat ? -0.85 : 0.85;
+        s = SEATS[i],
+        x = FIRE.x + s.x,
+        z = FIRE.z + s.z,
+        f = s.f;
       let h = this.heroes.find((o) => o.cls === c);
       if (h && h.key !== key) {
         h.m.dress(g.gear);
         h.key = key;
       }
       if (!h) {
-        h = { cls: c, key, m: new HeroModel(c, g.gear), p: V(), f };
+        h = { cls: c, key, stand: false, m: new HeroModel(c, g.gear), p: V(), f };
         this.heroes.push(h);
         this.group.add(h.m.group);
       }
       h.p.set(x, heightAt(x, z), z);
       h.f = f;
+      h.stand = !!s.stand;
     });
   }
 
@@ -524,8 +533,9 @@ export class TitleScene {
     this.clock += dt;
     this.cast(cls);
     for (const h of this.heroes) {
-      const c = h.cls === 'mage' ? 'sitM' : 'sit';
-      if (h.m.clip !== c || h.m.clipT > 5.9) h.m.play(c);
+      const c = h.stand ? null : h.cls === 'mage' ? 'sitM' : 'sit';
+      if (!c) h.m.stop();
+      else if (h.m.clip !== c || h.m.clipT > 5.9) h.m.play(c);
       h.m.update(dt, h.p, h.f, ZERO);
     }
     this.fire(dt);

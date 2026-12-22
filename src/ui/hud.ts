@@ -13,6 +13,7 @@ import { heightAt } from '../world/terrain';
 import { SPOTS } from '../world/town';
 import { GOAL } from '../world/zones';
 import { Chart, guide } from './chart';
+import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -84,19 +85,19 @@ export class Hud {
   keys() {
     const g = this.g,
       pad = g.input.mode === 'pad',
-      mage = g.save.cls === 'mage',
+      cls = CLASS[g.save.cls],
       K: Record<string, string> = pad
         ? { dash: 'A', heavy: 'LT', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
         : Object.fromEntries(['dash', 'heavy', 'a0', 'a1', 'a2', 'ult', 'potion'].map((a) => [a, keyName(g.input.code(a))])),
       ic: Record<string, string> = {
-        dash: mage ? 'blink' : 'dash',
+        dash: cls.dash,
         a0: g.char.slots[0],
         a1: g.char.slots[1],
         a2: g.char.slots[2],
         ult: ultOf(g.char, g.save.cls),
         potion: 'potion',
         heavy: melee(g.me) ? 'heavy' : 'ray',
-        attack: mage ? 'staff' : 'attack',
+        attack: cls.hit,
       };
     for (const a in ic) {
       const b = $(`#acts [data-act=${a}]`),
@@ -336,7 +337,7 @@ export class Hud {
         ($('#party').innerHTML = mates
           .map(
             (o) =>
-              `<div class="${o.alive ? '' : 'down'}">${img(o.cls === 'mage' ? 'staff' : 'attack')}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
+              `<div class="${o.alive ? '' : 'down'}">${img(CLASS[o.cls].hit)}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
           )
           .join('')),
     );

@@ -1256,9 +1256,13 @@ img {
 .tips b {
   color: var(--gold);
 }
+.p-pick,
+.p-mirror {
+  width: min(1060px, 100%);
+}
 .heroes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .bd .hero {
@@ -2213,13 +2217,21 @@ img {
     top: 128px;
   }
   .heroes {
+    grid-template-columns: 1fr 1fr;
     gap: 9px;
+  }
+  /* Four heroes fit on one phone screen when the short text does the talking */
+  .hero p {
+    display: none;
+  }
+  .hero > img {
+    width: min(100%, 158px);
+  }
+  .hero b {
+    font-size: 23px;
   }
   .bd .hero {
     padding: 6px 9px 11px;
-  }
-  .hero p {
-    font-size: 16px;
   }
   .abs {
     gap: 3px;
@@ -2437,6 +2449,19 @@ img {
   }
   .hero > img {
     width: 130px;
+  }
+  .hero p {
+    display: none;
+  }
+  .hero b {
+    font-size: 22px;
+  }
+  .bd .hero {
+    padding: 6px 8px 10px;
+  }
+  .hero em {
+    font-size: 16px;
+    text-align: center;
   }
   #card {
     bottom: 13vh;
