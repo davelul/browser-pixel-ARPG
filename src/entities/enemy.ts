@@ -108,7 +108,7 @@ export const ANIMS = [
  */
 const steep = (lvl: number, first: number, full: number) => {
   // The middle maps meet a hero who has just found powers and high ranks. After them the levels alone are steep enough.
-  const late = lvl < 14 ? 1 : lvl < 24 ? 1.1 : 0.85;
+  const late = lvl < 13 ? 1 : lvl < 16 ? 0.93 : lvl < 24 ? 1.1 : lvl < 28 ? 0.78 : 0.88;
   return (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * late;
 };
 
