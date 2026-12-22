@@ -444,6 +444,7 @@ export class Hud {
       g = this.g,
       P = g.pipe,
       q = this.tmp;
+    if (g.mode !== 'town' || g.cine.on) this.way.hide();
     if (!this.blank) x.clearRect(0, 0, innerWidth, innerHeight);
     this.blank = g.mode === 'title';
     if (this.blank) return;
@@ -539,7 +540,6 @@ export class Hud {
           x.fillRect(q.x - 26 + i * 11, q.y, 8, 4);
         }
       }
-      if (g.mode !== 'town') this.way.hide();
       if (g.mode === 'run') {
         this.goal(S);
         this.arrows(S);
