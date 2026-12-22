@@ -1,5 +1,6 @@
 import type { Cls } from '../entities/gear';
 import { ABILITIES } from './data';
+import { bookPower } from './spells';
 import { SLOTS, statOf, type BrewId, type Char, type Stat, type Unique } from './items';
 
 /** Everything combat needs to know about one hero, worked out once when gear or talents change. */
@@ -57,6 +58,7 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     s.speed += t('fingers') * 5;
     s.cdr += t('flow') * 5;
   }
+  s.power += bookPower(c);
   s.syn += t('synergy') * 15 + (uniq.has('bond') ? 50 : 0);
   if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.09;
   if (brew === 'bear') hpK += 0.2;

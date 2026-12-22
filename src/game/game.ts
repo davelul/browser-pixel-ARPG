@@ -26,7 +26,7 @@ import { GameMap } from '../world/world';
 import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
 import { Control } from './control';
-import { mendTalents, SYNERGY } from './data';
+import { mendTalents, SYNERGY, type Element } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
@@ -49,7 +49,10 @@ import {
   type Slot,
 } from './items';
 import { Loot, type DropKind } from './loot';
+import { isUlt, newAt, taughtBy } from './spells';
 import { sheet, styleOf } from './stats';
+import { fuseCast } from '../combat/fuse';
+import { spellCast } from '../combat/spells';
 import { Timeline } from './track';
 
 export interface Pop {
@@ -129,6 +132,9 @@ export class Game {
   pops: Pop[] = [];
   waves: Crescent[] = [];
   jobs: ((dt: number) => boolean)[] = [];
+  /** The last element anybody cast, waiting for a second one to make a formula with. */
+  spark: { el: Element; at: number } | null = null;
+  fuseAt = -99;
   mode: Mode = 'title';
   tier = 0;
   paused = false;
@@ -388,7 +394,16 @@ export class Game {
     switch (e.t) {
       case 'act': {
         const h = hero(e.p);
-        if (h && h.alive && MOVES[e.a]) h.run(e.a, MOVES[e.a](h, this, e));
+        if (h && h.alive && MOVES[e.a]) {
+          h.forms[e.a] = e.n;
+          h.run(e.a, MOVES[e.a](h, this, e));
+          spellCast(this, h, e);
+        }
+        break;
+      }
+      case 'fuse': {
+        const h = hero(e.p);
+        if (h) fuseCast(this, h, e);
         break;
       }
       case 'look': {
@@ -1339,6 +1354,11 @@ export class Game {
       const p = this.me.pos;
       this.snd.play('level');
       this.onEvent('level', c.lvl);
+      const fresh = newAt(this.save.cls, c.lvl);
+      if (fresh.length)
+        this.combat.later(1.6, () =>
+          this.onEvent('say', { t: `Ny evne hos runemesteren: ${fresh.map((a) => a.name).join(' og ')}`, c: '#ffe08a' }),
+        );
       this.fx.disc(DISC.WAVE, p, 4, 0.8, new THREE.Color(3, 2.2, 0.7));
       this.fx.disc(DISC.RUNE, p, 1.8, 1.3, new THREE.Color(2.4, 1.7, 0.5), { follow: p });
       this.fx.flash(p.clone().setY(1.2), 8, 0.9, [5, 3.8, 1.4]);
@@ -1397,7 +1417,7 @@ export class Game {
   gainUlt(n: number) {
     const h = this.me,
       was = h.ult;
-    if (h.actId === 'doom' || h.actId === 'starfall') return;
+    if (isUlt(h.actId) || h.buff.ragna > 0) return;
     h.ult = Math.min(100, h.ult + n * h.sheet.zeal * 0.85);
     if (was < 100 && h.ult >= 100) {
       this.snd.play('ultready');
@@ -1439,6 +1459,14 @@ export class Game {
       s = this.save;
     if (r.won) {
       const i = MISSIONS.indexOf(r.map);
+      if (i >= s.unlocked) {
+        const a = taughtBy(s.cls, i);
+        if (a.length)
+          this.onEvent('say', {
+            t: `${this.map.def.bossName} har lært deg noe: ${a.map((q) => q.name).join(' og ')}. Snakk med runemesteren.`,
+            c: '#ffe08a',
+          });
+      }
       s.unlocked = Math.max(s.unlocked, i + 1);
       s.tiers[r.map] = Math.max(s.tiers[r.map] ?? 0, r.tier + 1);
       const key = `${r.map}${r.tier}`,
@@ -1475,7 +1503,23 @@ export class Game {
       }
       return false;
     }
-    let d = Math.max(1, dmg * (60 / (60 + h.sheet.s.armor)) * h.guard * rnd(0.9, 1.1));
+    if (h.buff.parry > 0 && !pool) {
+      h.buff.parry = 0;
+      h.inv = 0.7;
+      this.emit({
+        t: 'act',
+        p: h.id,
+        a: 'counter',
+        f: Math.atan2(x - h.pos.x, z - h.pos.z),
+        tx: x,
+        tz: z,
+        sp: 1,
+        n: h.forms.parry ?? 0,
+        r: 0,
+      });
+      return false;
+    }
+    let d = Math.max(1, dmg * (60 / (60 + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * rnd(0.9, 1.1));
     if (h.guard === 0) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);

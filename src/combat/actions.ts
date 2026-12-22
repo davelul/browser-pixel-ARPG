@@ -8,6 +8,7 @@ import { DISC, SHAPE } from '../fx/fx';
 import type { Hero, Move, Script } from '../game/hero';
 import type { Game } from '../game/game';
 import { ABILITIES } from '../game/data';
+import { formsIn } from '../game/spells';
 import { rankMul } from '../game/stats';
 import { heightAt, waterDepth } from '../world/terrain';
 import { EL, type Hit, type RGB } from './combat';
@@ -221,11 +222,11 @@ export const ATK: Record<string, Atk> = {
     arc: [-2.6, 3.4, 0.06],
   },
 };
-const fwd = (h: Hero, d: number) => new THREE.Vector3(h.pos.x + Math.sin(h.face) * d, h.pos.y, h.pos.z + Math.cos(h.face) * d);
-const slowDown = (h: Hero, k: number) => {
+export const fwd = (h: Hero, d: number) => new THREE.Vector3(h.pos.x + Math.sin(h.face) * d, h.pos.y, h.pos.z + Math.cos(h.face) * d);
+export const slowDown = (h: Hero, k: number) => {
   if (h.mine) h.vel.multiplyScalar(Math.exp(-k * h.dt));
 };
-function* until(h: Hero, T: number, f?: (t: number) => void): Script {
+export function* until(h: Hero, T: number, f?: (t: number) => void): Script {
   let t = 0;
   while (t < T) {
     t += h.dt;
@@ -233,9 +234,26 @@ function* until(h: Hero, T: number, f?: (t: number) => void): Script {
     yield;
   }
 }
-const pow = (h: Hero, id: string, extra: Partial<Hit> = {}): Hit => {
-  const A = ABILITIES[id];
-  return { mul: A.mul * rankMul(h.sheet ? h.sheet.rank(id) : 1), el: A.el, power: true, ...extra };
+/** The size of an ability after its form. */
+export const wide = (h: Hero, id: string) => formsIn(id, h.forms[id] ?? 0).reduce((k, f) => k * (f.size ?? 1), 1);
+export const pow = (h: Hero, id: string, extra: Partial<Hit> = {}): Hit => {
+  const A = ABILITIES[id],
+    F = formsIn(id, h.forms[id] ?? 0),
+    hit: Hit = {
+      mul: F.reduce((k, f) => k * (f.mul ?? 1), A.mul * rankMul(h.sheet ? h.sheet.rank(id) : 1)),
+      el: A.el,
+      power: true,
+      ...extra,
+    };
+  for (const f of F) {
+    if (f.st) hit.st = { ...f.st, ...hit.st };
+    if (f.kb) {
+      hit.kb = (hit.kb ?? 4) * f.kb;
+      hit.po = (hit.po ?? 1.1) * 2;
+    }
+    if (f.leech) hit.leech = f.leech;
+  }
+  return hit;
 };
 export const puff = (g: Game, p: THREE.Vector3, n: number, s: number) => {
   if (waterDepth(p.x, p.z) > 0.02) g.fx.splash(p.x, p.z, 1);
@@ -255,7 +273,7 @@ export const puff = (g: Game, p: THREE.Vector3, n: number, s: number) => {
 };
 
 /** The colour a weapon paints with: its own glow, or whatever it has been dipped in. */
-const paint = (h: Hero, g: Game, k = 1) => {
+export const paint = (h: Hero, g: Game, k = 1) => {
   const z = h.buff.rune > 0 ? 'fire' : g.combat.infuse(h.pos).el;
   if (z === 'fire') return new THREE.Color(3.2, 1.15, 0.22).multiplyScalar(k);
   if (z === 'ice') return new THREE.Color(0.9, 2.2, 3.2).multiplyScalar(k);
@@ -295,7 +313,7 @@ const twin = (h: Hero, g: Game, f: (k: number) => void) => {
   });
 };
 /** Ground torn open by a hammer blow. */
-const thump = (g: Game, h: Hero, d: number, r: number) => {
+export const thump = (g: Game, h: Hero, d: number, r: number) => {
   const f = fwd(h, d);
   g.combat.shake(f, 3 + r * 2);
   g.fx.disc(DISC.CRACK, f, r, 1.6, new THREE.Color(1.8, 1.1, 0.5));
@@ -1100,7 +1118,7 @@ const dash: Move = function* (h, g, a) {
 
 const whirl: Move = function* (h, g) {
   const big = !!h.sheet?.t('gale'),
-    R = big ? 2.95 : 2.4,
+    R = (big ? 2.95 : 2.4) * wide(h, 'whirl'),
     T = big ? 2.1 : 1.45;
   h.model.play('whirl');
   h.guard = 0.5;
@@ -1391,11 +1409,11 @@ const doom: Move = function* (h, g, a) {
   });
 };
 
-const cast = (h: Hero, clip: ClipName, f: number, sp = 1) => {
+export const cast = (h: Hero, clip: ClipName, f: number, sp = 1) => {
   h.face = f;
   h.model.play(clip, sp);
 };
-const tail = (h: Hero, T: number, steer = 0.4) =>
+export const tail = (h: Hero, T: number, steer = 0.4) =>
   until(h, T, (t) => {
     h.steer = steer;
     if (t > T * 0.45) h.open = h.loose = true;
@@ -1436,40 +1454,41 @@ const fireball: Move = function* (h, g, a) {
 const nova: Move = function* (h, g) {
   cast(h, 'raise', h.face, 1.7);
   yield* until(h, 0.18);
-  const go = () => {
-    const p = h.pos;
-    g.snd.play('ice', 1, 0.8);
-    g.snd.play('frostnova');
-    g.fx.chunks.ring(p, 3.9, 20, 1.15);
-    g.fx.chunks.ring(p, 2.1, 9, 0.7);
-    g.fx.disc(DISC.ICE, p, 4.3, 1.8, new THREE.Color(0.8, 2.0, 3.2));
-    g.fx.disc(DISC.RING, p, 4.6, 0.35, new THREE.Color(1.4, 3, 4));
-    g.fx.flash(p.clone().setY(1), 9, 0.5, [1.4, 3.4, 5.4]);
-    g.combat.shake(p, 6);
-    g.shock(p, 0.6);
-    for (let i = 0; i < 46; i++) {
-      const a = rnd(6.28),
-        v = rnd(4, 12);
-      g.fx.parts.add({
-        x: p.x,
-        y: p.y + rnd(0.1, 0.8),
-        z: p.z,
-        vx: Math.cos(a) * v,
-        vz: Math.sin(a) * v,
-        vy: rnd(0, 3),
-        drag: 3,
-        grav: 5,
-        life: rnd(0.4, 0.9),
-        s0: rnd(0.1, 0.24),
-        s1: 0.03,
-        shape: i % 3 ? SHAPE.PIXEL : SHAPE.SNOW,
-        r: 1.2,
-        g: 2.6,
-        b: 3.6,
-      });
-    }
-    g.combat.blast(h, p.x, p.z, 4.4, pow(h, 'nova', { kb: 4, stop: 0.06, st: { chill: 1.3 } }));
-  };
+  const k = wide(h, 'nova'),
+    go = () => {
+      const p = h.pos;
+      g.snd.play('ice', 1, 0.8);
+      g.snd.play('frostnova');
+      g.fx.chunks.ring(p, 3.9 * k, 20, 1.15);
+      g.fx.chunks.ring(p, 2.1, 9, 0.7);
+      g.fx.disc(DISC.ICE, p, 4.3 * k, 1.8, new THREE.Color(0.8, 2.0, 3.2));
+      g.fx.disc(DISC.RING, p, 4.6 * k, 0.35, new THREE.Color(1.4, 3, 4));
+      g.fx.flash(p.clone().setY(1), 9, 0.5, [1.4, 3.4, 5.4]);
+      g.combat.shake(p, 6);
+      g.shock(p, 0.6);
+      for (let i = 0; i < 46; i++) {
+        const a = rnd(6.28),
+          v = rnd(4, 12);
+        g.fx.parts.add({
+          x: p.x,
+          y: p.y + rnd(0.1, 0.8),
+          z: p.z,
+          vx: Math.cos(a) * v,
+          vz: Math.sin(a) * v,
+          vy: rnd(0, 3),
+          drag: 3,
+          grav: 5,
+          life: rnd(0.4, 0.9),
+          s0: rnd(0.1, 0.24),
+          s1: 0.03,
+          shape: i % 3 ? SHAPE.PIXEL : SHAPE.SNOW,
+          r: 1.2,
+          g: 2.6,
+          b: 3.6,
+        });
+      }
+      g.combat.blast(h, p.x, p.z, 4.4 * k, pow(h, 'nova', { kb: 4, stop: 0.06, st: { chill: 1.3 } }));
+    };
   go();
   if (h.sheet?.t('echo')) g.combat.later(0.6, go);
   yield* tail(h, 0.34);
@@ -1496,7 +1515,7 @@ const arc: Move = function* (h, g, a) {
   yield* tail(h, 0.26, 0.6);
 };
 /** A stone from the sky, used by both the meteor and its little sisters. */
-const fall = (
+export const fall = (
   g: Game,
   h: Hero,
   x: number,
@@ -1542,7 +1561,7 @@ const fall = (
 const meteor: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.3);
   g.snd.play('ultcharge', 0.5, 1.6);
-  const R = 3.2 * (h.sheet?.blast ?? 1),
+  const R = 3.2 * (h.sheet?.blast ?? 1) * wide(h, 'meteor'),
     S = seeded(a.r),
     one = (x: number, z: number, k: number, T: number) => {
       g.fx.disc(DISC.RUNE, new THREE.Vector3(x, 0, z), R * k, T, new THREE.Color(3, 1, 0.2));
