@@ -1,6 +1,7 @@
 import { isvette, jotun, nest_frost, rimling, yeti } from './monsters/frost';
 import { arm, dypling, krabbe, kraken, manet, nest_hav } from './monsters/sea';
 import { kobra, mumie, nest_sand, orm, skarabe } from './monsters/sand';
+import { drage, gnist, harpe, nest_storm, vindridder } from './monsters/storm';
 import { maw, stalker, watcher } from './monsters/abyss';
 import type { Model } from './monsters/base';
 import { bell, eye, mother, smith } from './monsters/bosses';
@@ -44,9 +45,9 @@ Object.assign(MODELS, {
   skarabe,
   mumie,
   kobra,
-  harpe: bat,
-  vindridder: bones,
-  gnist: watcher,
+  harpe,
+  vindridder,
+  gnist,
   skyggeridder: stalker,
   hoffmagiker: ghost,
   gargoyle: golem,
@@ -56,14 +57,14 @@ Object.assign(MODELS, {
   nest_frost,
   nest_hav,
   nest_sand,
-  nest_storm: nest_grav,
+  nest_storm,
   nest_krone: nest_avgrunn,
 });
 Object.assign(BOSSES, {
   jotun,
   kraken,
   orm,
-  drage: eye,
+  drage,
   hulkonge: bell,
 });
 /** What some bosses call on in their riddles. */
