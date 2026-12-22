@@ -970,10 +970,17 @@ img {
   gap: 2px;
   transform: translateX(-50%);
 }
+/* Clear of the key's name on a PC */
+.k ~ .cuts {
+  bottom: calc(100% + 9px);
+}
+.touch .cuts {
+  bottom: calc(100% - 5px);
+}
 .cuts i {
   width: 9px;
   height: 13px;
-  background: #0a080e;
+  background: #4c3a48;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 .cuts .f {
