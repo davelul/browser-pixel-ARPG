@@ -88,7 +88,7 @@ export const BOSS = {
   life: [6.8, 3.6],
   lifeEach: 1.1,
   /** Damage on the first maps and on the last. Life and armour catch up much later than the hero's own damage does. */
-  blow: [1.9, 1],
+  blow: [1.9, 1.1],
   blowEach: 0.1,
   /** What gets through while a riddle is on, and what an unguarded boss takes once it is solved. */
   guard: 0.5,
