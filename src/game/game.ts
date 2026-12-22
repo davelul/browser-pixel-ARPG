@@ -21,7 +21,7 @@ import { Prop } from '../world/props';
 import { edgeAt, heightAt, waterDepth } from '../world/terrain';
 import { TownLife } from '../world/life';
 import { TitleScene } from '../world/title';
-import { POND, SPOTS, type Spot } from '../world/town';
+import { SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
 import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
@@ -1683,16 +1683,11 @@ export class Game {
       p.dispose();
       return false;
     });
-    // the pond is the only water in town, so the mirrored picture is drawn only near it
-    if (this.life) this.pipe.reflect = Math.hypot(this.pipe.target.x - POND[0], this.pipe.target.z - POND[1]) < 17;
-    this.life?.update(
-      dt,
-      me.pos,
-      this.near?.spot?.id ?? null,
-      this.pipe.target,
-      { x: this.pipe.cam.right, y: this.pipe.cam.top },
-      this.mode === 'town' && !locked,
-    );
+    if (this.life) {
+      const half = { x: this.pipe.cam.right, y: this.pipe.cam.top };
+      this.life.update(dt, me.pos, this.near?.spot?.id ?? null, this.pipe.target, half, this.mode === 'town' && !locked);
+      this.pipe.reflect = this.life.wet(this.pipe.target, half);
+    }
     if (this.front) {
       // Swapping hero in the menu makes a new model, which must stay out of the picture too
       me.model.group.visible = false;

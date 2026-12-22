@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Rig } from '../engine/rig';
-import { WATER_Y } from '../engine/globals';
+import { LAYER, WATER_Y } from '../engine/globals';
 import { angDiff, damp, part, pick, rnd } from '../engine/util';
 import { SHAPE, type Fx } from '../fx/fx';
 import type { Sound } from '../audio';
@@ -54,7 +54,7 @@ export class TownLife {
     private map: GameMap,
     private fx: Fx,
     private snd: Sound,
-    mobile: boolean,
+    private mobile: boolean,
     /** How many maps are cleared, so people can talk about it. */
     private won: number,
   ) {
@@ -96,6 +96,22 @@ export class TownLife {
     h.face = 2.356;
     this.pets.push(h);
     this.machines();
+    for (const a of [...this.doves, ...this.ducks, ...this.hens]) a.rig.mesh.layers.disable(LAYER.SHADOW);
+    // only what stands close to the pond can show up in it
+    for (const o of [...map.group.children, ...this.group.children] as THREE.Mesh[]) {
+      if (!o.layers.isEnabled(LAYER.REFLECT)) continue;
+      o.geometry.computeBoundingSphere();
+      const b = o.geometry.boundingSphere!;
+      if (Math.hypot(o.position.x + b.center.x - POND[0], o.position.z + b.center.z - POND[1]) < b.radius + 8) continue;
+      o.layers.disable(LAYER.REFLECT);
+      o.layers.enable(LAYER.MAIN);
+    }
+  }
+  /** Is any of the pond in the picture? Its mirrored view costs as much as a whole extra pass. */
+  wet(view: THREE.Vector3, half: { x: number; y: number }) {
+    const x = Math.abs(POND[0] - view.x - (POND[1] - view.z)) * Math.SQRT1_2,
+      z = Math.abs(POND[0] - view.x + (POND[1] - view.z)) * Math.SQRT1_2;
+    return x < half.x + POND[2] * 1.3 && z < half.y / 0.588 + POND[3] * 1.3;
   }
 
   private person(d: Dress, act: Act, x: number, z: number, face: number, lines: readonly string[], r?: Role): Local {
@@ -176,6 +192,9 @@ export class TownLife {
         on = seen(p.pos);
       l.cool -= dt;
       p.rig.mesh.visible = on;
+      // phones skip the shadows of people towards the edge of the picture
+      if (!this.mobile || Math.hypot(p.pos.x - view.x, p.pos.z - view.z) < 6) p.rig.mesh.layers.enable(LAYER.SHADOW);
+      else p.rig.mesh.layers.disable(LAYER.SHADOW);
       if (!on) {
         p.skip(dt);
         continue;
@@ -269,6 +288,9 @@ export class TownLife {
     w.stuck = Math.hypot(p.pos.x - x, p.pos.z - z) < w.v * dt * 0.35 ? w.stuck + dt : 0;
     p.face += angDiff(Math.atan2(p.vel.x, p.vel.z), p.face) * damp(7, dt);
     p.rest = p.face;
+    // strollers show up in the pond while they pass it
+    p.rig.mesh.layers.set(Math.hypot(p.pos.x - POND[0], p.pos.z - POND[1]) < 9 ? LAYER.REFLECT : LAYER.MAIN);
+    p.rig.mesh.layers.enable(LAYER.SHADOW);
   }
 
   /** Children race around the old oak with the dog at their heels. */

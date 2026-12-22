@@ -16,11 +16,16 @@ export const box = (x: number, y: number, z: number, at: V3 = [0, 0, 0], rot?: V
   if (rot) g.rotateX(rot[0]).rotateY(rot[1]).rotateZ(rot[2]);
   return g.translate(...at);
 };
+/** Small things get few sides: at this pixel size nobody can count them. */
+const sides = (r: number, n: number) => Math.min(n, r < 0.1 ? 6 : r < 0.3 ? 8 : n);
 export const cyl = (a: number, b: number, h: number, n: number, at: V3 = [0, 0, 0]) =>
-  new THREE.CylinderGeometry(a, b, h, n).translate(...at);
+  new THREE.CylinderGeometry(a, b, h, sides(Math.max(a, b), n)).translate(...at);
 export const ball = (r: number, at: V3 = [0, 0, 0], sc: V3 = [1, 1, 1], w = 8, h = 6) =>
-  new THREE.SphereGeometry(r, w, h).scale(...sc).translate(...at);
-export const torus = (r: number, t: number, at: V3 = [0, 0, 0], n = 14) => new THREE.TorusGeometry(r, t, 5, n).translate(...at);
+  new THREE.SphereGeometry(r, r < 0.09 ? 6 : Math.min(w, r < 0.2 ? 10 : w), r < 0.09 ? 4 : Math.min(h, r < 0.2 ? 7 : h))
+    .scale(...sc)
+    .translate(...at);
+export const torus = (r: number, t: number, at: V3 = [0, 0, 0], n = 14) =>
+  new THREE.TorusGeometry(r, t, 4, Math.min(n, r < 0.12 ? 8 : r < 0.3 ? 12 : n)).translate(...at);
 /** Cloth hanging from y0: the further down, the more the wind takes it. */
 export function hang(g: G, y0: number, k = 1) {
   const p = g.attributes.position,

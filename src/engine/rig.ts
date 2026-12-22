@@ -112,7 +112,13 @@ function coarsen(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
     seen.add(k);
   }
   const o = new THREE.BufferGeometry();
-  o.setAttribute('position', new THREE.Float32BufferAttribute(bone.flatMap((_, j) => [0, 1, 2].map((a) => sum[j * 4 + a] / sum[j * 4 + 3])), 3));
+  o.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      bone.flatMap((_, j) => [0, 1, 2].map((a) => sum[j * 4 + a] / sum[j * 4 + 3])),
+      3,
+    ),
+  );
   o.setAttribute('aBone', new THREE.Float32BufferAttribute(bone, 1));
   o.setIndex(tris);
   return o;
