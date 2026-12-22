@@ -1,4 +1,4 @@
-import type { Cls } from '../entities/gear';
+import { CLASSES, type Cls } from '../entities/gear';
 import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
@@ -135,6 +135,16 @@ const CLASS: Record<Cls, { n: string; t: string; d: string }> = {
     n: 'Magikeren',
     t: 'Avstand, stor skade',
     d: 'Legger ild, is og lyn på hele skjermen. Tåler lite, men lader fiendene for ridderen.',
+  },
+  rogue: {
+    n: 'Snikmorderen',
+    t: 'Nærkamp, rask og skjør',
+    d: 'Samler combopoeng med knivene og bruker dem på avslutninger. Forsvinner i røyk og stikker i ryggen.',
+  },
+  archer: {
+    n: 'Bueskytteren',
+    t: 'Avstand, presise skudd',
+    d: 'Holder avstand, spenner buen til den synger, og styrer kampen med feller og pilregn.',
   },
 };
 const num = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ','),
@@ -928,7 +938,7 @@ export class Menus {
         !i.uniq &&
         !i.set &&
         !i.up &&
-        (i.cls ? [i.cls] : (['knight', 'mage'] as Cls[]).filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
+        (i.cls ? [i.cls] : CLASSES.filter((c) => v.chars[c].lvl > 1 || c === v.cls)).every((c) => {
           const e = v.chars[c].eq[i.slot];
           return e && score(e) >= score(i);
         }),
@@ -1046,15 +1056,13 @@ export class Menus {
   }
   private heroes() {
     const g = this.g;
-    return `<div class="heroes">${(['knight', 'mage'] as Cls[])
-      .map((c) => {
-        const ch = g.save.chars[c],
-          on = this.cur === 'mirror' && c === g.save.cls;
-        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
-      })
-      .join(
-        '',
-      )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
+    return `<div class="heroes">${CLASSES.map((c) => {
+      const ch = g.save.chars[c],
+        on = this.cur === 'mirror' && c === g.save.cls;
+      return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
+    }).join(
+      '',
+    )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
   }
   /** The hero as dressed, or as they would look with `on` as well. */
   private pic(c: Cls, on?: Item) {

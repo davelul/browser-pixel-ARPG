@@ -1,10 +1,10 @@
+import type { Cls } from './gear';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { part, type PartOpts } from '../engine/util';
 import { clay, type Sculpt } from './monsters/sculpt';
 
 type G = THREE.BufferGeometry;
-type Cls = 'knight' | 'mage';
 const W = '#ffffff';
 /** Phones draw the hero a few centimetres tall, so fewer sides are enough there. */
 const PHONE = matchMedia('(pointer: coarse)').matches,

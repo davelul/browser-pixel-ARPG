@@ -1,5 +1,5 @@
 import { hashStr, pick, rnd, seeded } from '../engine/util';
-import type { Cls, Gear, Look, WeaponKind } from '../entities/gear';
+import { CLASSES, KINDS, type Cls, type Gear, type Look, type WeaponKind } from '../entities/gear';
 import type { MapId } from '../world/maps';
 import { GOODS, type Land } from './goods';
 import { POWERS, SETS, type Power, type PowerId, type SetId } from './powers';
@@ -403,13 +403,21 @@ const KEY = 'slimskogen.v2',
   OLD = 'slimskogen.v1';
 export const BAG = 60;
 const NAMES = ['Ask', 'Embla', 'Brage', 'Idun', 'Torvald', 'Sunniva', 'Eirik', 'Solveig'];
+/** The three abilities each hero sets out with. */
+const START: Record<Cls, [string, string, string]> = {
+  knight: ['whirl', 'slam', 'wave'],
+  mage: ['fireball', 'nova', 'arc'],
+  rogue: ['fan', 'pounce', 'smoke'],
+  archer: ['pierce', 'multishot', 'snare'],
+};
+const every = <T>(f: (c: Cls) => T) => Object.fromEntries(CLASSES.map((c) => [c, f(c)])) as Record<Cls, T>;
 const char = (cls: Cls): Char => ({
   lvl: 1,
   xp: 0,
   eq: {},
   talents: {},
-  ranks: cls === 'knight' ? { whirl: 1, slam: 1, wave: 1 } : { fireball: 1, nova: 1, arc: 1 },
-  slots: cls === 'knight' ? ['whirl', 'slam', 'wave'] : ['fireball', 'nova', 'arc'],
+  ranks: Object.fromEntries(START[cls].map((id) => [id, 1])),
+  slots: [...START[cls]],
   ult: '',
   forms: {},
   book: {},
@@ -418,7 +426,7 @@ const fresh = (): Save => ({
   v: 3,
   name: pick(NAMES),
   cls: 'knight',
-  chars: { knight: char('knight'), mage: char('mage') },
+  chars: every(char),
   gold: 60,
   mats: { gel: 2, core: 0, herb: 6 },
   goods: {},
@@ -451,7 +459,7 @@ const OLD_MAGE = /stav|treforken|hatt|\bhette|pannebånd|kappe|linhansker|runeha
 function modern(i: Item, wearer?: Cls): Item {
   const cls = i.cls ?? wearer ?? (OLD_MAGE.test(i.name) && !/skinnhette/i.test(i.name) ? 'mage' : 'knight'),
     v = familyAt(i.lvl),
-    k = i.slot === 'sword' ? (cls === 'mage' ? 'staff' : 'sword') : undefined,
+    k = i.slot === 'sword' ? KINDS[cls][0] : undefined,
     it: Item = { ...i, v, base: baseName(i.slot, cls, v, k), tint: i.tint ?? hashStr(i.name) };
   if (k) it.k = k;
   if (!SHARED.includes(i.slot)) it.cls = cls;
@@ -478,7 +486,7 @@ export function load(): Save {
     if ((s.v as number) < 3) {
       s.v = 3;
       s.bag = (s.bag ?? []).map((i) => modern(i));
-      for (const c of ['knight', 'mage'] as Cls[]) {
+      for (const c of CLASSES) {
         const eq = s.chars?.[c]?.eq;
         for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
       }
@@ -487,7 +495,8 @@ export function load(): Save {
       ...f,
       ...s,
       opts: { ...f.opts, ...s.opts },
-      chars: { knight: { ...f.chars.knight, ...s.chars?.knight }, mage: { ...f.chars.mage, ...s.chars?.mage } },
+      // a save from before a hero existed gets that hero fresh
+      chars: every((c) => ({ ...f.chars[c], ...s.chars?.[c] })),
     };
   } catch {
     return f;

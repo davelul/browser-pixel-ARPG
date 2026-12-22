@@ -497,7 +497,9 @@ export class TitleScene {
   }
   /** Dress the two by the fire in what the player owns. The chosen hero gets the seat closest to the middle. */
   private cast(cls: Cls) {
-    (['knight', 'mage'] as Cls[]).forEach((c) => {
+    this.heroes.forEach((h) => (h.m.group.visible = false));
+    // two seats: the chosen hero, and a friend
+    [cls, cls === 'mage' ? 'knight' : ('mage' as Cls)].forEach((c) => {
       const g = this.gear(c),
         key = g.key,
         seat = c === cls ? 0 : 1,
@@ -514,6 +516,7 @@ export class TitleScene {
         this.heroes.push(h);
         this.group.add(h.m.group);
       }
+      h.m.group.visible = true;
       h.p.set(x, heightAt(x, z), z);
       h.f = f;
     });

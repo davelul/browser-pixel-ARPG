@@ -26,8 +26,16 @@ import {
 } from './heroform';
 import { ringY, oct, M, dark, mix, LE, SKIN, flesh, body, gem, lit, spikes, fur, type G } from './gearkit';
 
-export type Cls = 'knight' | 'mage';
-export type WeaponKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe';
+export type Cls = 'knight' | 'mage' | 'rogue' | 'archer';
+export const CLASSES: readonly Cls[] = ['knight', 'mage', 'rogue', 'archer'];
+export type WeaponKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe' | 'dagger' | 'claw' | 'bow' | 'crossbow';
+/** What each hero can hold. The first is what an empty weapon slot looks and fights like. Daggers and claws come in pairs. */
+export const KINDS: Record<Cls, readonly WeaponKind[]> = {
+  knight: ['sword', 'axe', 'hammer'],
+  mage: ['staff', 'scythe'],
+  rogue: ['dagger', 'claw'],
+  archer: ['bow', 'crossbow'],
+};
 /** Colours baked into a piece of gear. `v` is the family and picks the silhouette, -1 means nothing worn. */
 export interface Look {
   v: number;
@@ -731,12 +739,16 @@ function scythe(L: Look): G {
   if (v === 6) g.push(lit(tor(0.16, 0.012, 18).translate(0, y + 0.1, 0), L, 1.8));
   return merge(g);
 }
-const weapon = (L: Look, cls: Cls): G =>
-  L.uniq || L.v < 0
-    ? cls === 'mage'
-      ? staff(L)
-      : sword(L)
-    : { sword, axe, hammer, staff, scythe }[L.k ?? (cls === 'mage' ? 'staff' : 'sword')](L);
+/** Plain stand-ins until these weapons have models of their own. */
+const dagger = (L: Look): G => sword(L).clone().scale(0.75, 0.55, 0.75);
+const bow = (L: Look): G =>
+  merge([
+    part(new THREE.TorusGeometry(0.62, 0.028, 6, 20, 2.5).rotateZ(-1.25).translate(-0.42, 0, 0).rotateY(-1.571), L.trim, P),
+    part(cyl(0.005, 0.005, 1.17, 4).translate(0, 0, 0.22), '#e8e0d0'),
+    part(cyl(0.034, 0.034, 0.2, 8).translate(0, 0, 0.2), LE, H),
+  ]);
+const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw: dagger, bow, crossbow: bow };
+const weapon = (L: Look, cls: Cls): G => MAKE[(L.uniq || L.v < 0 ? undefined : L.k) ?? KINDS[cls][0]](L);
 
 // ------------------------------------------------------------------ the body under the clothes
 function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
