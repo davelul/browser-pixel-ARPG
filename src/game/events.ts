@@ -4,6 +4,7 @@ import type { Affix } from '../entities/enemy';
 import type { MapId } from '../world/maps';
 import type { PropKind } from '../world/props';
 import type { Element, SynId } from './data';
+import type { FuseId } from './spells';
 
 /** Conditions a hit leaves behind. Seconds, except chill (0..1) and pull (speed). */
 export interface St {
@@ -82,6 +83,8 @@ export type Ev =
   | { t: 'stag'; id: number; d: number }
   | { t: 'tick'; id: number; d: number; p: number; k?: number }
   | { t: 'brk'; id: number }
+  /** Two elements cast after one another made formula k, at level n. */
+  | { t: 'fuse'; p: number; k: FuseId; x: number; z: number; n: number }
   | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
@@ -94,10 +97,11 @@ export type Ev =
   /** A detour was found (0) or emptied (1). */
   | { t: 'side'; i: number; s: number }
   /** Everyone fell: stand up again where place i begins. */
-  | { t: 'again'; i: number }
+  | { t: 'again'; i: number; n: number }
   | { t: 'clear'; n: number }
   | { t: 'win' }
-  | { t: 'lose' }
+  /** `n` is how often the team has fallen before, for heroes who joined along the way. */
+  | { t: 'lose'; n: number }
   /** `re` means the team is already there, so a hero coming back carries on the same trip. */
   | { t: 'map'; id: MapId; tier: number; seed: number; re?: boolean }
   /** Stand here, `s` seconds into the trip. Sent to a hero who joins along the way. */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LAYER, WATER_Y } from '../engine/globals';
 import { depthMat, slashMat, solidMat, zapMat } from '../engine/materials';
-import { part, rnd, seeded } from '../engine/util';
+import { merge, part, PAT, rnd, seeded } from '../engine/util';
 import { heightAt } from '../world/terrain';
 
 export interface SlashOpts {
@@ -36,7 +36,7 @@ export class Slashes {
     n: number,
     private view: () => THREE.Vector3,
   ) {
-    const g = new THREE.PlaneGeometry(1, 1, 40, 1).translate(0.5, 0.5, 0);
+    const g = new THREE.PlaneGeometry(1, 1, 64, 1).translate(0.5, 0.5, 0);
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(g, slashMat());
       m.visible = false;
@@ -218,6 +218,22 @@ interface Spike {
   life: number;
   wait: number;
 }
+/** A cluster of three six-sided crystals, one metre high. */
+const crystal = () => {
+  const one = (r: number, h: number, x: number, z: number, lx: number, lz: number) => {
+    const g = new THREE.CylinderGeometry(r * 0.72, r, h * 0.72, 6, 1),
+      tip = new THREE.ConeGeometry(r * 0.72, h * 0.28, 6, 1).translate(0, h * 0.5, 0);
+    for (const q of [g, tip])
+      q.translate(0, h * 0.36, 0)
+        .rotateX(lx)
+        .rotateZ(lz)
+        .translate(x, 0, z);
+    // The point sits off centre, as if the crystal had grown towards the light
+    const o = { flat: true, emis: 0.22, pat: PAT.CRYSTAL };
+    return [part(g, '#ffffff', o), part(tip, '#ffffff', { ...o, emis: 0.4 })];
+  };
+  return merge([...one(0.15, 1, 0, 0, 0, 0), ...one(0.1, 0.62, 0.13, 0.03, 0.12, -0.38), ...one(0.085, 0.46, -0.1, 0.09, 0.42, 0.3)]);
+};
 const solid = (g: THREE.BufferGeometry, n: number) => {
   const m = new THREE.InstancedMesh(g, solidMat(), n);
   m.setColorAt(0, new THREE.Color());
@@ -250,8 +266,7 @@ export class Chunks {
       p = r.attributes.position;
     for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 1.1, p.getY(i) * 0.7, p.getZ(i) * (0.8 + S() * 0.02));
     this.rm = solid(part(r, '#ffffff', { flat: true }), nr);
-    const k = new THREE.ConeGeometry(0.2, 1, 5).translate(0, 0.5, 0);
-    this.sm = solid(part(k, '#ffffff', { flat: true, emis: 0.35 }), ns);
+    this.sm = solid(crystal(), ns);
     this.group.add(this.rm, this.sm);
   }
   burst(at: THREE.Vector3, n: number, sp: number, up: number, size = 0.13, dir?: number) {

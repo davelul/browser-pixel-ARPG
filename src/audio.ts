@@ -23,6 +23,11 @@ const GROUND: Record<string, string> = {
   grav: 'step_gravel',
   gloed: 'step_stone',
   avgrunn: 'step_stone',
+  frost: 'step_gravel',
+  hav: 'step_mud',
+  sand: 'step_gravel',
+  storm: 'step_stone',
+  krone: 'step_stone',
   title: 'step_grass',
 };
 /** Sounds with a melody keep their pitch; everything else varies a little each time. */

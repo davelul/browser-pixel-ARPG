@@ -119,6 +119,7 @@ const FX: Partial<THREE.ShaderMaterialParameters> = {
   blendEquation: THREE.AddEquation,
 };
 export const fxMat = () => mk(S.fxVert, S.fxFrag, {}, FX);
+export const orbMat = () => mk(S.orbVert, S.orbFrag, {}, FX);
 export const ribbonMat = (col: THREE.Color) => mk(S.ribbonVert, S.ribbonFrag, { uCol: { value: col }, uPow: { value: 0.85 } }, FX);
 export const discMat = (kind: number) =>
   mk(

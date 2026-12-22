@@ -4,9 +4,10 @@ import { beamMat, depthMat, discMat, fxMat, laserMat, ribbonMat, slimeMat, slime
 import { NOISE } from '../engine/shaders';
 import { rnd } from '../engine/util';
 import { heightAt, waterDepth } from '../world/terrain';
+import { Orbs } from './orbs';
 import { Chunks, Slashes, Zaps } from './strike';
 
-export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7, CUT: 8 } as const;
+export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7, CUT: 8, SHARD: 9, GLYPH: 10 } as const;
 /** Ground effect styles, see discFrag. */
 export const DISC = {
   WAVE: 0,
@@ -21,6 +22,9 @@ export const DISC = {
   STRIP: 9,
   LAVA: 10,
   SCORCH: 11,
+  SWIRL: 12,
+  RAYS: 13,
+  HOLD: 14,
 } as const;
 interface P {
   x: number;
@@ -48,6 +52,8 @@ interface P {
   sway: number;
   /** Fixed length to width, for streaks that do not follow their own speed. */
   wide: number;
+  /** 0..1, makes flames, smoke and glyphs differ from each other. */
+  seed: number;
 }
 export type PInit = Partial<Omit<P, 'max'>> & { col?: THREE.Color };
 
@@ -76,6 +82,7 @@ const BLANK: P = {
   ground: false,
   sway: 0,
   wide: 1,
+  seed: 0,
 };
 type FxMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
@@ -119,6 +126,7 @@ export class Particles {
       p.b = o.col.b;
     }
     p.max = p.life;
+    p.seed ||= Math.random();
     this.ps.push(p);
   }
   clear() {
@@ -201,7 +209,7 @@ export class Particles {
       C[n * 4 + 3] = p.a * Math.min(1, (p.life / p.max) * 2.5) * Math.min(1, t * 12 + 0.3);
       D[n * 4] = rot;
       D[n * 4 + 1] = st;
-      D[n * 4 + 2] = p.shape;
+      D[n * 4 + 2] = p.shape + (p.seed - 0.5) * 0.8;
       D[n * 4 + 3] = p.add;
       n++;
     }
@@ -527,6 +535,7 @@ export class Fx {
   slashes: Slashes;
   zaps: Zaps;
   chunks: Chunks;
+  orbs: Orbs;
   private discs: Disc[] = [];
   /** Finished effects wait here to be used again, one shelf per kind of material. */
   private shelf: Record<string, FxMesh[]> = {};
@@ -540,7 +549,8 @@ export class Fx {
     this.slashes = new Slashes(mobile ? 14 : 22, () => G.uView.value);
     this.zaps = new Zaps(mobile ? 10 : 18, () => G.uView.value);
     this.chunks = new Chunks(mobile ? 50 : 110, mobile ? 44 : 90);
-    this.group.add(this.parts.mesh, this.goo.mesh, this.slashes.group, this.zaps.group, this.chunks.group);
+    this.orbs = new Orbs(mobile ? 40 : 72);
+    this.group.add(this.parts.mesh, this.orbs.mesh, this.goo.mesh, this.slashes.group, this.zaps.group, this.chunks.group);
   }
   ripple(x: number, z: number, s: number) {
     this.rip.push(new THREE.Vector4(x, z, 0, Math.min(1.6, s)));
@@ -588,7 +598,8 @@ export class Fx {
     u.uArc.value = o.arc ?? 4;
     u.uRad.value = strip ? (o.len ?? 5) : r;
     m.layers.set(LAYER.FX);
-    m.renderOrder = kind === DISC.CRACK || kind === DISC.SCORCH ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
+    m.renderOrder =
+      kind === DISC.CRACK || kind === DISC.SCORCH || kind === DISC.SWIRL ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
     m.frustumCulled = false;
     this.group.add(m);
     const d: Disc = { m, t: 0, dur, kind, manual: !!o.manual, follow: o.follow };
@@ -651,6 +662,7 @@ export class Fx {
     this.chunks.ground.copy(G.uStoneB.value).lerp(G.uDirtA.value, 0.45);
     this.chunks.update(dt);
     this.parts.update(dt);
+    this.orbs.update(dt);
     this.discs = this.discs.filter((d) => {
       d.t += dt;
       if (d.t >= d.dur) {
@@ -660,7 +672,7 @@ export class Fx {
       if (d.follow) d.m.position.set(d.follow.x, Math.max(heightAt(d.follow.x, d.follow.z), WATER_Y) + 0.05, d.follow.z);
       if (!d.manual)
         d.m.material.uniforms.uK.value =
-          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING && d.kind !== DISC.SCORCH
+          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING && d.kind !== DISC.SCORCH && d.kind !== DISC.RAYS
             ? Math.min(1, d.t * 5, (d.dur - d.t) * 3)
             : d.t / d.dur;
       return true;
@@ -696,17 +708,20 @@ export class Fx {
     const c = new THREE.Color(1, 1, 1);
     const own = [this.disc(DISC.WAVE, at, 1, 0.01, c), this.disc(DISC.STRIP, at, 1, 0.01, c)];
     this.parts.add({ x: at.x, y: at.y, z: at.z, life: 1 });
+    this.orbs.add({ kind: 0, x: at.x, y: at.y, z: at.z, size: 0.1, col: c });
     this.goo.spray(at, 1, c, 0, 0);
     this.splat.add(at.x, at.z, 0.01, c);
     const l = this.laser(c, 0.1),
       b = this.beam(c);
     l.b.copy(at).setY(1);
     this.parts.update(0.001);
+    this.orbs.update(0.001);
     this.goo.update(0.001);
     return () => {
       this.drop(l);
       this.drop({ m: b });
       this.parts.clear();
+      this.orbs.clear();
       this.goo.clear();
       this.splat.clear();
       // Only what was made here: the place itself may already have discs that should stay.
@@ -737,6 +752,7 @@ export class Fx {
     this.slashes.clear();
     this.zaps.clear();
     this.chunks.clear();
+    this.orbs.clear();
     this.splat.clear();
   }
   /** Air life that gives each place its mood. */
@@ -864,6 +880,159 @@ export class Fx {
         });
       if (on(6))
         p.add({ x: x(), y: 6, z: z(), vx: 0.4, vy: -0.7, sway: 0.6, life: 7, s0: 0.06, s1: 0.06, add: 0, r: 0.16, g: 0.14, b: 0.14 });
+    } else if (kind === 'snow') {
+      if (on(70))
+        p.add({
+          x: x(),
+          y: rnd(3, 7),
+          z: z(),
+          vx: 0.7,
+          vy: rnd(-1.4, -0.7),
+          sway: 0.7,
+          life: 7,
+          s0: rnd(0.05, 0.1),
+          s1: 0.05,
+          add: 0,
+          r: 0.75,
+          g: 0.85,
+          b: 0.95,
+          a: 0.85,
+          ground: true,
+        });
+      if (on(1.4))
+        p.add({
+          x: x(),
+          y: 0.3,
+          z: z(),
+          vx: 2.4,
+          vz: 0.5,
+          life: 4,
+          s0: 2,
+          s1: 4.5,
+          shape: SHAPE.PUFF,
+          add: 0.3,
+          r: 0.2,
+          g: 0.25,
+          b: 0.3,
+          a: 0.22,
+        });
+    } else if (kind === 'sea') {
+      if (on(15))
+        p.add({
+          x: x(),
+          y: 0.1,
+          z: z(),
+          vy: rnd(0.5, 1.2),
+          sway: 0.6,
+          life: rnd(2, 4),
+          s0: rnd(0.04, 0.1),
+          s1: 0.09,
+          r: 0.35,
+          g: 1.1,
+          b: 1.2,
+          a: 0.6,
+        });
+      if (on(7))
+        p.add({ x: x(), y: rnd(0.5, 3), z: z(), vx: 0.2, sway: 0.5, life: rnd(3, 6), s0: 0.05, s1: 0.03, r: 0.4, g: 1.9, b: 1.5, a: 0.7 });
+    } else if (kind === 'dust') {
+      if (on(30))
+        p.add({
+          x: x(),
+          y: rnd(0.1, 2.2),
+          z: z(),
+          vx: rnd(1.2, 2.6),
+          vz: rnd(-0.6, 0.1),
+          sway: 0.3,
+          life: rnd(2, 4),
+          s0: 0.05,
+          s1: 0.03,
+          r: 1.2,
+          g: 0.85,
+          b: 0.4,
+          a: 0.6,
+        });
+      if (on(1.6))
+        p.add({
+          x: x(),
+          y: 0.4,
+          z: z(),
+          vx: 2.6,
+          vz: -0.5,
+          life: 4.5,
+          s0: 2,
+          s1: 5,
+          shape: SHAPE.PUFF,
+          add: 0.25,
+          r: 0.26,
+          g: 0.18,
+          b: 0.09,
+          a: 0.2,
+        });
+    } else if (kind === 'storm') {
+      if (on(30))
+        p.add({
+          x: x(),
+          y: rnd(0.4, 5),
+          z: z(),
+          vx: rnd(4, 7),
+          vy: rnd(-0.6, 0.2),
+          vz: rnd(-1.8, -0.8),
+          life: rnd(1.2, 2.2),
+          s0: 0.05,
+          s1: 0.03,
+          r: 0.7,
+          g: 0.9,
+          b: 1.4,
+          a: 0.55,
+        });
+      if (on(1.6))
+        p.add({
+          x: x(),
+          y: rnd(0, 0.8),
+          z: z(),
+          vx: 3,
+          vz: -0.8,
+          life: 4,
+          s0: 2.5,
+          s1: 5,
+          shape: SHAPE.PUFF,
+          add: 0.3,
+          r: 0.12,
+          g: 0.14,
+          b: 0.2,
+          a: 0.3,
+        });
+    } else if (kind === 'gold') {
+      if (on(20))
+        p.add({
+          x: x(),
+          y: rnd(0.2, 4.5),
+          z: z(),
+          vy: rnd(-0.25, 0.12),
+          sway: 0.4,
+          life: rnd(3, 6),
+          s0: 0.05,
+          s1: 0.03,
+          r: 2.0,
+          g: 1.35,
+          b: 0.5,
+          a: 0.6,
+        });
+      if (on(1.2))
+        p.add({
+          x: x(),
+          y: rnd(0.2, 0.8),
+          z: z(),
+          life: 6,
+          s0: 2.4,
+          s1: 4.6,
+          shape: SHAPE.PUFF,
+          add: 0.2,
+          r: 0.05,
+          g: 0.04,
+          b: 0.07,
+          a: 0.4,
+        });
     } else if (kind === 'void') {
       if (on(24))
         p.add({

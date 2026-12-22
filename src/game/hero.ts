@@ -44,7 +44,11 @@ export class Hero implements Victim {
   solid = true;
   guard = 1;
   private brk = true;
-  buff = { rune: 0, shout: 0, blood: 0, haste: 0, rip: 0, chain: 0, revenge: 0, avatar: 0 };
+  buff = { rune: 0, shout: 0, blood: 0, haste: 0, rip: 0, chain: 0, revenge: 0, avatar: 0, parry: 0, rite: 0, ragna: 0, rime: 0 };
+  /** Form of each ability in use, known on every machine because it travels with the cast. */
+  forms: Record<string, number> = {};
+  /** What life-giving hits can still give. It fills up slowly, so a crowd is no fountain. */
+  private well = 0.05;
   /** Hit stop for one body only, used in co-op where time itself cannot stop. */
   stall = 0;
   pactT = 0;
@@ -145,6 +149,13 @@ export class Hero implements Victim {
     this.steer = 0;
   }
 
+  sip(k: number) {
+    if (!this.mine) return;
+    k = Math.min(k, this.well);
+    this.well -= k;
+    if (k > 0.0005) this.g.healMe(this.max * k, true);
+  }
+
   // ---- being hit. Only the owner's machine ever calls these.
   hurt(dmg: number, x: number, z: number, kb: number, h: Haz) {
     return this.g.hurtHero(this, dmg, x, z, kb, h);
@@ -173,6 +184,7 @@ export class Hero implements Victim {
       b[k] = Math.max(0, b[k] - dt);
     }
     this.inv -= dt;
+    this.well = Math.min(0.05, this.well + dt * 0.025);
     this.slowT -= dt;
     this.standCd -= dt;
     this.flowT -= dt;

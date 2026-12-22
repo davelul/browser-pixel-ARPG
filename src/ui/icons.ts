@@ -3,14 +3,15 @@ import type { Pipeline } from '../engine/pipeline';
 import { solidMat, solidUniforms } from '../engine/materials';
 import { pieceGeo, type Cls, type Gear } from '../entities/gear';
 import { HeroModel } from '../entities/heromodel';
-import { look, type Item } from '../game/items';
+import { GOODS, look, type Item } from '../game/items';
+import { spellIcons } from './spellicons';
 
 type X = CanvasRenderingContext2D;
 /** Icons are drawn on a grid of S, with FINE pixels to each step. */
 const S = 32,
   FINE = 4,
   ITEM = 144,
-  HERO = 400,
+  HERO = 560,
   cache = new Map<string, string>();
 const grad = (x: X, a: string, b: string, y0 = 4, y1 = 28) => {
   const g = x.createLinearGradient(0, y0, 0, y1);
@@ -808,6 +809,7 @@ const DRAW: Record<string, (x: X) => void> = {
     poly(x, grad(x, '#ffb8e8', '#c83a9a', 14, 30), 16, 14, 23, 21, 16, 30, 9, 21);
   },
 };
+Object.assign(DRAW, spellIcons({ grad, poly, disc, line, arc, flame, blade, star, flake, bolt }));
 /** A dark rim round whatever is in the picture, so it reads on any background. */
 function rim(c: HTMLCanvasElement, w: number): HTMLCanvasElement {
   const o = document.createElement('canvas');
@@ -822,6 +824,196 @@ function rim(c: HTMLCanvasElement, w: number): HTMLCanvasElement {
   x.drawImage(c, 0, 0);
   return o;
 }
+const tone = (c: string, k: number) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(
+        Math.max(
+          0,
+          Math.min(255, k < 0 ? parseInt(c.slice(i, i + 2), 16) * (1 + k) : 255 - (255 - parseInt(c.slice(i, i + 2), 16)) * (1 - k)),
+        ),
+      )
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
+const orb = (x: X, c: string, r = 11) => {
+  disc(x, tone(c, -0.5), 16, 17, r + 0.8);
+  disc(x, grad(x, tone(c, 0.35), tone(c, -0.25)), 16, 16, r);
+  disc(x, '#ffffff', 16 - r * 0.35, 16 - r * 0.4, r * 0.26, r * 0.18);
+};
+const shard = (x: X, c: string) => {
+  poly(x, grad(x, tone(c, 0.5), c), 17, 2, 24, 13, 20, 30, 15, 30);
+  poly(x, grad(x, c, tone(c, -0.45)), 17, 2, 10, 12, 11, 27, 15, 30);
+  poly(x, tone(c, 0.7), 17, 4, 17, 20, 14, 12);
+};
+const sack = (x: X, c: string) => {
+  disc(x, tone(c, -0.45), 16, 20, 11, 10);
+  disc(x, grad(x, tone(c, 0.2), tone(c, -0.3), 10, 30), 16, 19, 10.5, 9.5);
+  poly(x, tone(c, 0.15), 10, 4, 22, 4, 19, 11, 13, 11);
+  line(x, '#ffd86a', 2, 12, 11, 20, 11);
+};
+const plate = (x: X, c: string) => {
+  poly(x, tone(c, -0.5), 4, 13, 16, 7, 28, 13, 28, 20, 16, 27, 4, 20);
+  poly(x, grad(x, tone(c, 0.45), c, 7, 20), 4, 12, 16, 6, 28, 12, 16, 19);
+  line(x, tone(c, -0.3), 1.4, 10, 12, 16, 9, 22, 12, 16, 15, 10, 12);
+};
+const claw = (x: X, c: string) => {
+  x.fillStyle = grad(x, tone(c, 0.55), tone(c, -0.35));
+  x.beginPath();
+  x.moveTo(6, 27);
+  x.bezierCurveTo(4, 14, 14, 5, 27, 3);
+  x.bezierCurveTo(22, 12, 21, 19, 18, 28);
+  x.closePath();
+  x.fill();
+  poly(x, tone(c, -0.5), 5, 24, 19, 25, 18, 30, 6, 29);
+};
+const SHAPE = { orb, shard, sack, plate, claw };
+/** Things to sell that deserve more than a tinted shape. */
+const GOOD: Record<string, (x: X, c: string) => void> = {
+  kronetagg: (x, c) => {
+    poly(x, grad(x, tone(c, 0.5), tone(c, -0.35)), 16, 1, 22, 22, 28, 27, 5, 29, 10, 21);
+    disc(x, '#ff5a6a', 16, 20, 3);
+  },
+  lyshatt: (x, c) => {
+    poly(x, grad(x, '#f4f0dc', '#a8b8a0', 14, 30), 13, 15, 19, 15, 21, 30, 11, 30);
+    x.fillStyle = grad(x, tone(c, 0.5), tone(c, -0.35), 3, 18);
+    x.beginPath();
+    x.arc(16, 17, 13, Math.PI, 0);
+    x.fill();
+    for (const [a, b, r] of [
+      [11, 12, 2],
+      [18, 8, 2.4],
+      [23, 14, 1.6],
+    ])
+      disc(x, '#eaffff', a, b, r);
+  },
+  moderrot: (x, c) => {
+    arc(x, tone(c, -0.35), 6, 16, 17, 9, 0.6, 5.6);
+    arc(x, c, 4, 16, 16.5, 9, 0.6, 5.6);
+    arc(x, tone(c, 0.3), 3, 17, 17, 3.4, 2, 7);
+  },
+  fingerbein: (x, c) => {
+    line(x, tone(c, -0.4), 7, 9, 24, 23, 9);
+    for (const [a, b] of [
+      [7, 22],
+      [11, 26],
+      [21, 6],
+      [26, 11],
+    ])
+      disc(x, tone(c, 0.2), a, b, 4);
+    line(x, tone(c, 0.3), 4.5, 9, 24, 23, 9);
+  },
+  gravmynt: (x, c) => {
+    disc(x, tone(c, -0.5), 16, 17, 12);
+    disc(x, grad(x, tone(c, 0.4), c), 16, 16, 11.5);
+    disc(x, tone(c, -0.3), 16, 16, 8);
+    star(x, tone(c, 0.5), 16, 16, 7, 4, 0.4);
+  },
+  klokkekolv: (x, c) => {
+    line(x, tone(c, -0.3), 4, 16, 4, 16, 20);
+    line(x, tone(c, 0.3), 1.6, 15, 4, 15, 19);
+    orb(x, c, 0.1);
+    disc(x, grad(x, tone(c, 0.3), tone(c, -0.45), 15, 30), 16, 22.5, 7.5);
+    arc(x, tone(c, 0.1), 2.4, 16, 5, 3, 0, 6.3);
+  },
+  slagg: (x, c) => {
+    poly(x, '#3a2a2a', 4, 20, 9, 8, 19, 4, 28, 13, 27, 25, 14, 29);
+    line(x, c, 3, 8, 20, 14, 15, 13, 9);
+    line(x, tone(c, 0.5), 2, 14, 15, 22, 18, 21, 25);
+    line(x, c, 2, 22, 18, 25, 13);
+  },
+  smedhjerte: (x, c) => {
+    plate(x, c);
+    line(x, '#ff8a2a', 2.4, 16, 9, 16, 16);
+    line(x, '#ff8a2a', 2.4, 12, 12.5, 20, 12.5);
+  },
+  skyggetrad: (x, c) => {
+    poly(x, '#8a5a30', 7, 4, 25, 4, 25, 8, 7, 8);
+    poly(x, '#6a4020', 7, 25, 25, 25, 25, 29, 7, 29);
+    poly(x, grad(x, tone(c, 0.2), tone(c, -0.4)), 9, 8, 23, 8, 23, 25, 9, 25);
+    for (let i = 0; i < 4; i++) line(x, tone(c, 0.35), 1.2, 9, 12 + i * 4, 23, 10 + i * 4);
+  },
+  stirrestein: (x, c) => {
+    orb(x, c, 12);
+    disc(x, '#fff6e8', 16, 16, 8, 5);
+    disc(x, '#1a0a1a', 16, 16, 2.6, 4.6);
+  },
+  pupill: (x, c) => {
+    orb(x, '#f4e4e4', 13);
+    disc(x, tone(c, 0), 16, 16, 7.5);
+    disc(x, '#1a0a12', 16, 16, 3.8);
+    disc(x, '#ffffff', 13.5, 13, 1.8);
+  },
+  mammutspenne: (x, c) => {
+    line(x, tone(c, -0.45), 3, 4, 27, 28, 5);
+    arc(x, tone(c, -0.3), 5, 16, 16, 9, 0, 6.3);
+    arc(x, tone(c, 0.35), 2.4, 16, 15.5, 9, 0, 6.3);
+    arc(x, c, 2.4, 13, 16, 4, 0.8, 5.5);
+    arc(x, c, 2.4, 19, 16, 4, 3.9, 8.6);
+  },
+  korallkvist: (x, c) => {
+    for (const w of [
+      [5, -0.35],
+      [3, 0.25],
+    ] as const) {
+      const q = tone(c, w[1]);
+      line(x, q, w[0], 16, 29, 16, 17, 9, 11, 9, 5);
+      line(x, q, w[0], 16, 17, 21, 12, 20, 4);
+      line(x, q, w[0], 20, 13, 26, 10);
+      line(x, q, w[0], 11, 13, 5, 14);
+    }
+  },
+  krakenblekk: (x, c) => {
+    sack(x, c);
+    disc(x, '#10202c', 16, 20, 4, 5.2);
+    poly(x, '#10202c', 12.6, 18, 16, 11, 19.4, 18);
+  },
+  skarabe: (x, c) => {
+    for (const y of [11, 17, 23]) line(x, '#8a6a2a', 2, 4, y + 2, 9, y, 23, y, 28, y + 2);
+    disc(x, tone(c, -0.45), 16, 18, 9, 11);
+    disc(x, grad(x, tone(c, 0.35), tone(c, -0.2)), 16, 17.5, 8.4, 10.4);
+    disc(x, '#ffd86a', 16, 7, 5, 3.6);
+    line(x, tone(c, -0.5), 1.5, 16, 10, 16, 28);
+  },
+  ormeskjell: (x, c) => {
+    for (const [a, b] of [
+      [16, 9],
+      [10, 17],
+      [22, 17],
+      [16, 25],
+    ]) {
+      disc(x, tone(c, -0.5), a, b, 7, 6.4);
+      disc(x, grad(x, tone(c, 0.5), tone(c, -0.15), b - 6, b + 6), a, b - 1, 6, 5.4);
+    }
+  },
+  tordenfjar: (x, c) => {
+    x.fillStyle = grad(x, tone(c, 0.5), tone(c, -0.3));
+    x.beginPath();
+    x.moveTo(8, 25);
+    x.bezierCurveTo(5, 12, 14, 4, 27, 3);
+    x.bezierCurveTo(28, 15, 21, 25, 8, 25);
+    x.fill();
+    line(x, '#ffffff', 1.8, 5, 29, 10, 22, 24, 6);
+  },
+  lynglass: (x, c) => poly(x, grad(x, '#ffffff', c), 19, 2, 8, 17, 14, 17, 11, 30, 25, 13, 18, 13, 23, 2),
+  kongssegl: (x, c) => {
+    line(x, '#c8a050', 5, 12, 20, 9, 30);
+    line(x, '#c8a050', 5, 20, 20, 23, 30);
+    star(x, tone(c, -0.35), 16, 14, 12.5, 11, 0.86);
+    disc(x, grad(x, tone(c, 0.25), c), 16, 13.5, 9);
+    star(x, tone(c, -0.4), 16, 13.5, 6, 5, 0.45);
+  },
+  tomkrone: (x, c) => {
+    poly(x, grad(x, tone(c, 0.4), tone(c, -0.4)), 3, 9, 10, 16, 16, 4, 22, 16, 29, 9, 26, 27, 6, 27);
+    poly(x, '#1a1420', 9, 20, 23, 20, 22, 24, 10, 24);
+  },
+};
+const good = (id: string) => (x: X) => {
+  const q = GOODS[id];
+  (GOOD[id] ?? SHAPE[q?.shape ?? 'sack'])(x, q?.col ?? '#b08a5a');
+};
 export function icon(n: string): string {
   const hit = cache.get(n);
   if (hit) return hit;
@@ -829,7 +1021,7 @@ export function icon(n: string): string {
   c.width = c.height = S * FINE;
   const x = c.getContext('2d')!;
   x.scale(FINE, FINE);
-  (DRAW[n] ?? DRAW.star)(x);
+  (n.startsWith('good-') ? good(n.slice(5)) : (DRAW[n] ?? DRAW.star))(x);
   const u = rim(c, FINE * 0.9).toDataURL();
   cache.set(n, u);
   return u;
@@ -903,7 +1095,7 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = paint(pipe.sprite(g, HERO, 1.2), HERO);
+  const r = paint(pipe.sprite(g, HERO, 1.14), HERO);
   h.dispose();
   cache.set(key, r);
   return r;
@@ -918,13 +1110,16 @@ function paint(px: Uint8Array, n: number) {
     for (let i = 0; i < n; i++) {
       const s = (j * n + i) * 4,
         t = ((n - 1 - j) * n + i) * 4;
-      if (px[s + 3] > 20) {
-        o[t] = LUM[px[s]];
-        o[t + 1] = LUM[px[s + 1]];
-        o[t + 2] = LUM[px[s + 2]];
-        o[t + 3] = 255;
+      const a = px[s + 3];
+      if (a > 20) {
+        // Edges are mixed with nothing, so take that share out again
+        const q = 255 / a;
+        o[t] = LUM[Math.min(255, Math.round(px[s] * q))];
+        o[t + 1] = LUM[Math.min(255, Math.round(px[s + 1] * q))];
+        o[t + 2] = LUM[Math.min(255, Math.round(px[s + 2] * q))];
+        o[t + 3] = a;
       }
     }
   x.putImageData(d, 0, 0);
-  return rim(cv, n / 70).toDataURL();
+  return rim(cv, n / 110).toDataURL();
 }

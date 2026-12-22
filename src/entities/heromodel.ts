@@ -16,11 +16,11 @@ const dir = (deg: number, out = V()) => out.set(-Math.sin(deg * RAD), 0, Math.co
 /** Small verlet cloth used for the cape. */
 class Cape {
   mesh: THREE.Mesh;
-  private W = 7;
-  private H = 9;
+  private W = 9;
+  private H = 12;
   private p: THREE.Vector3[] = [];
   private q: THREE.Vector3[] = [];
-  private rest = 0.105;
+  private rest = 0.0764;
   private init = false;
   private pos: THREE.BufferAttribute;
   private len = 1;
@@ -69,7 +69,7 @@ class Cape {
       for (let i = 0; i < p.length; i++) {
         const u = (i % W) / (W - 1),
           v = Math.floor(i / W);
-        p[i].lerpVectors(l, r, u).addScaledVector(back, v * 0.03);
+        p[i].lerpVectors(l, r, u).addScaledVector(back, v * 0.022);
         p[i].y -= v * rest;
         q[i].copy(p[i]);
       }
@@ -97,7 +97,7 @@ class Cape {
         p[i].x += (1.5 + g * 1.3) * h * h;
         p[i].addScaledVector(back, (1.8 + g * 1.1) * h * h);
       }
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 4; k++) {
         for (let x = 0; x < W; x++) {
           const u = x / (W - 1);
           p[x].lerpVectors(l, r, u).addScaledVector(back, Math.sin(u * 3.14) * 0.05);
@@ -106,13 +106,13 @@ class Cape {
           for (let x = 0; x < W; x++) {
             const i = y * W + x;
             if (y) link(i - W, i, this.rag && y === H - 1 ? rest * (x % 2 ? 0.25 : 1.7) : rest);
-            if (x && y) link(i - 1, i, 0.062 + y * 0.0062);
+            if (x && y) link(i - 1, i, 0.0465 + y * 0.0034);
           }
         for (let i = W; i < p.length; i++) {
           const e = p[i];
           d.set(e.x - ctr.x, 0, e.z - ctr.z);
           const m = d.dot(back),
-            min = 0.17 + Math.floor(i / W) * 0.008 * (this.len < 1 ? 2.4 : 1);
+            min = 0.17 + Math.floor(i / W) * 0.0058 * (this.len < 1 ? 2.4 : 1);
           if (m < min) e.addScaledVector(back, (min - m) * 0.6);
           if (e.y < flo) e.y = flo;
         }
@@ -154,6 +154,16 @@ export class HeroModel {
   private sway = new THREE.Vector2();
   private swayV = new THREE.Vector2();
   private lastV = V();
+  /** The speed of each channel, so a blow carries on into whatever comes next. */
+  private mom = Object.fromEntries(CH.map((c) => [c, 0])) as Pose;
+  /** The body trails behind its own feet when it starts, stops and turns. */
+  private slow = V();
+  private turn = 0;
+  private lastF = NaN;
+  /** Knees that give after a landing. */
+  private dip = 0;
+  private dipV = 0;
+  private air = 0;
   tip = V();
   base = V();
   foot = [V(), V()];
@@ -210,6 +220,7 @@ export class HeroModel {
       this.pose.spin = w(this.pose.spin);
       if (Math.abs(this.pose.spin) > 179) this.pose.spin = 0;
       this.pose.sa = w(this.pose.sa);
+      this.mom.spin = 0;
     }
     this.clip = null;
   }
@@ -247,12 +258,32 @@ export class HeroModel {
       inv = sp > 0.1 ? 1 / sp : 0,
       dx = fx * inv,
       dz = fz * inv;
+    // Weight: lean into a start, sit back in a stop, bank through a turn
+    this.slow.lerp(vel, damp(6.5, dt));
+    const gx = vel.x - this.slow.x,
+      gz = vel.z - this.slow.z,
+      push = clamp(gx * s + gz * c, -4, 4),
+      side = clamp(gx * c - gz * s, -4, 4),
+      df = Number.isNaN(this.lastF) ? 0 : ((((facing - this.lastF) % 6.2832) + 9.4248) % 6.2832) - 3.1416;
+    this.lastF = facing;
+    this.turn += (clamp(df / Math.max(dt, 1e-3), -8, 8) - this.turn) * damp(8, dt);
+    const still = 1 - mv,
+      free = this.clip ? 0.3 : 1;
+    if (!this.clip) {
+      // Nobody stands like a post: shift from foot to foot and look around
+      const w = Math.sin(this.time * 0.62) + Math.sin(this.time * 0.23 + 1) * 0.6;
+      tgt.hx += w * 0.02 * still;
+      tgt.tr += w * 1.5 * still;
+      tgt.hy -= Math.abs(w) * 0.006 * still;
+      tgt.head += (Math.sin(this.time * 0.41) + Math.sin(this.time * 0.97 + 2) * 0.5) * 7 * still;
+      tgt.sa += Math.sin(this.time * 0.8) * 2.5 * still;
+    }
     if (!this.clip && mv > 0.02) {
       const sw = Math.sin(this.phase * 6.283);
-      tgt.tp = lerp(tgt.tp, 7 + 15 * dz, mv);
+      tgt.tp = lerp(tgt.tp, 7 + 14 * dz + Math.cos(this.phase * 12.566) * 2.2, mv);
       tgt.tr = -10 * dx * mv;
-      tgt.ty = lerp(tgt.ty, 6 + sw * 13, mv);
-      tgt.head = lerp(tgt.head, -sw * 9, mv);
+      tgt.ty = lerp(tgt.ty, 6 + sw * 16, mv);
+      tgt.head = lerp(tgt.head, -sw * 11, mv);
       if (mage) {
         tgt.ha = lerp(tgt.ha, 84 - sw * 12, mv);
         tgt.hr = lerp(tgt.hr, 0.42, mv);
@@ -285,8 +316,34 @@ export class HeroModel {
       }
       if (this.clip === 'die') k = 20;
     }
-    const a = damp(k, dt);
-    for (const ch of CH) p[ch] += (tgt[ch] - p[ch]) * a;
+    tgt.tp += push * 4.2 * free;
+    tgt.tr -= (side * 3 + this.turn * 2 * mv) * free;
+    tgt.head -= this.turn * 2.6 * free;
+    const a = damp(k, dt),
+      m = this.mom;
+    if (this.clip) {
+      for (const ch of CH) {
+        const d = (tgt[ch] - p[ch]) * a;
+        p[ch] += d;
+        m[ch] = dt > 0 ? d / dt : 0;
+      }
+    } else {
+      // A soft spring: the body swings a little past its mark and settles
+      const w = 12.5,
+        n = Math.max(1, Math.ceil(dt / 0.02)),
+        h = dt / n;
+      for (let i = 0; i < n; i++)
+        for (const ch of CH) {
+          m[ch] += ((tgt[ch] - p[ch]) * w * w - m[ch] * 1.45 * w) * h;
+          p[ch] += m[ch] * h;
+        }
+    }
+    if (p.ly < 0) p.ly = 0;
+    if (p.ry < 0) p.ry = 0;
+    if (this.air > 0.25 && this.lift < 0.05) this.dipV += Math.min(4.2, 1.6 + this.air * 1.6);
+    this.air = this.lift < 0.05 ? 0 : Math.max(this.air, this.lift);
+    this.dipV += (-this.dip * 190 - this.dipV * 17) * Math.min(dt, 0.03);
+    this.dip = clamp(this.dip + this.dipV * Math.min(dt, 0.03), -0.06, 0.24);
     this.flinch *= Math.exp(-9 * dt);
     this.u.uFlash.value *= Math.exp(-14 * dt);
 
@@ -294,7 +351,11 @@ export class HeroModel {
     const stride = (0.62 + mv * 0.42) * (mage ? 0.8 : 1),
       old = this.phase;
     this.phase = (this.phase + (sp / (stride * 2)) * dt) % 1;
-    const bob = Math.abs(Math.sin(this.phase * 6.283)) * 0.055 * mv;
+    const wave = this.phase * 6.283,
+      gait = this.clip && this.clip !== 'charge' ? mv * 0.4 : mv,
+      bob = (0.5 - 0.5 * Math.cos(wave * 2)) * 0.052 * gait,
+      swayX = Math.sin(wave) * 0.024 * gait,
+      pitch = [0, 0];
     const fw =
       this.lift > 0.1
         ? 0
@@ -311,8 +372,18 @@ export class HeroModel {
       else {
         const w = (f - 0.5) * 2;
         u = -0.5 + w * w * (3 - 2 * w);
-        h = Math.sin(w * Math.PI) * 0.24;
+        h = Math.sin(w ** 0.72 * Math.PI) * (0.22 + 0.1 * Math.max(0, dz) * mv);
       }
+      // Heel first, then flat, then off the toes
+      const S = (q: number) => {
+          q = clamp(q, 0, 1);
+          return q * q * (3 - 2 * q);
+        },
+        roll =
+          f < 0.5
+            ? -0.38 * (1 - S(f * 7)) + 0.7 * S((f - 0.3) * 5)
+            : lerp(0.7, 1.05, S((f - 0.5) * 6)) * (1 - S((f - 0.62) * 4)) - 0.38 * S((f - 0.72) * 3.6);
+      pitch[L ? 0 : 1] = roll * fw * (0.35 + 0.65 * Math.max(0, dz)) * mv;
       // +X is the hero's left
       const X = -bx,
         wx = -side * 0.12 + dx * u * stride,
@@ -339,8 +410,17 @@ export class HeroModel {
     root.rotation.set(0, facing - p.spin * RAD, 0);
     root.scale.setScalar(this.size);
     root.updateMatrixWorld();
-    const hip = V(-p.hx, p.hy - bob - this.flinch * 0.05, p.hz - this.flinch * 0.06),
-      hq = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.tp * 0.22 * RAD, -p.ty * 0.42 * RAD, p.roll * RAD, 'YXZ'));
+    const lead = clamp(m.ty * 0.014, -16, 16) * (this.clip ? 1 : 0.4),
+      hip = V(-p.hx + swayX, p.hy - bob - this.flinch * 0.05 - this.dip, p.hz - this.flinch * 0.06),
+      hq = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(
+          p.tp * 0.22 * RAD,
+          // The hips go before the shoulders in a blow, and against them in a run
+          (-(p.ty + lead) * 0.42 + Math.sin(wave) * 13 * gait) * RAD,
+          (p.roll - Math.sin(wave) * 4.5 * gait) * RAD,
+          'YXZ',
+        ),
+      );
     const skirt = mage
       ? new THREE.Quaternion().setFromEuler(
           new THREE.Euler(
@@ -352,7 +432,7 @@ export class HeroModel {
         )
       : hq;
     const tq = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler((p.tp - this.flinch * 22) * RAD, -p.ty * RAD, (p.tr + p.roll) * RAD, 'YXZ'),
+        new THREE.Euler((p.tp - this.flinch * 22 + this.dip * 95) * RAD, -p.ty * RAD, (p.tr + p.roll) * RAD, 'YXZ'),
       ),
       chest = (x: number, y: number, z: number) =>
         V(x, y, z)
@@ -362,12 +442,13 @@ export class HeroModel {
     const one = V(1, 1, 1),
       set = (n: string, at: THREE.Vector3, q: THREE.Quaternion) => this.body.mats[this.body.index[n]].compose(at, q, one);
     set('hips', hip, skirt);
-    set('torso', chest(0, 0, 0), tq);
+    // The chest fills and empties, faster when there has been running
+    this.body.mats[this.body.index.torso].compose(chest(0, 0, 0), tq, V(1 + br * 0.007, 1 + br * 0.004, 1 + br * (0.014 + mv * 0.01)));
     set(
       'head',
       chest(0, 0.55, 0.01),
       new THREE.Quaternion().setFromEuler(
-        new THREE.Euler((p.tp * 0.35 - this.flinch * 25) * RAD, (-p.ty * 0.5 - p.head) * RAD, p.tr * 0.5 * RAD, 'YXZ'),
+        new THREE.Euler((p.tp * 0.35 - this.flinch * 25 + this.dip * 60) * RAD, (-p.ty * 0.5 - p.head) * RAD, p.tr * 0.5 * RAD, 'YXZ'),
       ),
     );
     const w = mage ? 0.235 : 0.275,
@@ -420,13 +501,14 @@ export class HeroModel {
         an = f.clone(),
         wp = root.localToWorld(f.clone()),
         gy = this.lift > 0.05 ? 0 : heightAt(wp.x, wp.z) - pos.y;
-      an.y += 0.09 + clamp(gy, -0.4, 0.4);
+      const up = pitch[i];
+      an.y += 0.09 + clamp(gy, -0.4, 0.4) + Math.max(0, up) * 0.085;
       this.reach(h, an, 0.83);
       this.limb('th' + k2, 'sh' + k2, h, an, 0.42, 0.42, V(sd * 0.18, 0, 1));
       set(
         'ft' + k2,
-        an.clone().add(V(0, -0.09, 0)),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(f.y * 2.2, 0, 0.8), sd * 0.16, 0)),
+        an.clone().add(V(0, -0.09 - Math.max(0, up) * 0.02, 0)),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(clamp(up + (1 - fw) * clamp(f.y * 2.2, 0, 0.8), -0.5, 1.1), sd * 0.16, 0)),
       );
       this.foot[i].copy(wp);
     });

@@ -2,7 +2,8 @@ import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
-import { spent, ULT } from '../game/data';
+import { ABILITIES, spent } from '../game/data';
+import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
@@ -92,7 +93,7 @@ export class Hud {
         a0: g.char.slots[0],
         a1: g.char.slots[1],
         a2: g.char.slots[2],
-        ult: ULT[g.save.cls],
+        ult: ultOf(g.char, g.save.cls),
         potion: 'potion',
         heavy: melee(g.me) ? 'heavy' : 'ray',
         attack: mage ? 'staff' : 'attack',
@@ -289,10 +290,18 @@ export class Hud {
     slot('dash', h.dashes > 0 ? 0 : h.dashT, 1.05, h.dashes > 1 ? `${h.dashes}` : '');
     c.slots.forEach((id, i) => {
       if (!id) return;
-      const l = h.cd[id] ?? 0;
-      slot('a' + i, l, cooldown(id, h.sheet.rank(id), h.sheet.s.cdr), l > 0.95 ? `${Math.ceil(l)}` : '');
+      const f = formOf(c, id),
+        n = chargesOf(id, f),
+        T = cooldown(id, h.sheet.rank(id), h.sheet.s.cdr) * formCd(id, f),
+        cd = h.cd[id] ?? 0,
+        l = Math.max(0, cd - T * (n - 1)),
+        left = n - Math.ceil(cd / T - 0.001);
+      slot('a' + i, l, T, l > 0.95 ? `${Math.ceil(l)}` : n > 1 && left > 0 ? `${left}` : '');
+      // Lights up when this ability would finish a formula
+      const k = g.spark && g.time - g.spark.at < FUSE_WINDOW && g.time - g.fuseAt > FUSE_REST && fuseOf(g.spark.el, ABILITIES[id].el);
+      this.set('fz' + i, !!k && l <= 0, () => $(`#acts [data-act=a${i}]`).classList.toggle('sp-fuse', !!k && l <= 0));
     });
-    const herbs = Math.floor(s.mats.herb / 3);
+    const herbs = g.drinks;
     slot('potion', Math.max(0, g.control.potionCd), 6, `${herbs}`);
     this.set('po', herbs > 0, () => $('#potion').classList.toggle('none', herbs <= 0));
     this.set('ul', Math.floor(h.ult), () => {
@@ -342,13 +351,15 @@ export class Hud {
     const g = this.g,
       J = g.map.def.journey,
       two = (a: string, b: string) => `${a}<small>${b}</small>`;
-    if (g.mode === 'town') return 'Lyktheim';
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
       z = J.zones[g.quest.i];
     if (to) return two(z ? z.name : 'Siste kamp', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m igjen` : 'Du er framme');
     if (!z) return '';
-    if (z.goal === 'hold') return two('Vokt lykten', `${Math.floor(g.prog * 100)} %`);
+    if (z.goal === 'hold') {
+      const n = `${Math.floor(g.prog * 100)} %`;
+      return g.hold?.in ? two('Hold ut i ringen', `Flammen vokser, ${n}`) : two('Stå i ringen', `Flammen synker, ${n}`);
+    }
     if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
     if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
     return two(
@@ -490,6 +501,7 @@ export class Hud {
         }
       }
       if (g.mode === 'run') {
+        this.goal(S);
         this.arrows(S);
         if (!(g.bossE && innerWidth < innerHeight)) {
           this.chart.draw(x, g, this.spot.x, this.spot.y, this.spot.r);
@@ -581,6 +593,64 @@ export class Hud {
     x.globalAlpha = 1;
   }
   /** Point to friends, bosses and the last few enemies outside the view. */
+  /** What to do here, written on the thing itself: a meter over the lantern, a mark over every nest. */
+  private goal(S: number) {
+    const g = this.g,
+      x = this.x,
+      q = this.tmp,
+      t = performance.now() / 1000,
+      hop = Math.abs(Math.sin(t * 3.6)) * S * 0.35;
+    const down = (X: number, Y: number, k: number, col: string) => {
+      for (const [c, m] of [
+        ['#0a0a0e', 1.4],
+        [col, 1],
+      ] as const) {
+        x.fillStyle = c;
+        x.beginPath();
+        x.moveTo(X, Y + k * m * 0.8);
+        x.lineTo(X - k * m * 0.75, Y - k * m * 0.5);
+        x.lineTo(X + k * m * 0.75, Y - k * m * 0.5);
+        x.fill();
+      }
+    };
+    const h = g.hold;
+    if (h) {
+      g.pipe.toScreen({ x: h.x, y: heightAt(h.x, h.z) + 3.5, z: h.z } as never, q);
+      const r = S * 1.25,
+        // never up under the health bar
+        Y = Math.max(S * 7, q.y - r),
+        col = h.in ? '#ffd86a' : '#ff8a5a';
+      x.lineCap = 'butt';
+      for (const [c, w, a] of [
+        ['#0a0a0ed0', S * 0.62, 1],
+        ['#ffffff30', S * 0.34, 1],
+        [col, S * 0.34, g.prog],
+      ] as const) {
+        x.strokeStyle = c;
+        x.lineWidth = w;
+        x.beginPath();
+        x.arc(q.x, Y, r, -1.571, -1.571 + 6.283 * a);
+        x.stroke();
+      }
+      this.text(`${Math.floor(g.prog * 100)}`, q.x, Y, S * 0.95, '#fff4d8');
+      if (!h.me) {
+        if (!h.in) this.text('Stå i ringen', q.x, Y - r - S * 0.95, S * (1 + 0.06 * Math.sin(t * 6)), '#ffd86a');
+        // and a mark on the ground inside the ring, on the side the hero comes from
+        const p = g.me.pos,
+          L = Math.hypot(p.x - h.x, p.z - h.z) || 1,
+          X = h.x + ((p.x - h.x) / L) * 3.2,
+          Z = h.z + ((p.z - h.z) / L) * 3.2;
+        g.pipe.toScreen({ x: X, y: heightAt(X, Z) + 0.7, z: Z } as never, q);
+        down(q.x, q.y - hop, S * 0.8, '#ffd86a');
+      }
+    }
+    if (g.nests && !g.bossE)
+      for (const e of g.enemies) {
+        if (e.dead || !isNest(e.kind)) continue;
+        g.pipe.toScreen({ x: e.pos.x, y: e.top + 0.75, z: e.pos.z } as never, q);
+        down(q.x, q.y - hop, S * 0.6, '#ff6a4a');
+      }
+  }
   private arrows(S: number) {
     const g = this.g,
       x = this.x,
@@ -613,6 +683,7 @@ export class Hud {
         x.restore();
       };
     for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
+    if (g.hold && !g.hold.me) mark(g.hold.x, g.hold.z, 2, '#ffd86a');
     if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
     else if (g.nests) {
       for (const e of g.enemies) if (isNest(e.kind)) mark(e.pos.x, e.pos.z, 0.8, '#ff5a4a');

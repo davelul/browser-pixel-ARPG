@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { powerCast } from '../combat/powers';
 import { ATK, charged, heavyOf, RANGE } from '../combat/actions';
 import { talentCast } from '../combat/talents';
 import { melee, weapon } from '../combat/weapons';
 import { angDiff, clamp, damp, pick, rnd } from '../engine/util';
 import { waterDepth } from '../world/terrain';
-import { ULT } from './data';
+import { formOf, chargesOf, formCd, isUlt, ultOf } from './spells';
 import type { Game } from './game';
 import type { Hero } from './hero';
 import { cooldown } from './stats';
@@ -131,23 +132,26 @@ export class Control {
   cast(id: string, drag: { x: number; y: number } | null) {
     const g = this.g,
       h = g.me,
-      ult = id === ULT[h.cls];
-    if (ult ? h.ult < 100 : (h.cd[id] ?? 0) > 0) {
+      ult = isUlt(id),
+      form = formOf(g.char, id),
+      T = ult ? 0 : cooldown(id, h.sheet.rank(id), h.sheet.s.cdr) * formCd(id, form);
+    if (ult ? h.ult < 100 : (h.cd[id] ?? 0) > T * (chargesOf(id, form) - 1) + 0.001) {
       g.onEvent('nope', id);
       return true;
     }
     const R = RANGE[id] ?? 9,
       t = this.aim(R, !!RANGE[id], drag),
       p = new THREE.Vector3(t.x, 0, t.z);
-    if (id === 'slam') {
+    if (id === 'slam' || id === 'rewind') {
       g.map.bar(h.pos, p);
       g.map.collide(p, 0.5, 0.7);
     }
     if (ult) h.ult = 0;
-    else h.cd[id] = cooldown(id, h.sheet.rank(id), h.sheet.s.cdr);
-    this.send(id, t.a, p.x, p.z, 1);
+    else h.cd[id] = (h.cd[id] ?? 0) + T;
+    this.send(id, t.a, p.x, p.z, 1, form);
     this.combo = 0;
     talentCast(g, h, id);
+    powerCast(g, h, id);
     g.onEvent('cast', id);
     return true;
   }
@@ -164,8 +168,9 @@ export class Control {
   potion() {
     const g = this.g,
       h = g.me;
-    if (this.potionCd > 0 || g.save.mats.herb < 3 || h.hp >= h.max || !h.alive) return;
+    if (this.potionCd > 0 || !g.drinks || h.hp >= h.max || !h.alive) return;
     g.save.mats.herb -= 3;
+    if (g.run) g.run.sips--;
     this.potionCd = 6;
     g.healMe(h.max * 0.5);
     g.fx.parts.burst(16, h.pos, 0.9, 3, { life: 0.9, s0: 0.12, s1: 0.03, r: 0.6, g: 2.8, b: 1.1 });
@@ -207,12 +212,12 @@ export class Control {
     const free = !h.act;
     if (this.buf && this.bufT > 0) {
       let ok = false;
-      if (this.buf === 'dash') ok = !['crush', 'slam', 'charge', 'doom', 'dash'].includes(h.actId) && this.dash(h);
+      if (this.buf === 'dash') ok = !['crush', 'slam', 'charge', 'doom', 'dash', 'shadowstep'].includes(h.actId) && this.dash(h);
       else if (
         fight &&
         (free || h.open || (h.actId in ATK && h.t > 0.1) || h.actId.startsWith('bolt') || h.actId === 'shove' || h.actId === 'wind')
       )
-        ok = this.cast(this.buf === 'ult' ? ULT[h.cls] : g.char.slots[+this.buf[1]], this.bufAim);
+        ok = this.cast(this.buf === 'ult' ? ultOf(g.char, h.cls) : g.char.slots[+this.buf[1]], this.bufAim);
       if (ok) this.buf = '';
     }
     const near =

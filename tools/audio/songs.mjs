@@ -1,4 +1,4 @@
-/** The seven pieces. Each has a calm stem; the maps add a fight stem and a boss stem on top, in step with it. */
+/** The pieces. Each has a calm stem; the maps add a fight stem and a boss stem on top, in step with it. */
 import * as I from './inst.mjs';
 import { Song, above, chords, tune, voice } from './score.mjs';
 
@@ -688,4 +688,327 @@ function avgrunn() {
   return S;
 }
 
-export const SONGS = { title, town, sol, sopp, grav, gloed, avgrunn };
+// ---------------------------------------------------------------- the far lands
+/** Both upper stems from one set of patterns, so each place only has to say what makes it different. */
+function battle(
+  S,
+  ch,
+  A,
+  { lo, mid = 60, low, high, bright = 1, big, small, tick, clap, snare, up = -12, vowel = 'ah', stab, boss, extra, choirMid = 62 },
+) {
+  const f = S.stem('fight', 16, -18);
+  drive(S, f, ch, { lo, mid, low, high, v: 0.76, bright });
+  kit(S, f, 16, { big, small, tick, clap, snare });
+  if (extra) extra(f);
+  bossStem(S, ch, A, { up, v: 0.86, vowel, choirMid, stab, drums: boss });
+}
+const PUSH = [
+    [
+      [0, 1.4],
+      [1.5, 0.4],
+      [2, 0.9],
+      [3, 0.9],
+    ],
+    [
+      [0, 0.4],
+      [0.5, 0.4],
+      [1, 0.9],
+      [2.5, 0.4],
+      [3, 0.9],
+    ],
+  ],
+  TOLL = [
+    [
+      [0, 1.9],
+      [2, 1.9],
+    ],
+    [
+      [0, 0.9],
+      [1, 0.4],
+      [1.5, 0.4],
+      [2, 0.9],
+      [3, 0.9],
+    ],
+  ];
+
+/** Still air over snow: glass, celesta, and a fiddle a long way off. */
+function frost() {
+  const S = new Song('frost', { bpm: 88, bars: 32, room: { t60: 4.6, damp: 6200 } }),
+    st = S.stem('calm', 32, -20),
+    ch = chords('Em Em C G | Em Bm C D | Am Am Em Em | C D Em Em'),
+    A = tune(
+      `B4*3 E5 | G5*2 F#5*2 | E5*3 D5 | B4*4 | G4*2 B4*2 | D5*2 F#5*2 | E5*1.5 D5*.5 C5*2 | A4*4 |
+      C5*3 E5 | A5*2 G5*2 | F#5*1.5 G5*.5 E5*2 | B4*4 | C5*2 G5*2 | F#5*2 A5*2 | G5*1.5 F#5*.5 E5*2 | E5*3 -`,
+      4,
+    ),
+    gl = S.track(st, I.glass, { lv: -26, send: 0.6, opt: { att: 1.4, rel: 2 } }),
+    str = S.track(st, I.strings, { lv: -24, send: 0.45, opt: { att: 1.1, rel: 1.5, bright: 0.6 } }),
+    low = S.track(st, I.strings, { lv: -26, send: 0.25, opt: { att: 0.6, rel: 1, bright: 0.5, voices: 5, wide: 0.3 } }),
+    ce = S.track(st, I.celesta, { lv: -25, pan: 0.3, send: 0.7, dly: 0.75 }),
+    fid = S.track(st, I.fiddle, { lv: -20, pan: -0.2, send: 0.6, loose: 0.01 }),
+    fl = S.track(st, I.flute, { lv: -23, pan: 0.2, send: 0.65 }),
+    co = S.track(st, I.choir, { lv: -25, send: 0.7, hp: 130, opt: { vowel: 'oo', att: 1.2, rel: 1.6 } }),
+    fr = S.track(st, I.frame, { lv: -25, send: 0.4 });
+  pad(S, gl, ch, { bars: 32, mid: 67, n: 3, v: 0.5 });
+  pad(S, str, ch, { bars: 32, mid: 55, n: 4, v: 0.45 });
+  bass(S, low, ch, { bars: 32, lo: 28, pat: [[0, 4]], v: 0.55 });
+  arp(S, ce, ch, {
+    bars: 32,
+    mid: 78,
+    n: 5,
+    steps: [
+      [0, null, 2, null, 4, null, 3, 1],
+      [null, 2, null, 4, null, 3, null, 1],
+    ],
+    v: 0.5,
+    len: 1.2,
+    skip: 0.12,
+  });
+  fid.line(A, { v: 0.6, slur: true });
+  fl.line(A, { v: 0.52, up: 12, from: 64 });
+  pad(S, co, ch, { from: 16, bars: 16, mid: 60, n: 4, v: 0.6 });
+  fr.beat(['x.......o...o...', 'x.......o.......'], 8, 24, 0.6);
+  battle(S, ch, A, {
+    lo: 28,
+    low: 'R.00R.00R.0050R0',
+    high: ['0123212301232123', '3212321032123210'],
+    bright: 1.15,
+    big: ['X.......x.x.....', 'X.......x...x.x.'],
+    small: ['x..xo.x.x..xo.xo', 'x..xo.x.x.oxooxx'],
+    tick: 'g.x.g.x.g.x.g.xx',
+    clap: '....x.......x...',
+    stab: PUSH,
+    boss: { big: 'X...x.x.X...x.xx', small: 'x.ooxoooxoooxoxo', snare: '....x.......x..g' },
+    extra: (f) =>
+      arp(S, S.track(f, I.glock, { lv: -28, pan: 0.4, send: 0.5 }), ch, {
+        mid: 84,
+        n: 4,
+        steps: [0, null, null, 2, null, null, 3, null],
+        v: 0.6,
+      }),
+  });
+  return S;
+}
+
+/** Below the waves: slow harp, wordless voices, everything a little out of reach. */
+function hav() {
+  const S = new Song('hav', { bpm: 76, bars: 32, room: { t60: 5.4, damp: 3400, mod: 2 } }),
+    st = S.stem('calm', 32, -20),
+    ch = chords('F F G/F G/F | Em7 Am7 F F | Dm9 Dm9 Am Am | Bb Bb G G'),
+    A = tune(
+      `C5*3 E5 | A5*2 G5*2 | B5*3 A5 | G5*4 | E5*2 G5*2 | C6*2 B5*2 | A5*4 | -*4 |
+      F5*3 E5 | D5*2 A4*2 | C5*3 D5 | E5*4 | F5*2 D5*2 | Bb5*2 A5*2 | G5*3 D5 | G5*2 -*2`,
+      4,
+    ),
+    hp = S.track(st, I.pluck, { lv: -23, pan: 0.25, send: 0.6, opt: { t60: 5, dull: 0.5, body: 0.5 }, loose: 0.012 }),
+    gl = S.track(st, I.glass, { lv: -25, send: 0.6, opt: { att: 1.8, rel: 2.4, dark: 0.6 } }),
+    so = S.track(st, I.choir, { lv: -21, pan: -0.1, send: 0.85, opt: { vowel: 'oo', voices: 4, att: 0.5, rel: 1.3, wide: 0.4 } }),
+    fl = S.track(st, I.flute, { lv: -23, pan: 0.25, send: 0.8, lp: 3600 }),
+    su = S.track(st, I.sub, { lv: -26, opt: { att: 0.7, rel: 1, grit: 0.3 } }),
+    str = S.track(st, I.strings, { lv: -25, send: 0.5, lp: 2600, opt: { att: 1.5, rel: 1.8, bright: 0.5 } }),
+    mb = S.track(st, I.musicbox, { lv: -29, pan: -0.4, send: 0.8, dly: 0.75 });
+  arp(S, hp, ch, {
+    bars: 32,
+    mid: 60,
+    n: 6,
+    steps: [
+      [0, 2, 3, 5, 4, 3, 2, 1],
+      [0, 1, 3, 4, 5, 4, 2, 3],
+    ],
+    v: 0.58,
+    len: 2.5,
+  });
+  pad(S, gl, ch, { bars: 32, mid: 62, n: 3, v: 0.55 });
+  bass(S, su, ch, { bars: 32, lo: 29, pat: [[0, 4]], v: 0.55 });
+  so.line(A, { v: 0.62, up: -12, from: 32 });
+  fl.line(A, { v: 0.5 });
+  so.line(A, { v: 0.66, from: 64 });
+  pad(S, str, ch, { from: 8, bars: 24, mid: 55, n: 4, v: 0.5 });
+  arp(S, mb, ch, { from: 16, bars: 16, mid: 82, n: 4, steps: [null, null, 3, null, null, 1, null, 2], v: 0.45, skip: 0.25 });
+  battle(S, ch, A, {
+    lo: 29,
+    low: 'R..0..R...5.R.0.',
+    high: ['0.2.3.2.1.3.2.1.', '3.2.1.0.1.2.3.2.'],
+    bright: 0.9,
+    big: ['X.....x...X.....', 'X.....x...X...x.'],
+    small: ['x..o..x..o..x.o.', 'x..o..x..o.xx.oo'],
+    tick: 'x..g..x..g..x.g.',
+    clap: '......x.......x.',
+    vowel: 'oh',
+    stab: TOLL,
+    boss: { big: 'X..x..X..x..X.x.', small: 'xo.xo.xo.xo.xoxo', snare: '......x.......x.' },
+  });
+  return S;
+}
+
+/** Heat and old gold: dulcimer and reed in a scale with a lowered second. */
+function sand() {
+  const S = new Song('sand', { bpm: 104, bars: 32, room: { t60: 2.4, damp: 5200 } }),
+    st = S.stem('calm', 32, -20),
+    ch = chords('D D Eb D | D Gm Eb D | Gm Gm Cm D | Eb Cm D D'),
+    A = tune(
+      `D5*2 Eb5*.5 F#5*.5 G5 | F#5*1.5 Eb5*.5 D5*2 | G5*1.5 A5*.5 Bb5 G5 | A5*2 F#5*2 | D5 F#5*.5 G5*.5 A5*2 | Bb5*1.5 A5*.5 G5*2 | G5*.5 F#5*.5 Eb5 G5*2 | F#5*.5 Eb5*.5 D5*3 |
+      Bb5*2 A5*.5 G5*.5 A5 | G5*1.5 F#5*.5 G5*2 | Eb5*1.5 F#5*.5 G5 C5 | D5*4 | G5*1.5 F#5*.5 Eb5*2 | C5 Eb5 G5*2 | F#5*.5 G5*.5 F#5*.5 Eb5*.5 D5*2 | D5*3 -`,
+      4,
+    ),
+    du = S.track(st, I.dulcimer, { lv: -23, pan: 0.25, send: 0.35, dly: 0.5 }),
+    re = S.track(st, I.reed, { lv: -20, pan: -0.15, send: 0.45, loose: 0.01 }),
+    pl = S.track(st, I.pluck, { lv: -23, pan: -0.3, send: 0.25, opt: { t60: 1.4, dull: 0.3, body: 0.7 } }),
+    str = S.track(st, I.strings, { lv: -26, send: 0.4, opt: { att: 1, rel: 1.2, bright: 0.6 } }),
+    fl = S.track(st, I.flute, { lv: -22, pan: 0.2, send: 0.5 }),
+    fr = S.track(st, I.frame, { lv: -22, send: 0.25 }),
+    tk = S.track(st, I.tek, { lv: -28, pan: 0.3, send: 0.3 }),
+    ji = S.track(st, I.jingle, { lv: -31, pan: -0.4, send: 0.3 });
+  bass(S, pl, ch, {
+    bars: 32,
+    lo: 38,
+    pat: [
+      [0, 1],
+      [1.5, 0.5, 1],
+      [2, 0.5],
+      [3, 0.5, 2],
+      [3.5, 0.5, 1],
+    ],
+    v: 0.65,
+  });
+  arp(S, du, ch, {
+    bars: 32,
+    mid: 66,
+    n: 4,
+    steps: [
+      [0, null, 2, 3, null, 2, 1, null],
+      [0, 1, null, 3, 2, null, 1, null],
+    ],
+    v: 0.5,
+    len: 0.6,
+  });
+  pad(S, str, ch, { bars: 32, mid: 55, n: 3, v: 0.42 });
+  re.line(A, { v: 0.6, slur: true });
+  fl.line(A, { v: 0.6, from: 64 });
+  re.line(A, { v: 0.4, up: -12, from: 64 });
+  fr.beat(['x..x..o.x...o...', 'x..x..o.x..xo.o.'], 4, 32, 0.7);
+  tk.beat(['..g...x...g.x.g.', '..g...x..g..x.gg'], 8, 32, 0.6);
+  ji.beat('....x.......x...', 16, 32, 0.6);
+  battle(S, ch, A, {
+    lo: 38,
+    mid: 64,
+    low: 'R.0R0.b0R.0.R0b0',
+    high: ['0121321012132101', '3231210132312101'],
+    bright: 1.05,
+    big: ['X..X..x.X...x...', 'X..X..x.X..xx.x.'],
+    small: ['x.oxo.xox.ooxoxo', 'x.oxo.xoxooxxoxx'],
+    tick: 'x.gxg.x.x.gxg.xg',
+    clap: '..x...x...x.x...',
+    stab: PUSH,
+    boss: { big: 'X..X..X.X..xX.x.', small: 'xooxooxoxooxoxxo', snare: '....x..g....x.g.' },
+    extra: (f) => S.track(f, I.jingle, { lv: -27, pan: 0.4, send: 0.2 }).beat('x.x.x.x.x.x.x.xx', 0, 16, 0.7),
+  });
+  return S;
+}
+
+/** The roof of the world: horns calling across empty sky. */
+function storm() {
+  const S = new Song('storm', { bpm: 96, bars: 32, room: { t60: 3.8, damp: 5000 } }),
+    st = S.stem('calm', 32, -20),
+    ch = chords('Bm Bm G D | A A Bm Bm | G G D A | Em F# Bm Bm'),
+    A = tune(
+      `F#4*2 B4*2 | D5*3 C#5 | B4*1.5 A4*.5 B4 D5 | F#5*4 | E5*2 C#5*2 | A4*2 E5*2 | D5*1.5 C#5*.5 B4*2 | B4*3 - |
+      G5*3 F#5 | E5*2 D5*2 | F#5*2 A5*2 | E5*4 | G5*1.5 F#5*.5 E5*2 | F#5*2 A#4*2 | B4*4 | -*4`,
+      4,
+    ),
+    str = S.track(st, I.strings, { lv: -22, send: 0.4, opt: { att: 0.8, rel: 1.1, bright: 0.9 } }),
+    low = S.track(st, I.strings, { lv: -25, send: 0.25, opt: { att: 0.4, rel: 0.8, bright: 0.7, voices: 5, wide: 0.3 } }),
+    hn = S.track(st, I.brass, { lv: -23, pan: -0.15, send: 0.6, opt: { att: 0.14, open: 0.5 } }),
+    fl = S.track(st, I.flute, { lv: -22, pan: 0.25, send: 0.6 }),
+    fid = S.track(st, I.fiddle, { lv: -22, pan: -0.25, send: 0.5 }),
+    pl = S.track(st, I.pluck, { lv: -25, pan: 0.35, send: 0.4, opt: { t60: 2.2, dull: 0.25, body: 0.5 } }),
+    od = S.track(st, I.odaiko, { lv: -24, send: 0.55 }),
+    cy = S.track(st, I.cymbal, { lv: -30, send: 0.5 });
+  pad(S, str, ch, { bars: 32, mid: 59, n: 4, v: 0.45, swellTo: 0.2 });
+  bass(S, low, ch, {
+    bars: 32,
+    lo: 35,
+    pat: [
+      [0, 3],
+      [3, 1, 1],
+    ],
+    v: 0.55,
+  });
+  arp(S, pl, ch, { bars: 32, mid: 66, n: 5, steps: [[0, 2, 1, 3, 2, 4, 3, 1, 0, 2, 1, 3, 2, 4, 3, 1]], v: 0.42, len: 0.5, skip: 0.08 });
+  fl.line(A, { v: 0.55, up: 12 });
+  hn.line(A, { v: 0.62, from: 64 });
+  fid.line(A, { v: 0.5, up: 12, from: 64, slur: true });
+  od.beat(['x.......o.......', 'x.......o...o.o.'], 4, 32, 0.65);
+  for (const b of [7, 15, 23]) cy.hit(b * 4 + 2, 0.6, { rise: (2 * S.spb) / 44100, dec: 1.4 });
+  battle(S, ch, A, {
+    lo: 35,
+    mid: 66,
+    low: 'R000R000R0005000',
+    high: ['0123210301232103', '3210123032101230'],
+    bright: 1.2,
+    big: ['X...x...X.x.x...', 'X...x...X.x.x.xx'],
+    small: ['xoxoxxoxxoxoxxox', 'xoxoxxoxxoxxxxxx'],
+    tick: 'x.x.x.x.x.x.x.x.',
+    clap: '....x.......x..x',
+    snare: '....g..g....g.gg',
+    stab: PUSH,
+    boss: { big: 'X.x.X.x.X.x.X.xx', small: 'xooxxooxxooxxoxx', snare: 'g.gxg.ggg.gxg.xg' },
+  });
+  return S;
+}
+
+/** The last hall. The lanterns' theme from the title comes back here, slower and in a darker key. */
+function krone() {
+  const S = new Song('krone', { bpm: 80, bars: 32, room: { t60: 5.2, damp: 4200 } }),
+    st = S.stem('calm', 32, -20),
+    ch = chords('Cm Cm Ab Eb | Bb Bb Fm G | Cm Eb Bb Fm | Ab Fm G Cm'),
+    A = tune(
+      `C5*2 G5*1.5 F5*.5 | Eb5 D5 C5*2 | Eb5*2 C5 Ab4 | Bb4*3 - | D5*1.5 Eb5*.5 F5*2 | D5 C5 Bb4*2 | C5*1.5 Bb4*.5 Ab4 C5 | B4*3 - |
+      C5*2 G5*1.5 F5*.5 | G5 Bb5 G5*2 | F5*1.5 Eb5*.5 D5*2 | Ab5 G5 F5*2 | Eb5*1.5 F5*.5 G5 Ab5 | F5*2 D5*2 | D5*1.5 Eb5*.5 D5 B4 | C5*4`,
+      4,
+    ),
+    or = S.track(st, I.glass, { lv: -24, send: 0.55, opt: { att: 0.5, rel: 1.4, dark: 0.7 } }),
+    co = S.track(st, I.choir, { lv: -23, send: 0.75, hp: 110, opt: { vowel: 'oh', att: 0.9, rel: 1.6 } }),
+    mb = S.track(st, I.musicbox, { lv: -22, pan: 0.2, send: 0.7, dly: 0.75 }),
+    low = S.track(st, I.strings, { lv: -24, send: 0.3, opt: { att: 0.5, rel: 1, bright: 0.5, voices: 5, wide: 0.3 } }),
+    vc = S.track(st, I.fiddle, { lv: -20, pan: -0.2, send: 0.55, lp: 3200 }),
+    be = S.track(st, I.tower, { lv: -25, send: 0.8, lp: 2600 }),
+    od = S.track(st, I.odaiko, { lv: -25, send: 0.6 });
+  pad(S, or, ch, { bars: 32, mid: 60, n: 4, v: 0.5 });
+  bass(S, low, ch, {
+    bars: 32,
+    lo: 24,
+    pat: [
+      [0, 2],
+      [2, 2, 1],
+    ],
+    v: 0.6,
+  });
+  mb.line(A, { v: 0.55, up: 12 });
+  vc.line(A, { v: 0.6, up: -12, from: 64, slur: true });
+  mb.line(A, { v: 0.4, up: 12, from: 64 });
+  pad(S, co, ch, { from: 8, bars: 24, mid: 57, n: 4, v: 0.6 });
+  for (const b of [0, 8, 16, 24]) be.note('C2', b * 4, 4, 0.7);
+  od.beat(['x...............', 'x.......o.o.....'], 8, 32, 0.6);
+  battle(S, ch, A, {
+    lo: 24,
+    mid: 60,
+    low: 'R.0R.0R.0.R.00b0',
+    high: ['0.12.3210.12.321', '3.21.0123.21.012'],
+    bright: 1.05,
+    big: ['X.....X.X.......', 'X.....X.X...x.x.'],
+    small: ['x..x..x.x.o.xoxo', 'x..x..x.x.ooxxxx'],
+    tick: 'x.g.x.g.x.g.x.gg',
+    clap: '....x.......x...',
+    snare: '....x..g....x...',
+    stab: TOLL,
+    boss: { big: 'X.X...X.X.X.x.xx', small: 'xoooxoooxoxoxxxx', snare: 'g...x..gg...x.gg' },
+    extra: (f) => {
+      const t = S.track(f, I.tower, { lv: -24, send: 0.6, lp: 3000 });
+      for (const b of [0, 4, 8, 12]) t.note('C3', b * 4, 3, 0.7);
+    },
+  });
+  return S;
+}
+
+export const SONGS = { title, town, sol, sopp, grav, gloed, avgrunn, frost, hav, sand, storm, krone };
