@@ -18,7 +18,7 @@ export const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a)
 export const LE = '#5a3823',
   BONE = '#d8ccae',
   FUR = '#b4a894';
-export const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6' };
+export const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6', rogue: '#c98d66', archer: '#e6b48e' };
 export const flesh = new WeakSet<G>();
 /** A piece of bare body. */
 export const body = (g: G, col: string) => {

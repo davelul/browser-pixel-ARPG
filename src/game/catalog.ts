@@ -31,7 +31,7 @@ export interface Family {
   trim: string;
   cloth: string[];
 }
-const TWO: Record<'knight' | 'mage', Family[]> = {
+export const FAMILY: Record<Cls, Family[]> = {
   knight: [
     {
       name: 'Skrot',
@@ -167,12 +167,9 @@ const TWO: Record<'knight' | 'mage', Family[]> = {
     { name: 'Nordlys', lvl: 26, lore: 'Vevd på fjellet en natt himmelen kom for nær.', metal: '#bfe8e0', trim: '#5affc0', cloth: ['#123a44', '#1a2a50', '#20305a'] },
   ],
 };
-export const FAMILY: Record<Cls, Family[]> = { ...TWO, rogue: TWO.knight, archer: TWO.knight };
 
 /** Names per family, worst to best. */
 type Names = readonly [string, string, string, string, string, string, string];
-const N0: Names = ['Rusten kniv', 'Dolk', 'Jernkniver', 'Stålkniver', 'Ulvetenner', 'Drageklør', 'Solnåler'],
-  B0: Names = ['Bøyd grein', 'Kortbue', 'Jaktbue', 'Langbue', 'Ulvebue', 'Dragebue', 'Solbue'];
 export const WEAPON: Record<WeaponKind, { cls: Cls; kind: string; names: Names }> = {
   sword: {
     cls: 'knight',

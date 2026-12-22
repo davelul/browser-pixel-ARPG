@@ -288,7 +288,7 @@ export function look(it: Item | undefined, cls: Cls, slot: Slot): Look {
       up: it.up,
     };
   if (it.k) L.k = it.k;
-  if (it.set) Object.assign(L, SETS[it.set].look);
+  if (it.set) Object.assign(L, SETS[it.set].look, { ember: SETS[it.set].look.glow });
   if (it.uniq) Object.assign(L, UNIQUE[it.uniq].look, { uniq: it.uniq, v: Math.max(3, it.v) });
   return L;
 }

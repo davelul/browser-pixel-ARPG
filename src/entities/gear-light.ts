@@ -14,6 +14,8 @@ const F: PartOpts = { pat: PAT.FEATHER },
   SC: PartOpts = { pat: PAT.SCALE },
   BR: PartOpts = { pat: PAT.BARK };
 const STRAW = '#d8bc68';
+/** Tanned hide in the colour of the family or the set. */
+const hide = (L: Look) => mix(L.metal, '#5a3a1c', 0.5);
 /** A ring of things that hang or stand, such as feathers, leaves and straw. */
 const row = (n: number, make: (i: number) => G, r: number, y: number, tilt: number, squash = 0.84, from = 0, to = 6.283) =>
   Array.from({ length: n }, (_, i) =>
@@ -38,7 +40,7 @@ const plume = (len: number, w: number, a: string, b: string) => (i: number) => f
 const flame = (L: Look, len: number, w: number) => (i: number) =>
   i % 3 === 1
     ? lit(cone(w * 0.8, len, 6).scale(1, 1, 0.22).translate(0, len / 2, 0), L, 1.1)
-    : feather(len * (i % 2 ? 1 : 0.85), w, i % 2 ? '#d8481c' : '#8a1e18', { pat: PAT.FEATHER, emis: 0.18 });
+    : feather(len * (i % 2 ? 1 : 0.85), w, i % 2 ? mix(L.metal, L.ember ?? L.glow, 0.45) : L.cloth, { pat: PAT.FEATHER, emis: 0.18 });
 const crescent = (r: number, d: number, col: string, o: PartOpts) => {
   const s = new THREE.Shape();
   s.absarc(0, 0, r, 0.6, 5.68, false);
@@ -124,21 +126,21 @@ export function lightHead(L: Look, cls: Light, under: (h: 'full' | 'cap' | 'none
       gaze(g, eye, 1.7);
       g.push(part(new THREE.TorusGeometry(0.15, 0.008, 6, 26, 3.7).rotateZ(-0.28).scale(1, 1.14, 1).rotateX(-0.2).translate(0, 0.15, 0.108), L.trim, M));
     } else if (v === 4) {
-      hood(g, '#1c2234', F, 0.9, 0.08);
+      hood(g, L.cloth, F, 0.9, 0.08);
       g.push(
         part(cone(0.062, 0.24, 8).scale(1, 1, 0.8).rotateX(1.95).translate(0, 0.055, 0.205), '#2a303c', { metal: 0.6 }),
         part(box(0.2, 0.05, 0.05).translate(0, 0.128, 0.115), '#0a0c14'),
-        ...row(9, plume(0.17, 0.035, '#1c2234', '#38466a'), 0.12, 0.27, -0.9, 1.05, 1.9, 4.4),
-        ...row(7, plume(0.15, 0.03, '#2a3450', '#1c2234'), 0.09, 0.34, -0.75, 1.05, 2.1, 4.2),
+        ...row(9, plume(0.17, 0.035, L.cloth, L.metal), 0.12, 0.27, -0.9, 1.05, 1.9, 4.4),
+        ...row(7, plume(0.15, 0.03, L.metal, L.cloth), 0.09, 0.34, -0.75, 1.05, 2.1, 4.2),
       );
       gaze(g, eye);
     } else if (v === 5) {
-      hood(g, '#2a5636', SC, 0.9, 0.05);
-      mask(g, '#1a3422', SC);
+      hood(g, L.cloth, SC, 0.9, 0.05);
+      mask(g, L.cloth, SC);
       // the flared neck of an adder
       for (const s of [-1, 1])
         g.push(
-          part(sph(0.12, 14, 10).scale(0.62, 1.15, 0.22).rotateZ(s * 0.35).translate(s * 0.165, 0.13, -0.075), '#3a7048', SC),
+          part(sph(0.12, 14, 10).scale(0.62, 1.15, 0.22).rotateZ(s * 0.35).translate(s * 0.165, 0.13, -0.075), L.metal, SC),
           lit(sph(0.034, 9, 7).scale(1, 1.4, 0.4).translate(s * 0.185, 0.15, -0.048), L, 0.9),
           part(cone(0.013, 0.075, 6).rotateX(Math.PI).translate(s * 0.045, 0.245, 0.178), '#f0e8cc', B),
         );
@@ -192,20 +194,20 @@ export function lightHead(L: Look, cls: Light, under: (h: 'full' | 'cap' | 'none
     );
   } else if (v === 4) {
     g.push(...under('cap'));
-    hood(g, '#7a5836', H, 0.3, 0.06);
+    hood(g, hide(L), H, 0.3, 0.06);
     const an = '#e4d8b8';
     for (const s of [-1, 1]) {
       const p: [number, number, number, number][] = [[0.09, 0.31, 0.02, 0.35], [0.155, 0.42, -0.005, 0.6], [0.21, 0.54, -0.02, 0.15], [0.225, 0.65, 0.0, -0.1]];
       p.forEach(([x, y, z, a], i) => g.push(part(cyl(0.02 - i * 0.004, 0.025 - i * 0.004, 0.15, 8).rotateZ(-s * a).translate(s * x, y, z), an, B)));
       for (const [x, y, a, l] of [[0.13, 0.4, -0.4, 0.13], [0.2, 0.5, 1.2, 0.14], [0.225, 0.6, 0.9, 0.12], [0.19, 0.5, -0.4, 0.13]])
         g.push(part(cone(0.014, l, 7).translate(0, l / 2, 0).rotateZ(-s * a).rotateX(0.4).translate(s * x, y, 0), an, B));
-      g.push(part(cone(0.04, 0.13, 7).scale(1, 1, 0.45).rotateZ(-s * 1.3).translate(s * 0.2, 0.22, -0.02), '#8a6844', H));
+      g.push(part(cone(0.04, 0.13, 7).scale(1, 1, 0.45).rotateZ(-s * 1.3).translate(s * 0.2, 0.22, -0.02), hide(L), H));
     }
     g.push(fur(0.14, 0.05, -0.03, '#c8b490', 4));
   } else if (v === 5) {
     g.push(
       ...under('cap'),
-      part(cyl(0.166, 0.158, 0.06, 20).scale(0.96, 1, 1.05).translate(0, 0.205, 0), '#8a3a20', M),
+      part(cyl(0.166, 0.158, 0.06, 20).scale(0.96, 1, 1.05).translate(0, 0.205, 0), L.metal, M),
       part(cone(0.05, 0.13, 6).scale(1, 1, 0.5).rotateX(0.35).translate(0, 0.24, 0.17), L.trim, M),
       ...row(13, flame(L, 0.3, 0.042), 0.13, 0.22, -0.42, 1.05, 1.5, 4.8),
       ...row(7, flame(L, 0.4, 0.04), 0.06, 0.26, -0.55, 1.05, 2.0, 4.3),
@@ -230,7 +232,7 @@ export function lightHead(L: Look, cls: Light, under: (h: 'full' | 'cap' | 'none
 /** Arrows on the back, slanting over the right shoulder. */
 function quiver(L: Look): G[] {
   const v = Math.max(0, L.v),
-    skin = ['#a08a5a', '#6a4426', '#5a4a30', '#7a3a24', '#8a6844', '#3a1816', '#123a44'][v],
+    skin = ['#a08a5a', '#6a4426', '#5a4a30', '#7a3a24', hide(L), '#3a1816', '#123a44'][v],
     g: G[] = [
       part(cyl(0.066, 0.054, 0.44, 12), skin, v === 0 ? C : v === 2 ? BR : H),
       part(cyl(0.071, 0.071, 0.04, 12).translate(0, 0.2, 0), v < 2 ? dark(skin, 0.7) : L.trim, v < 2 ? H : M),
@@ -358,27 +360,27 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
       pouch(1.0, '#2c1e30');
       g.push(gem(oct(0.036).translate(0, 0.43, 0.19), L));
     } else if (v === 4) {
-      shell('#20273a', F);
-      sleeve('#20273a', C, true);
-      strap(1, '#3a4664');
+      shell(L.cloth, F);
+      sleeve(L.cloth, C, true);
+      strap(1, L.metal);
       belt('#141824');
       knives(3);
       g.push(
-        ...row(17, plume(0.15, 0.036, '#1c2234', '#3a486c'), 0.125, 0.475, 1.95, 0.85),
-        ...row(13, plume(0.14, 0.032, '#2c3652', '#141a2a'), 0.1, 0.5, 1.75, 0.9),
+        ...row(17, plume(0.15, 0.036, L.cloth, L.metal), 0.125, 0.475, 1.95, 0.85),
+        ...row(13, plume(0.14, 0.032, L.metal, L.cloth), 0.1, 0.5, 1.75, 0.9),
       );
-      h.push(...row(16, plume(0.36, 0.055, '#1c2234', '#323e5e'), 0.17, 0.05, 2.9, 0.86, 0.6, 5.7), ...row(11, plume(0.24, 0.05, '#28324c', '#141a2a'), 0.185, 0.04, 2.85, 0.86, 0.75, 5.5));
+      h.push(...row(16, plume(0.36, 0.055, L.cloth, L.metal), 0.17, 0.05, 2.9, 0.86, 0.6, 5.7), ...row(11, plume(0.24, 0.05, L.metal, L.cloth), 0.185, 0.04, 2.85, 0.86, 0.75, 5.5));
       g.push(gem(oct(0.04).translate(0, 0.42, 0.205), L));
     } else if (v === 5) {
-      shell('#2f6240', SC);
-      sleeve('#20402a', SC, true);
+      shell(L.metal, SC);
+      sleeve(L.cloth, SC, true);
       g.push(part(lathe([[0.13, 0.02], [0.16, 0.2], [0.17, 0.33], [0.12, 0.45]], 20, 5.0).scale(1.02, 1, 0.86).rotateY(0).translate(0, 0, 0.032), L.trim, SC));
       for (let i = 0; i < 5; i++) g.push(part(box(0.15 - Math.abs(i - 2) * 0.012, 0.008, 0.02).translate(0, 0.09 + i * 0.075, 0.176 + Math.sin(i * 0.8) * 0.02), dark(L.trim, 0.6), SC));
       for (const s of [-1, 1]) g.push(lit(box(0.012, 0.32, 0.012).rotateZ(-s * 0.12).translate(s * 0.115, 0.26, 0.172), L, 1.2));
       belt('#14261a');
       // a snake for a belt
-      h.push(part(roughen(tor(0.19, 0.026, 28).rotateX(1.7), 0.1, 9, 2).scale(1, 1, 0.88).translate(0, 0.03, 0), '#4a8a4a', SC), part(sph(0.042, 10, 8).scale(0.9, 0.7, 1.4).translate(0.06, 0.015, 0.185), '#4a8a4a', SC), lit(sph(0.009, 6, 5).translate(0.08, 0.035, 0.225), L, 1.8));
-      skirt(0.34, 0.06, 1.1, '#1c3a26', SC, L.trim, SC);
+      h.push(part(roughen(tor(0.19, 0.026, 28).rotateX(1.7), 0.1, 9, 2).scale(1, 1, 0.88).translate(0, 0.03, 0), L.metal, SC), part(sph(0.042, 10, 8).scale(0.9, 0.7, 1.4).translate(0.06, 0.015, 0.185), L.metal, SC), lit(sph(0.009, 6, 5).translate(0.08, 0.035, 0.225), L, 1.8));
+      skirt(0.34, 0.06, 1.1, L.cloth, SC, L.trim, SC);
       strap(1, '#14261a');
       knives(3);
       g.push(gem(oct(0.036).translate(0, 0.46, 0.18), L));
@@ -443,19 +445,19 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
     pouch(0.95, '#5a3420');
     ua.push(part(ringY(0.08, 0.012, -0.2), L.trim, M));
   } else if (v === 4) {
-    shell('#8a6844', H);
-    sleeve('#8a6844', H, true, 0.004);
+    shell(hide(L), H);
+    sleeve(hide(L), H, true, 0.004);
     g.push(fur(0.165, 0.08, 0.49, '#d4c4a4', 5));
     for (let i = 0; i < 6; i++) g.push(part(cyl(0.012, 0.012, 0.075, 7).rotateZ(1.571).translate((i % 2 ? 1 : -1) * 0.045, 0.12 + (i >> 1) * 0.085, 0.185 + (i >> 1) * 0.012), BONE, B));
     // fringes along the sleeves and the hem
     for (let i = 0; i < 6; i++) fa.push(part(box(0.008, 0.075, 0.012).rotateX(0.5).translate(0, -0.05 - i * 0.03, -0.075), '#a88458', H));
     belt('#4a3420', BONE);
-    skirt(0.32, 0.07, 0.6, '#8a6844', H);
+    skirt(0.32, 0.07, 0.6, hide(L), H);
     h.push(...row(24, (i) => part(box(0.02, 0.13, 0.008).translate(0, 0.065, 0), i % 2 ? '#a88458' : '#6a4c30', H), 0.24, -0.26, 2.95, 0.86));
     g.push(gem(oct(0.042).translate(0, 0.4, 0.225), L));
   } else if (v === 5) {
-    shell('#6a1e18', F);
-    sleeve('#4a1816', C, true, 0.004);
+    shell(L.cloth, F);
+    sleeve(dark(L.cloth, 0.7), C, true, 0.004);
     g.push(...row(15, flame(L, 0.17, 0.042), 0.13, 0.475, 2.0, 0.85), part(lathe([[0.17, 0.02], [0.2, 0.13], [0.2, 0.17]], 24, 0.7).scale(1.02, 1, 0.8), L.metal, M));
     for (const s of [-1, 1]) g.push(lit(cone(0.022, 0.24, 6).scale(1, 1, 0.4).rotateZ(-s * 0.55).translate(s * 0.075, 0.3, 0.205), L, 1.2));
     belt('#2a100e');
@@ -531,13 +533,13 @@ export function lightShoulder(L: Look, cls: Light): { l: G[]; r: G[] } {
       r.push(part(ringY(0.12, 0.009, 0), L.trim, GC));
     } else if (v === 4) {
       for (const [q, n] of [[l, 1], [r, 0.72]] as const) {
-        cap(q, '#20273a', F);
-        for (let i = 0; i < 8; i++) q.push(feather((0.3 - i * 0.012) * n, 0.044, i % 2 ? '#1c2234' : '#3c4a70').rotateX((i - 3.5) * 0.3).rotateZ(-1.2 - (i % 2) * 0.35).translate(0.03, 0.05, (i - 3.5) * 0.012));
+        cap(q, L.cloth, F);
+        for (let i = 0; i < 8; i++) q.push(feather((0.3 - i * 0.012) * n, 0.044, i % 2 ? L.cloth : L.metal).rotateX((i - 3.5) * 0.3).rotateZ(-1.2 - (i % 2) * 0.35).translate(0.03, 0.05, (i - 3.5) * 0.012));
         q.push(gem(sph(0.022, 8, 6).translate(0.03, 0.1, 0.07), L));
       }
     } else if (v === 5) {
       for (const q of [l, r]) {
-        for (let i = 0; i < 3; i++) q.push(part(sph(0.138 - i * 0.004, 18, 8, 0, 1.25).scale(1.06, 0.82, 1.12).translate(0.018 * i, -0.045 * i, 0), i % 2 ? '#24482e' : '#3a7048', SC));
+        for (let i = 0; i < 3; i++) q.push(part(sph(0.138 - i * 0.004, 18, 8, 0, 1.25).scale(1.06, 0.82, 1.12).translate(0.018 * i, -0.045 * i, 0), i % 2 ? L.cloth : L.metal, SC));
         q.push(lit(sph(0.017, 8, 6).translate(0.05, 0.08, 0.08), L, 1.5));
       }
       for (let i = 0; i < 3; i++) l.push(part(cone(0.022, 0.15 - i * 0.02, 7).rotateZ(-0.5 - i * 0.35).translate(0.05 + i * 0.045, 0.13 - i * 0.035, 0), '#ece4c4', B));
@@ -585,13 +587,13 @@ export function lightShoulder(L: Look, cls: Light): { l: G[]; r: G[] } {
     cap(r, '#7a4a2a', H, 0.95);
   } else if (v === 4)
     for (const q of [l, r]) {
-      cap(q, '#8a6844', H, 1.05);
+      cap(q, hide(L), H, 1.05);
       q.push(fur(0.125, 0.045, -0.005, '#d4c4a4', 6), gem(sph(0.022, 8, 6).translate(0.02, 0.1, 0.07), L));
       for (let i = 0; i < 3; i++) q.push(part(cone(0.02, 0.2 - i * 0.04, 7).translate(0, 0.1, 0).rotateZ(-0.25 - i * 0.45).rotateX((i - 1) * 0.35).translate(0.03 + i * 0.02, 0.06, 0), '#e4d8b8', B));
     }
   else if (v === 5)
     for (const q of [l, r]) {
-      cap(q, '#8a3a20', M, 1.02);
+      cap(q, L.metal, M, 1.02);
       for (let i = 0; i < 9; i++) q.push(flame(L, 0.32 - Math.abs(i - 4) * 0.02, 0.046)(i).rotateX((i - 4) * 0.27).rotateZ(-1.0 - (i % 2) * 0.35).translate(0.03, 0.05, (i - 4) * 0.012));
       q.push(gem(oct(0.028).translate(0.03, 0.1, 0.075), L));
     }
@@ -612,7 +614,7 @@ export function lightGloves(L: Look, cls: Light): { fa: G[]; hand: G[] } {
     f: G[] = [body(formFore(cls), SKIN[cls])],
     h: G[] = [],
     rogue = cls === 'rogue',
-    col = (rogue ? ['#8a8078', L.metal, '#22242e', '#1e1626', '#1c2234', '#20402a', '#120e26'] : ['#c8a850', L.metal, '#5a4a30', '#6a3a20', '#8a6844', '#4a1816', '#16444e'])[v],
+    col = (rogue ? ['#8a8078', L.metal, '#22242e', '#1e1626', L.cloth, L.cloth, '#120e26'] : ['#c8a850', L.metal, '#5a4a30', '#6a3a20', hide(L), dark(L.cloth, 0.7), '#16444e'])[v],
     o = (rogue ? [C, H, H, H, F, SC, C] : [C, H, H, H, H, C, C])[v],
     /** Wrist guard. */
     guard = (c: string, q: PartOpts, w = 0.074) => f.push(part(cyl(w, 0.062, 0.18, 14).translate(0, -0.155, 0), c, q));
@@ -624,7 +626,7 @@ export function lightGloves(L: Look, cls: Light): { fa: G[]; hand: G[] } {
       for (let i = 0; i < 3; i++) f.push(part(ringY(0.074 - i * 0.003, 0.007, -0.1 - i * 0.045), v < 3 ? dark(col, 0.6) : L.trim, v < 3 ? H : M));
     }
     if (v === 2 || v === 3) f.push(part(box(0.016, 0.15, 0.012).translate(0, -0.15, 0.078), '#c4ccd8', M), part(box(0.03, 0.03, 0.02).translate(0, -0.08, 0.078), L.trim, M));
-    if (v === 4) f.push(...row(8, plume(0.13, 0.026, '#1c2234', '#3a486c'), 0.066, -0.08, 0.35, 1));
+    if (v === 4) f.push(...row(8, plume(0.13, 0.026, L.cloth, L.metal), 0.066, -0.08, 0.35, 1));
     if (v >= 4 && v < 6) for (let i = 0; i < 3; i++) h.push(part(cone(0.01, 0.075, 6).rotateX(1.35).translate((i - 1) * 0.034, 0.02, 0.075), v === 5 ? (L.ember ?? '#a8ff4a') : '#c8d4ea', v === 5 ? { emis: 1 } : M));
     if (v === 6) f.push(crescent(0.075, 0.014, L.metal, M).rotateZ(1.571).translate(0, -0.12, 0.085), lit(oct(0.016).translate(0, -0.13, 0.09), L, 1.8));
   } else {
@@ -653,7 +655,7 @@ export function lightLegs(L: Look, cls: Light): { col: string; o: PartOpts; hips
     c = L.cloth,
     m = L.metal,
     rogue = cls === 'rogue',
-    col = (rogue ? ['#7a7468', dark(m, 0.9), dark(c, 0.85), '#1c1826', '#1e2436', '#234a30', dark(c, 1.2)] : ['#8a7a50', dark(c, 0.8), '#4a4228', '#5a4634', '#7a5c3c', '#3a1614', dark(c, 1.1)])[v],
+    col = (rogue ? ['#7a7468', dark(m, 0.9), dark(c, 0.85), '#1c1826', L.cloth, L.cloth, dark(c, 1.2)] : ['#8a7a50', dark(c, 0.8), '#4a4228', '#5a4634', '#7a5c3c', '#3a1614', dark(c, 1.1)])[v],
     o = (rogue ? [C, H, C, C, C, SC, C] : [C, C, C, H, H, C, C])[v],
     knee = (k: string, q: PartOpts) => s.push(part(sph(0.078, 12, 8, 0, 1.9).rotateX(1.2).translate(0, 0.01, 0.028), k, q));
   if (rogue) {
@@ -667,8 +669,8 @@ export function lightLegs(L: Look, cls: Light): { col: string; o: PartOpts; hips
       );
     if (v === 0) t.push(part(box(0.09, 0.09, 0.016).rotateZ(0.3).translate(0, -0.26, 0.09), '#94604e', C));
     if (v === 2 || v === 3) for (let i = 0; i < 4; i++) s.push(part(ringY(0.079 - i * 0.004, 0.009, -0.06 - i * 0.055).rotateZ(i % 2 ? 0.1 : -0.1), v === 3 ? L.trim : '#4a4e60', C));
-    if (v === 4) t.push(...row(7, plume(0.19, 0.036, '#1c2234', '#3a486c'), 0.1, -0.02, 2.95, 1, -1.4, 1.4));
-    if (v === 5) knee('#4a8a4a', SC);
+    if (v === 4) t.push(...row(7, plume(0.19, 0.036, L.cloth, L.metal), 0.1, -0.02, 2.95, 1, -1.4, 1.4));
+    if (v === 5) knee(L.metal, SC);
     if (v === 6) {
       knee(m, M);
       for (let i = 0; i < 5; i++) t.push(lit(oct(0.009, 1.3).translate(0, -0.1 - i * 0.055, 0.102 - i * 0.004).rotateY(i * 2.2), L, 1.6));
@@ -701,7 +703,7 @@ export function lightBoots(L: Look, cls: Light): { shin: G[]; foot: G[] } {
     s: G[] = [],
     f: G[] = [],
     rogue = cls === 'rogue',
-    c = (rogue ? ['#7a6a80', '#4a3222', '#22242e', '#2a1c30', '#1c2234', '#24482e', '#171232'] : ['#6a5a34', '#5a3a22', '#4a4a2a', '#6a3a20', '#6a4c30', '#4a1a14', '#16404a'])[v],
+    c = (rogue ? ['#7a6a80', '#4a3222', '#22242e', '#2a1c30', L.cloth, L.cloth, '#171232'] : ['#6a5a34', '#5a3a22', '#4a4a2a', '#6a3a20', '#6a4c30', dark(L.cloth, 0.7), '#16404a'])[v],
     o = (rogue ? [C, H, H, H, F, SC, H] : [H, H, H, H, H, H, H])[v],
     shaft = (r: number, len: number, col = c, q = o) => s.push(part(cyl(r, 0.066, len, 14).translate(0, -0.4 + len / 2, 0), col, q)),
     cuff = (y: number, r: number, col: string, q: PartOpts, h = 0.05) => s.push(part(cyl(r + 0.012, r, h, 14).translate(0, y, 0), col, q));
@@ -715,10 +717,10 @@ export function lightBoots(L: Look, cls: Light): { shin: G[]; foot: G[] } {
       s.push(part(ringY(0.103, 0.007, -0.04), L.trim, M), part(box(0.035, 0.035, 0.014).translate(0, -0.27, 0.082), L.trim, M));
     }
     if (v === 4) {
-      s.push(...row(9, plume(0.16, 0.032, '#1c2234', '#3a486c'), 0.083, -0.09, 2.7, 1));
+      s.push(...row(9, plume(0.16, 0.032, L.cloth, L.metal), 0.083, -0.09, 2.7, 1));
       for (let i = 0; i < 3; i++) f.push(part(cone(0.013, 0.08, 6).rotateX(1.75).translate((i - 1) * 0.036, 0.025, 0.26), '#c8d4ea', M));
     }
-    if (v === 5) s.push(part(roughen(tor(0.088, 0.02, 20).rotateX(1.8), 0.1, 9, 1).translate(0, -0.15, 0), '#4a8a4a', SC), lit(sph(0.01, 6, 5).translate(0.03, -0.15, 0.115), L, 1.8));
+    if (v === 5) s.push(part(roughen(tor(0.088, 0.02, 20).rotateX(1.8), 0.1, 9, 1).translate(0, -0.15, 0), L.metal, SC), lit(sph(0.01, 6, 5).translate(0.03, -0.15, 0.115), L, 1.8));
     if (v === 6) s.push(part(cyl(0.094, 0.09, 0.03, 14).translate(0, -0.09, 0), L.metal, M), crescent(0.07, 0.014, L.metal, M).rotateZ(1.571).translate(0, -0.16, 0.092), lit(oct(0.016, 1.4).translate(0, -0.17, 0.096), L, 1.8));
   } else {
     shaft(v === 0 ? 0.09 : 0.084, v === 1 ? 0.24 : 0.3, v === 5 ? L.metal : c, v === 5 ? M : o);
