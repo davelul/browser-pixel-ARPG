@@ -334,11 +334,15 @@ export class Game {
         ? 'equipweapon'
         : it.slot === 'amulet' || it.slot === 'ring'
           ? 'equipjewel'
-          : it.cls !== 'knight' || !it.v
-            ? 'equipcloth'
-            : it.v === 1
+          : it.cls === 'rogue' || it.cls === 'archer'
+            ? it.v
               ? 'equipleather'
-              : 'equipmetal',
+              : 'equipcloth'
+            : it.cls !== 'knight' || !it.v
+              ? 'equipcloth'
+              : it.v === 1
+                ? 'equipleather'
+                : 'equipmetal',
     );
     this.onEvent('worn', it);
     return true;
@@ -1330,7 +1334,7 @@ export class Game {
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
       talentKill(this, me, e, p);
-      powerKill(this, me, p);
+      powerKill(this, me, e, p);
       this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
       this.kick(v.x, v.z, Math.min(9, v.f + 1));
       const boom = (r: number, hit: Hit) =>

@@ -112,7 +112,19 @@ const baseName = (slot: Slot, cls: Cls, v: number, k?: WeaponKind) =>
       : ARMOR[slot][cls][v];
 
 /** "Gammelt teppe" becomes "Falkens gamle teppe". */
-const DEF: Record<string, string> = { rusten: 'rustne', mørk: 'mørke', lett: 'lette', kort: 'korte', grønn: 'grønne', stjålet: 'stjålne', bøyd: 'bøyde', halmstappet: 'halmstappede', gammelt: 'gamle', bredbremmet: 'bredbremmede', strikket: 'strikkede' };
+const DEF: Record<string, string> = {
+  rusten: 'rustne',
+  mørk: 'mørke',
+  lett: 'lette',
+  kort: 'korte',
+  grønn: 'grønne',
+  stjålet: 'stjålne',
+  bøyd: 'bøyde',
+  halmstappet: 'halmstappede',
+  gammelt: 'gamle',
+  bredbremmet: 'bredbremmede',
+  strikket: 'strikkede',
+};
 const definite = (n: string) => n.toLowerCase().replace(/^\S+/, (w) => DEF[w] ?? w);
 
 /** What the pieces of a set are called. */
@@ -299,9 +311,7 @@ export const gearOf = (eq: Partial<Record<Slot, Item>>, cls: Cls): Gear =>
 export const outfit = (cls: Cls, v: number, o: Partial<Look> = {}): Gear => {
   const f = FAMILY[cls][v],
     L: Look = { v, metal: f.metal, trim: f.trim, cloth: f.cloth[0], glow: '#ffd08a', ember: EMBER[cls][v], rar: 0, ...o };
-  return Object.fromEntries(
-    WORN.map((s) => [s, s === 'cape' ? { ...L, v: -1 } : s === 'sword' ? { ...L, k: KINDS[cls][0] } : L]),
-  ) as Gear;
+  return Object.fromEntries(WORN.map((s) => [s, s === 'cape' ? { ...L, v: -1 } : s === 'sword' ? { ...L, k: KINDS[cls][0] } : L])) as Gear;
 };
 
 // ------------------------------------------------------------------ shops

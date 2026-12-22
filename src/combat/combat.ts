@@ -8,7 +8,7 @@ import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt, waterDepth } from '../world/terrain';
-import { powerDamage, powerHit } from './powers';
+import { powerDamage, powerHit, powerStatus } from './powers';
 import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
 import { weapon } from './weapons';
 
@@ -236,6 +236,7 @@ export class Combat {
         st.burn = Math.max(st.burn ?? 0, 3);
       }
     }
+    powerStatus(h, e, hit, st);
     if (st.bleed && !st.bdps) st.bdps = s.dmg * 0.25;
     if (hit.leech) h.sip(hit.leech * Math.min(1, hit.mul));
     if (st.burn) {

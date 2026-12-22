@@ -2670,7 +2670,12 @@ export function pieceGeo(slot: string, L: Look, cls: Cls): G {
     }
     if (k === 'crossbow') return w.translate(0, -0.2, 0);
     // a pair, crossed
-    return merge([w.clone().translate(0, -0.22, 0.03).rotateZ(-0.42), offhand({ ...L, k })!.translate(0, -0.22, -0.03).rotateZ(0.42)]);
+    return merge([
+      w.clone().translate(0, -0.22, 0.03).rotateZ(-0.42),
+      offhand({ ...L, k })!
+        .translate(0, -0.22, -0.03)
+        .rotateZ(0.42),
+    ]);
   }
   if (slot === 'helm') return at(join(cover(L, cls, true)), 0, -0.24, 0, 1.25);
   if (slot === 'chest') {
