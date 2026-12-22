@@ -77,7 +77,6 @@ function leafTexture() {
   }
   const t = new THREE.CanvasTexture(c);
   t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
   return (leafTex = t);
 }
 

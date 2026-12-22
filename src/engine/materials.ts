@@ -71,7 +71,7 @@ export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
     { defines: { BONES: bones.length }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
   );
 
-export const leafMat = (tex: THREE.Texture) => 
+export const leafMat = (tex: THREE.Texture) =>
   mk(S.leafVert, S.leafFrag, { uLeaf: { value: tex } }, { defines: { WINDOW: 1, LEAF_MIN: '.5' } });
 export const leafDepthMat = (tex: THREE.Texture) => mk(S.leafVert, S.leafDepthFrag, { uLeaf: { value: tex } });
 export const grassMat = (flowers: [string, string, string], glow: number) =>

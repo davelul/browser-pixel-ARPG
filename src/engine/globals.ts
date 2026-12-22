@@ -87,7 +87,7 @@ export const G = {
   uFxDepth: { value: 1 },
   uRes: { value: new THREE.Vector2(1, 1) },
   uHero: { value: new THREE.Vector3() },
-  /** Hero position in art pixels, plus depth. Foliage and roofs in front of it are cut away. */
+  /** Hero position in drawn pixels, plus depth. Foliage and roofs in front of it are cut away. */
   uHeroPx: { value: new THREE.Vector3() },
   uPPM: { value: 48 },
 };

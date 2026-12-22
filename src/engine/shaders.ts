@@ -7,10 +7,14 @@ uniform sampler2D uNoise;
 /** Value noise. The random grid is baked (noiseTexture), so one filtered lookup replaces four hashes. */
 float noise(vec2 p){ vec2 i=floor(p),f=p-i; return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).r; }
 float fbm(vec2 p){ return noise(p)*.5+noise(p*2.03+7.1)*.3+noise(p*4.1+3.7)*.2; }
-/** step() whose edge is as wide as the pixel, so it never turns into a staircase. */
-float cut(float e,float x){ x-=e; float w=fwidth(x)*.75+1e-5; return smoothstep(-w,w,x); }
 /** n shades with soft transitions, for painted surfaces. */
 float band(float x,float n){ x*=n; float i=floor(x); return (i+smoothstep(.12,.88,x-i)-.5)/n; }
+`;
+
+/** Only for fragment shaders. */
+export const CUT = /* glsl */ `
+/** step() whose edge is as wide as the pixel, so it never turns into a staircase. */
+float cut(float e,float x){ x-=e; float w=fwidth(x)*.75+1e-5; return smoothstep(-w,w,x); }
 `;
 
 /** Grass tint, shared by the terrain and the blades so they melt together. */
@@ -22,7 +26,8 @@ vec3 grassCol(vec2 p){
   return mix(c,uGrassC,smoothstep(.55,.8,n+m*.18));
 }`;
 
-export const COMMON = /* glsl */ `
+/** Light, shadow and fog. Works in vertex shaders too, for small things that need no detail inside. */
+const LIGHT = /* glsl */ `
 precision highp float;
 precision highp int;
 uniform float uTime,uPPM; uniform vec3 uSunDir,uSunCol,uAmbHi,uAmbLo,uFog,uView,uEnvLo,uEnvHi,uMoss;
@@ -46,12 +51,13 @@ vec3 envCol(vec3 R){
   float s=max(dot(R,uSunDir),0.);
   return c+uSunCol*(pow(s,10.)*.45+pow(s,60.)*1.6);
 }
-/** Opens a round window when walls and roofs would hide the hero. Returns the shade along its edge. */
-float cutaway(){
-  if(uClipY>-50.||gl_FragCoord.z>uHeroPx.z) return 1.;
-  float d=length(gl_FragCoord.xy-uHeroPx.xy)/uPPM;
-  if(d<2.1) discard;
-  return .45+.55*smoothstep(2.1,2.3,d);
+/** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
+void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
+  base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao; vec3 pl=vec3(0);
+  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
+  base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
+  float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
+  sun=uSunCol*(k+smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*.55);
 }
 /** Soft cel lighting: sun + shadow map + sky ambient + point lights. */
 vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
@@ -61,7 +67,7 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+uSunCol*k;
   vec3 pl=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
-    vec3 d=uLP[i].xyz-P; float r=uLP[i].w; float a=max(0.,1.-dot(d,d)/(r*r));
+    vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r));
     if(a<=0.) continue;
     float q=a*a*(dot(N,normalize(d))*.6+.4);
     pl+=uLC[i]*max(0.,q);
@@ -92,6 +98,15 @@ vec3 fogged(vec3 c,vec3 P){
     m=m; c=mix(c,uFog*1.7+uAmbHi*.3+uSunCol*.04,clamp(m,0.,.62));
   }
   return c;
+}
+`;
+export const COMMON = /* glsl */ `${LIGHT}${CUT}
+/** Opens a round window when walls and roofs would hide the hero. Returns the shade along its edge. */
+float cutaway(){
+  if(uClipY>-50.||gl_FragCoord.z>uHeroPx.z) return 1.;
+  float d=length((gl_FragCoord.xy-uHeroPx.xy)/uPPM-vec2(0,.65));
+  if(d<1.6) discard;
+  return .45+.55*smoothstep(1.6,1.75,d);
 }
 /** burn, freeze, shock overlays for anything that can carry a status effect. */
 vec3 statusFx(vec3 c,vec3 P,vec3 N,vec4 f){
@@ -231,7 +246,13 @@ export const depthFrag = /* glsl */ `precision highp float; out vec4 o; void mai
 
 export const leafVert = /* glsl */ `
 attribute vec4 iPos; attribute vec4 iNrm; attribute vec3 iCol;
-uniform vec3 uBR,uBU,uHeroPx; uniform float uTime,uPPM,uClipY; uniform vec2 uRes;
+#ifdef WINDOW
+${LIGHT}
+varying vec3 vBase,vSun; varying vec4 vFog;
+#else
+uniform float uTime;
+#endif
+uniform vec3 uBR,uBU;
 varying vec3 vP,vN,vCol; varying vec2 vUv; varying float vH;
 void main(){
   float r=iNrm.w*6.283; float c=cos(r),s=sin(r);
@@ -241,30 +262,36 @@ void main(){
   ctr.x+=sin(uTime*2.3+ctr.y*2.+ctr.z)*.05*(1.+g)+g*.12; ctr.y+=cos(uTime*2.+ctr.x*1.5)*.04;
   #ifdef WINDOW
   // Leaves between the camera and the hero fold up, the nearest first
-  if(uClipY<-50.){ vec4 h=projectionMatrix*viewMatrix*vec4(ctr,1.); if(h.z*.5+.5<uHeroPx.z){ float d=length((h.xy*.5+.5)*uRes-uHeroPx.xy)/uPPM; q*=smoothstep(1.2,2.,d-fract(iNrm.w*7.)*1.1); } }
+  if(uClipY<-50.){ vec4 h=projectionMatrix*viewMatrix*vec4(ctr,1.); if(h.z*.5+.5<uHeroPx.z){ float d=length(((h.xy*.5+.5)*uRes-uHeroPx.xy)/uPPM-vec2(0,.4)); q*=smoothstep(1.2,2.,d-fract(iNrm.w*7.)*1.1); } }
   #endif
   vP=ctr+uBR*q.x+uBU*q.y; vN=iNrm.xyz; vCol=iCol; vUv=uv; vH=iNrm.w;
+  #ifdef WINDOW
+  // A leaf is flat and faces one way, so everything but its shadow is found once per corner
+  vec3 N=normalize(vN); float back=max(0.,dot(N,uSunDir)*.5+.5);
+  matt(N,vP,.22+back*.35,.45+.55*max(0.,N.y*.5+.5),vBase,vSun);
+  vFog.rgb=fogged(vec3(0),vP); vFog.a=fogged(vec3(1),vP).r-vFog.r;
+  #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`;
 
 export const leafFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}
-in vec3 vP,vN,vCol; in vec2 vUv; in float vH; uniform sampler2D uLeaf;
+in vec3 vP,vN,vCol,vBase,vSun; in vec4 vFog; in vec2 vUv; in float vH; uniform sampler2D uLeaf;
 void main(){
   if(vP.y<uClipY) discard;
   vec4 t=texture(uLeaf,vUv); float a=clamp((t.a-.5)/max(fwidth(t.a),.001)+.5,0.,1.); if(a<LEAF_MIN) discard;
   vec3 N=normalize(vN);
   vec3 alb=vCol*(.58+.68*band(t.r*.65+vH*.45,5.));
-  float back=max(0.,dot(N,uSunDir)*.5+.5);
-  vec3 c=shade(alb,N,vP,0.,.0,.22+back*.35,.45+.55*max(0.,N.y*.5+.5));
-  put(fogged(c,vP),N,0.); oCol.a=a;
+  vec3 c=alb*(vBase+vSun*shadowAt(vP+N*.05));
+  put(c*vFog.a+vFog.rgb,N,0.); oCol.a=a;
 }`;
 export const leafDepthFrag = /* glsl */ `precision highp float; in vec2 vUv; uniform sampler2D uLeaf; out vec4 o; void main(){ if(texture(uLeaf,vUv).a<.5) discard; o=vec4(1.); }`;
 
 export const grassVert = /* glsl */ `
 attribute vec4 iPos; attribute vec4 iDat; // xyz+height ; yaw, cut, seed, kind
-uniform float uTime; uniform vec4 uPush[${MAX_PUSH}];
-varying vec3 vP,vG; varying float vT,vS,vK;
+${LIGHT}${GRASSCOL}
+uniform vec4 uPush[${MAX_PUSH}];
+varying vec3 vP,vA,vLit; varying vec4 vFog; varying float vT,vS,vK;
 void main(){
   float c=cos(iDat.x),s=sin(iDat.x); vec3 p=position; float t=p.y;
   float h=iPos.w*iDat.y; p.xz=mat2(c,s,-s,c)*p.xz*(.6+iPos.w); p.y*=h;
@@ -274,19 +301,19 @@ void main(){
   for(int i=0;i<${MAX_PUSH};i++){ vec2 d=b.xz-uPush[i].xz; float r=uPush[i].w; float l=length(d);
     float f=max(0.,1.-l/r); f*=step(uPush[i].y,b.y+.9); off+=d/(l+.05)*f*1.5; sq-=f*.55; }
   p.xz+=off*t*t*h; p.y*=max(.25,sq);
-  vP=b+p; vG=b; vT=t; vS=iDat.z; vK=iDat.w;
+  vP=b+p; vT=t; vS=iDat.z; vK=iDat.w;
+  vec3 g=b+vec3(0,.12,0),sun; matt(vec3(0,1,0),g,t*.75,.75+.25*t,vLit,sun); vLit+=sun*shadowAt(g+vec3(0,.05,0));
+  vA=grassCol(b.xz)*(.62+.35*vS); vFog.rgb=fogged(vec3(0),vP); vFog.a=fogged(vec3(1),vP).r-vFog.r;
   gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`;
 export const grassFrag = /* glsl */ `
-${COMMON}${GRASSCOL}${FRAG_OUT}
-in vec3 vP,vG; in float vT,vS,vK; uniform vec3 uFlowA,uFlowB,uFlowC; uniform float uFlowE;
+precision highp float; ${FRAG_OUT}
+in vec3 vP,vA,vLit; in vec4 vFog; in float vT,vS,vK; uniform vec3 uFlowA,uFlowB,uFlowC; uniform float uFlowE;
 void main(){
-  vec3 a=grassCol(vG.xz)*(.62+.35*vS);
-  float t=vT;
-  a*=.7+1.1*t; a=mix(a,a*vec3(1.35,1.15,.7),t*vS);
+  vec3 a=vA*(.7+1.1*vT); a=mix(a,a*vec3(1.35,1.15,.7),vT*vS);
   vec3 e=vec3(0);
   if(vK>.5&&vT>.70){ a=vK<1.5?uFlowA:vK<2.5?uFlowB:uFlowC; e=a*uFlowE; }
-  put(fogged(shade(a,vec3(0,1,0),vG+vec3(0,.12,0),0.,0.,t*.75,.75+.25*vT)+e,vP),vec3(0,1,0),0.);
+  put((a*vLit+e)*vFog.a+vFog.rgb,vec3(0,1,0),0.);
 }`;
 
 export const groundVert = /* glsl */ `
@@ -398,7 +425,7 @@ void main(){
   }
   vec2 n=vec2(0); float crest=0.;
   n+=vec2(noise(p*3.+t*vec2(.5,.3))-.5,noise(p*3.+40.-t*vec2(.3,.45))-.5)*.10*smoothstep(0.,.25,dep);
-  for(int i=0;i<${MAX_RIPPLES};i++){ vec4 r=uRip[i]; if(r.w<=0.) continue; vec2 d=p-r.xy; float l=length(d)+.001;
+  for(int i=0;i<${MAX_RIPPLES};i++){ vec4 r=uRip[i]; if(r.w<=0.) break; vec2 d=p-r.xy; float l=length(d)+.001;
     float rad=r.z*1.7; float x=(l-rad)*9.; float a=exp(-x*x*.22)*r.w*exp(-r.z*1.6); float w=sin(x*2.2)*a;
     n+=d/l*w*.55; crest=max(crest,a*cut(.45,cos(x*1.6))*cut(abs(x),1.6)); }
   vec3 N=normalize(vec3(-n.x,1.,-n.y));
@@ -419,7 +446,7 @@ void main(){
   c+=uSunCol*smoothstep(.45,.7,sp)*sh*(kind==3?0.:1.4);
   float foam=cut(dep,.022+.012*sin(t*1.6+noise(p*4.)*9.)); c=mix(c,vec3(.62,.78,.74)*(uAmbHi+uSunCol*sh*.35),foam*(kind==3?.1:.55));
   c+=vec3(.55,.75,.75)*crest*(.35+sh*.8)*(uAmbHi*2.);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-vec3(p.x,uWaterY,p.y); float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); c+=uLC[i]*q*q*.10; }
+  for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vec3(p.x,uWaterY,p.y); float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); c+=uLC[i]*q*q*.10; }
   float a=smoothstep(0.,.05,dep)*.93; oCol=vec4(fogged(c,vP),max(a,.55)); oNrm=vec4(.5,1.,.5,1.);
 }`;
 
@@ -450,7 +477,7 @@ void main(){
   vec3 c=mix(uCol*1.15,uDeep,body*.72);
   float k=smoothstep(-.3,.9,dot(N,uSunDir));
   vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
+  for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
   c*=min(lit,vec3(3.4));
   if(vCut>.5){
     float r=length(vL-vec3(0.,.42,0.)); float rings=cut(.5,fract(r*5.-uTime*.4));
@@ -500,6 +527,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
 export const FXCOMMON = /* glsl */ `
+${CUT}
 precision highp float; uniform highp sampler2D uDepth; uniform float uFxDepth,uTime,uClipY; uniform vec2 uRes,uPix; out vec4 o;
 ${NOISE}
 void depthCut(float bias){ if(uFxDepth>.5&&gl_FragCoord.z>texture(uDepth,gl_FragCoord.xy/uRes).r+bias) discard; }

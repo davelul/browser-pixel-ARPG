@@ -46,7 +46,10 @@ export class GameMap {
     this.glow = new THREE.Color(...L.glow);
     this.atmosphere(pipe);
     this.area = makeAreaTex();
-    this.group.add(makeGround(groundMat(this.glow)));
+    const ground = makeGround(groundMat(this.glow));
+    // Last of the solid things: whatever stands in front of it is already drawn, so those pixels cost nothing
+    ground.renderOrder = 1;
+    this.group.add(ground);
     if (def.terrain.basins.length || def.terrain.rise < 0) {
       const s = def.terrain.sheet ?? (def.terrain.rise < 0 || def.terrain.size ? mapSize() - 2 : 46),
         wg = new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2).translate(0, WATER_Y, 0);

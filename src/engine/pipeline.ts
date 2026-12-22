@@ -91,7 +91,7 @@ export interface Grade {
 export const PITCH = THREE.MathUtils.degToRad(36),
   YAW = Math.PI / 4;
 /** Share of the screen's own pixels that is drawn, along each side. The last step is one to one. */
-export const RES = [0.5, 0.62, 0.8, 1];
+export const RES = [0.5, 0.62, 0.75, 1];
 /** Lines on the short side that glow, light shafts and reflections were tuned for. They are soft, so they stay near it. */
 const SOFT = 560;
 /** Above this many pixels, four samples in each would cost more memory than smoother leaves are worth. */
