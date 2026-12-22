@@ -3,8 +3,22 @@ import { G, SPLAT_SIZE, WATER_Y, WORLD } from './globals';
 import * as S from './shaders';
 
 type U = Record<string, { value: unknown }>;
+/**
+ * three.js forgets a shader when its last material is disposed, and compiles it again for the next one. The first
+ * material to go of each kind therefore stays, unused, so a shader is only ever compiled once.
+ */
+const kept = new Set<string>(),
+  ids = new Map<string, number>(),
+  id = (s: string) => ids.get(s) ?? (ids.set(s, ids.size), ids.size - 1);
+class Shared extends THREE.ShaderMaterial {
+  dispose() {
+    const k = `${id(this.vertexShader)},${id(this.fragmentShader)},${JSON.stringify(this.defines)}`;
+    if (kept.has(k)) super.dispose();
+    else kept.add(k);
+  }
+}
 const mk = (vs: string, fs: string, u: U = {}, extra: Partial<THREE.ShaderMaterialParameters> = {}) =>
-  new THREE.ShaderMaterial({
+  new Shared({
     glslVersion: THREE.GLSL3,
     vertexShader: vs,
     fragmentShader: fs,

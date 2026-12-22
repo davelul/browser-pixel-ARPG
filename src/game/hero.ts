@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { Haz, Victim } from '../combat/hazards';
 import type { Cls, Gear } from '../entities/gear';
 import { Ghosts, HeroModel } from '../entities/heromodel';
-import { angDiff, clamp, damp, rnd } from '../engine/util';
+import { angDiff, damp, rnd } from '../engine/util';
 import { Ribbon, SHAPE, type Laser } from '../fx/fx';
 import { heightAt, waterDepth } from '../world/terrain';
 import type { ActEv, HeroSnap } from './events';
 import type { Game } from './game';
 import type { Sheet } from './stats';
+import { Track, type Timeline } from './track';
 
 export type Script = Generator<void, void, void>;
 /** A knight or a mage. The owner's machine decides, the others replay the same scripts from the network. */
@@ -57,7 +58,9 @@ export class Hero implements Victim {
   beam: Laser | null = null;
   aimAt = new THREE.Vector3();
   revive = 0;
-  private snaps: { t: number; s: HeroSnap }[] = [];
+  private track = new Track();
+  private line: Timeline | null = null;
+  private far = new THREE.Vector3();
   private ghostT = 0;
 
   constructor(
@@ -85,7 +88,7 @@ export class Hero implements Victim {
     this.pos.set(x, heightAt(x, z), z);
     this.vel.set(0, 0, 0);
     this.face = f;
-    this.snaps = [];
+    this.track.clear();
     this.model.lift = 0;
   }
   get speed() {
@@ -147,7 +150,7 @@ export class Hero implements Victim {
     this.slowT = Math.max(this.slowT, t);
   }
 
-  update(dt: number, now: number) {
+  update(dt: number) {
     this.dt = dt;
     this.t += dt;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
@@ -171,7 +174,7 @@ export class Hero implements Victim {
       }
     }
     if (this.act && this.act.next().done) this.end();
-    if (!this.mine) this.follow(dt, now);
+    if (!this.mine) this.follow(dt);
     const m = this.model,
       f = this.g.fx,
       p = this.pos,
@@ -307,33 +310,28 @@ export class Hero implements Victim {
       Math.round(this.shield),
     ];
   }
-  read(s: HeroSnap, now: number) {
-    this.snaps.push({ t: now, s });
-    if (this.snaps.length > 12) this.snaps.shift();
+  /** `at` is when the owner was here, on the clock that `line` plays back. */
+  read(s: HeroSnap, at: number, line: Timeline) {
+    if (this.line !== line) {
+      this.line = line;
+      this.track.clear();
+    }
+    if (!this.track.push({ t: at, x: s[1], y: 0, z: s[2], f: s[3] })) return;
+    this.far.set(s[4], 0, s[5]);
     this.hp = s[6];
     this.max = s[7];
     this.alive = !!(s[8] & 1);
     this.ult = s[8] & 4 ? 100 : 0;
     this.shield = s[9];
   }
-  private follow(dt: number, now: number) {
-    const S = this.snaps,
-      t = now - 0.11;
-    if (!S.length) return;
-    let i = S.length - 1;
-    while (i > 0 && S[i].t > t) i--;
-    const a = S[i],
-      b = S[Math.min(S.length - 1, i + 1)],
-      k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1,
-      x = a.s[1] + (b.s[1] - a.s[1]) * k,
-      z = a.s[2] + (b.s[2] - a.s[2]) * k,
-      far = Math.hypot(x - this.pos.x, z - this.pos.z) > 4,
-      q = far ? 1 : damp(22, dt);
-    this.pos.x += (x - this.pos.x) * q;
-    this.pos.z += (z - this.pos.z) * q;
-    this.pos.y += (heightAt(this.pos.x, this.pos.z) - this.pos.y) * damp(18, dt);
-    this.vel.set(b.s[4], 0, b.s[5]);
-    this.face += angDiff(b.s[3], this.face) * damp(18, dt);
+  private follow(dt: number) {
+    const o = this.line && this.track.at(this.line.t, dt);
+    if (!o) return;
+    this.pos.x = o.x;
+    this.pos.z = o.z;
+    this.pos.y += (heightAt(o.x, o.z) - this.pos.y) * damp(18, dt);
+    this.vel.lerp(this.far, damp(20, dt));
+    this.face += angDiff(o.f, this.face) * damp(30, dt);
   }
   dispose() {
     this.end();

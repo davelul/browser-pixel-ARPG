@@ -115,8 +115,8 @@ export type HeroSnap = [
 export type Msg =
   | { t: 'ev'; e: Ev }
   | { t: 'evs'; e: Ev[] }
-  | { t: 'me'; h: HeroSnap }
-  | { t: 'snap'; at: number; h: HeroSnap[]; e: number[][]; w: number[] }
+  /** A position packet, sent this way only while the fast channel is not open. */
+  | { t: 'pos'; d: number[] }
   | { t: 'hi'; v: number; look: LookEv }
   | { t: 'welcome'; p: number; looks: LookEv[] }
   | { t: 'full'; why: string }

@@ -1,8 +1,9 @@
 import type { DataConnection, Peer as PeerT, PeerOptions } from 'peerjs';
 import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
+import { Timeline } from './game/track';
 
-const PROTO = 2,
+const PROTO = 3,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;
@@ -17,6 +18,39 @@ const WHY: Record<string, string> = {
   webrtc: 'Klarte ikke å koble dere direkte sammen. Prøv et annet nett.',
 };
 
+/** Positions a second, and how many numbers fit in one network packet without being split. */
+const RATE = 30,
+  ROOM = 270;
+/**
+ * Positions travel beside the ordered channel. A lost packet is skipped instead of holding up everything behind it,
+ * because the next one is already on its way. Both ends open the channel with the same number, so nothing is negotiated.
+ */
+class Fast {
+  private ch: RTCDataChannel | null = null;
+  constructor(
+    private c: DataConnection,
+    got: (d: ArrayLike<number>) => void,
+  ) {
+    try {
+      const ch = c.peerConnection.createDataChannel('pos', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 });
+      ch.binaryType = 'arraybuffer';
+      ch.onmessage = (e) => got(new Float32Array(e.data as ArrayBuffer));
+      this.ch = ch;
+    } catch {
+      /* the ordered channel still works */
+    }
+  }
+  send(d: number[]) {
+    if (this.ch?.readyState === 'open') {
+      if (this.ch.bufferedAmount < 30000) this.ch.send(new Float32Array(d));
+    } else if ((this.c.dataChannel?.bufferedAmount ?? 0) < 60000) void this.c.send({ t: 'pos', d } satisfies Msg);
+  }
+}
+interface Guest {
+  c: DataConnection;
+  fast: Fast;
+  line: Timeline;
+}
 /** Star network: the host's machine is the referee, friends connect straight to it. No game server. */
 export class Net implements Link {
   host = true;
@@ -26,8 +60,9 @@ export class Net implements Link {
   ping = 0;
   onState: () => void = () => {};
   private peer: PeerT | null = null;
-  private conns = new Map<number, DataConnection>();
+  private conns = new Map<number, Guest>();
   private up: DataConnection | null = null;
+  private fast: Fast | null = null;
   private out: Ev[] = [];
   private snapT = 0;
   private next = 1;
@@ -86,6 +121,17 @@ export class Net implements Link {
   }
   private guest(c: DataConnection) {
     let id = 0;
+    const line = new Timeline(1 / RATE),
+      /** [time, ...hero] */
+      pos = (d: ArrayLike<number>) => {
+        if (!id) return;
+        const h = Array.from(d).slice(1) as unknown as HeroSnap;
+        h[0] = id;
+        line.heard(d[0], this.now);
+        this.g.heroes.get(id)?.read(h, d[0], line);
+      };
+    let fast: Fast | null = null;
+    c.on('open', () => (fast ??= new Fast(c, pos)));
     c.on('data', (d) => {
       const m = d as Msg;
       if (m.t === 'hi') {
@@ -103,7 +149,7 @@ export class Net implements Link {
           return;
         }
         id = this.next++;
-        this.conns.set(id, c);
+        this.conns.set(id, { c, fast: (fast ??= new Fast(c, pos)), line });
         void c.send({
           t: 'welcome',
           p: id,
@@ -138,10 +184,7 @@ export class Net implements Link {
           this.g.apply(e);
           if (e.t !== 'home' && e.t !== 'phit') this.relay(e, id);
         }
-      if (m.t === 'me') {
-        m.h[0] = id;
-        this.g.heroes.get(id)?.read(m.h, this.g.clock);
-      }
+      if (m.t === 'pos') pos(m.d);
       if (m.t === 'ping') void c.send({ t: 'pong', at: m.at } satisfies Msg);
     });
     const gone = () => {
@@ -158,7 +201,7 @@ export class Net implements Link {
     });
   }
   private relay(e: Ev, from: number) {
-    for (const [id, c] of this.conns) if (id !== from) void c.send({ t: 'evs', e: [e] } satisfies Msg);
+    for (const [id, { c }] of this.conns) if (id !== from) void c.send({ t: 'evs', e: [e] } satisfies Msg);
   }
 
   async join(code: string): Promise<void> {
@@ -187,7 +230,12 @@ export class Net implements Link {
               this.set('error', WHY.webrtc);
             }
           }, 15000);
-        c.on('open', () => void c.send({ t: 'hi', v: PROTO, look: this.g.lookEv() } satisfies Msg));
+        c.on('open', () => {
+          this.seen = -1;
+          this.g.line = new Timeline(1 / RATE);
+          this.fast = new Fast(c, (d) => this.heard(d));
+          void c.send({ t: 'hi', v: PROTO, look: this.g.lookEv() } satisfies Msg);
+        });
         c.on('data', (d) => {
           const m = d as Msg,
             g = this.g;
@@ -204,11 +252,8 @@ export class Net implements Link {
             for (const l of m.looks) g.apply(l);
             this.set('joined');
           } else if (m.t === 'evs') for (const e of m.e) g.apply(e);
-          else if (m.t === 'snap') {
-            g.readHeroes(m.h);
-            g.readEnemies(m.e);
-            g.remoteLeft = m.w[0];
-          } else if (m.t === 'pong') this.ping = Math.round(performance.now() - m.at);
+          else if (m.t === 'pos') this.heard(m.d);
+          else if (m.t === 'pong') this.ping = Math.round(performance.now() - m.at);
         });
         const gone = () => {
           clearTimeout(late);
@@ -230,10 +275,11 @@ export class Net implements Link {
     }
   }
   close(quiet = false) {
-    for (const c of this.conns.values()) c.close();
+    for (const { c } of this.conns.values()) c.close();
     this.conns.clear();
     this.up?.close();
     this.up = null;
+    this.fast = null;
     const p = this.peer;
     this.peer = null;
     p?.destroy();
@@ -249,24 +295,66 @@ export class Net implements Link {
   send(e: Ev) {
     this.out.push(JSON.parse(JSON.stringify(e)) as Ev);
   }
+  private get now() {
+    return performance.now() / 1000;
+  }
+  /** [time, n, ...world, heroes, ...10 each, then length and numbers for each enemy] */
+  private heard(d: ArrayLike<number>) {
+    const g = this.g,
+      a = Array.from(d),
+      at = a[0];
+    let i = 1;
+    const take = (n: number) => a.slice(i, (i += n)),
+      w = take(a[i++]);
+    g.line.heard(at, this.now);
+    if (w.length && at > this.seen) {
+      this.seen = at;
+      g.readWorld(w);
+    }
+    const h: HeroSnap[] = [],
+      e: number[][] = [];
+    for (let n = a[i++]; n > 0; n--) h.push(take(10) as unknown as HeroSnap);
+    while (i < a.length) e.push(take(a[i++]));
+    g.readHeroes(h, at);
+    g.readEnemies(e, at);
+  }
+  private seen = -1;
+  /** Start of a frame: move the playback clocks before anybody is placed by them. */
+  begin(real: number) {
+    const now = this.now;
+    if (this.host) for (const o of this.conns.values()) o.line.advance(real, now);
+    else this.g.line.advance(real, now);
+  }
   tick(real: number) {
     if (this.out.length) {
       const m: Msg = { t: 'evs', e: this.out };
-      if (this.host) for (const c of this.conns.values()) void c.send(m);
+      if (this.host) for (const { c } of this.conns.values()) void c.send(m);
       else void this.up?.send(m);
       this.out = [];
     }
     this.snapT -= real;
-    if (this.snapT > 0) return;
-    this.snapT = 0.06;
+    if (this.snapT > 0.004) return;
+    this.snapT = Math.max(0, this.snapT + 1 / RATE);
     const g = this.g;
     if (this.host) {
       if (!this.conns.size) return;
-      const m: Msg = { t: 'snap', at: 0, ...(g.snapshot() as { h: HeroSnap[]; e: number[][]; w: number[] }) };
-      for (const c of this.conns.values()) if ((c.dataChannel?.bufferedAmount ?? 0) < 60000) void c.send(m);
+      const at = this.now,
+        { h, e, w } = g.snapshot(),
+        all: number[][] = [];
+      let d = [at, w.length, ...w, h.length, ...h.flat()];
+      // Each packet makes sense on its own, so losing one only affects the enemies inside it.
+      for (const q of e) {
+        if (d.length + q.length + 1 > ROOM) {
+          all.push(d);
+          d = [at, 0, 0];
+        }
+        d.push(q.length, ...q);
+      }
+      all.push(d);
+      for (const o of this.conns.values()) for (const p of all) o.fast.send(p);
     } else {
-      void this.up?.send({ t: 'me', h: g.me.snap() } satisfies Msg);
-      if ((this.pingT -= 0.06) < 0) {
+      this.fast?.send([this.now, ...g.me.snap()]);
+      if ((this.pingT -= 1 / RATE) < 0) {
         this.pingT = 2;
         void this.up?.send({ t: 'ping', at: performance.now() } satisfies Msg);
       }
