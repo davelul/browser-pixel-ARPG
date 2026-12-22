@@ -636,7 +636,7 @@ export const MAPS: Record<MapId, MapDef> = {
       grass: GRASS.hav,
       dirt: ['#8a8468', '#b3a884'],
       stone: ['#7d9490', '#a9bcb4'],
-      moss: '#2f6a58',
+      moss: '#577a68',
       water: ['#4ac8bc', '#0c4a5c'],
       ground: 7,
       fluid: 0,
