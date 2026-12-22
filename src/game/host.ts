@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Haz } from '../combat/hazards';
 import { crashes, struck } from '../combat/impact';
 import { pick, rnd } from '../engine/util';
-import { ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
+import { BOSS, ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
 import { isNest, NEST, rooted } from '../entities/nests';
 import type { Prop, PropKind } from '../world/props';
 import { HOLD_R, type Zone } from '../world/zones';
@@ -145,6 +145,9 @@ export class Host implements Arena {
   say(x: string, c = '#fff') {
     this.g.emit({ t: 'say', x, c });
   }
+  trial(x: string, d: number, n: number) {
+    this.g.emit({ t: 'trial', x, d, n });
+  }
   stagger(e: Enemy, d: number) {
     this.cancel(e.id);
     e.stun = e.vuln = d;
@@ -163,8 +166,8 @@ export class Host implements Arena {
       st = v.st;
     let d = v.d * k;
     e.aggroBy(v.p, d);
-    if (e.shield <= 0 && e.comboCd <= 0) this.combo(e, v, d);
-    if (st && !(boss && e.shield > 0)) {
+    if (e.comboCd <= 0) this.combo(e, v, d);
+    if (st) {
       if (st.burn) {
         e.burn = Math.max(e.burn, st.burn);
         e.burnDps = Math.max(e.burnDps, st.dps ?? 3);
@@ -225,6 +228,10 @@ export class Host implements Arena {
   }
   wound(e: Enemy, d: number, p: number, v?: { x: number; z: number; kb: number; cut: 'h' | 'd' | 'v' }) {
     if (e.dead) return;
+    // The true reflection is the king himself
+    const king = e.kind === 'ekte' && d < 1e8 && this.g.bossE;
+    if (king) this.wound(king, d * BOSS.guard, p, v);
+    if (e.dead) return;
     e.hp = Math.max(e.floor, e.hp - d);
     if (e.hp > 0) return;
     const L = v ? Math.hypot(v.x, v.z) : 0;
@@ -249,6 +256,9 @@ export class Host implements Arena {
     if (e.kind === 'sporeling')
       this.cast({ k: 'pool', src: 0, kind: 'poison', x: e.pos.x, z: e.pos.z, r: 1.05, dur: 2.6, dmg: e.dmg * 0.25 });
     if (e.def.boss) {
+      e.hidden = false;
+      e.ghost = 0;
+      this.trial('', 0, e.fury);
       this.phase = 'won';
       this.t = 2.6;
       this.queue = [];
@@ -315,7 +325,7 @@ export class Host implements Arena {
     for (const [id, x] of hits) {
       const o = this.g.enemies.find((w) => w.id === id);
       if (o) {
-        const [r] = o.shield > 0 ? [0.08] : [o.vuln > 0 ? 2 : 1];
+        const r = o.shield > 0 ? BOSS.guard : o.open;
         this.wound(o, x * r, v.p, o === e ? undefined : { x: o.pos.x - e.pos.x, z: o.pos.z - e.pos.z, kb: 6, cut: 'd' });
       }
     }
@@ -567,7 +577,7 @@ export class Host implements Arena {
         continue;
       }
       if (tick && e.burn > 0 && !e.away) {
-        const d = e.burnDps * 0.5 * (e.vuln > 0 ? 2 : 1) * (e.shield > 0 ? 0.08 : 1);
+        const d = e.burnDps * 0.5 * (e.shield > 0 ? BOSS.guard : e.open);
         g.emit({ t: 'tick', id: e.id, d: Math.round(d * 10) / 10, p: e.by.burn ?? 0 });
         this.wound(e, d, e.by.burn ?? 0);
       }

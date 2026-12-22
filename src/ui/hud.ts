@@ -273,6 +273,18 @@ export class Hud {
       e.classList.toggle('vuln', !!b && b.vuln > 0);
       if (b) document.querySelectorAll<HTMLElement>('#boss i').forEach((i) => (i.style.transform = `scaleX(${Math.max(0, b.hp / b.max)})`));
     });
+    // the riddle a boss has set, and how long is left of it
+    const tr = b && !g.cine.on ? g.trial : null;
+    this.set('tr', tr ? tr.x : '', () => {
+      $('#boss').classList.toggle('trialing', !!tr);
+      if (tr) $('#boss .trial b').textContent = tr.x;
+    });
+    const left = tr ? Math.max(0, (tr.end - g.time) / tr.d) : 0;
+    this.set('tk', left.toFixed(3) + (left < 0.3), () => {
+      $('#boss .trial i').style.transform = `scaleX(${left})`;
+      $('#boss .trial').classList.toggle('late', left < 0.3);
+    });
+    this.set('fu', b ? String(g.fury) : '', () => ($('#boss em').textContent = b && g.fury ? `Enraged x${g.fury}` : ''));
     // ability bar
     const slot = (a: string, left: number, total: number, n: string) => {
       const e = $(`#acts [data-act=${a}]`),

@@ -169,6 +169,10 @@ export class Game {
   near: { kind: string; txt: string; spot?: Spot; id?: number } | null = null;
   run: Run | null = null;
   bossE: Enemy | null = null;
+  /** The riddle the boss has set, and when it runs out. */
+  trial: { x: string; d: number; end: number } | null = null;
+  /** Riddles left unsolved in this fight. */
+  fury = 0;
   wave = 0;
   waveMax = 0;
   /** Where the journey stands: place i is being fought for (do) or walked to (go). Past the last is the boss. */
@@ -512,6 +516,10 @@ export class Game {
       case 'cancel':
         this.haz.cancel(e.id);
         break;
+      case 'trial':
+        this.trial = e.d > 0 ? { x: e.x, d: e.d, end: this.time + e.d } : null;
+        this.fury = e.n;
+        break;
       case 'stag': {
         const o = find(e.id);
         if (o) {
@@ -833,6 +841,8 @@ export class Game {
         });
     out.push({ t: 'put', p, x: at.x, z: at.z, s: this.run?.t ?? 0 });
     if (this.bossE) out.push({ t: 'boss', id: this.bossE.id, q: true });
+    if (this.fury || this.trial)
+      out.push({ t: 'trial', x: this.trial?.x ?? '', d: this.trial ? Math.max(0.1, this.trial.end - this.time) : 0, n: this.fury });
     if (this.won) out.push({ t: 'win' });
     return out;
   }
@@ -845,6 +855,8 @@ export class Game {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
     this.bossE = null;
+    this.trial = null;
+    this.fury = 0;
     this.props.forEach((p) => p.dispose());
     this.props = [];
     this.haz.clear();
@@ -985,6 +997,8 @@ export class Game {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
     this.bossE = null;
+    this.trial = null;
+    this.fury = 0;
     this.snd.boss = false;
     this.haz.clear();
     this.combat.clear();
@@ -1800,14 +1814,15 @@ export class Game {
   hurtHero(h: Hero, dmg: number, x: number, z: number, kb: number, z0: Haz): boolean {
     if (!h.mine || !h.alive || this.mode !== 'run' || dmg <= 0 || this.host.phase === 'won' || this.won || this.cine.on) return false;
     const pool = z0.k === 'pool' || z0.k === 'gaze';
-    if (h.actId === 'dash' || h.inv > 0) {
+    if (z0.sure) dmg = h.max * z0.sure;
+    else if (h.actId === 'dash' || h.inv > 0) {
       if (h.actId === 'dash' && !pool && h.t < 0.26 && h.guard !== 0.99) {
         h.guard = 0.99;
         this.perfect(h);
       }
       return false;
     }
-    if (h.buff.parry > 0 && !pool) {
+    if (h.buff.parry > 0 && !pool && !z0.sure) {
       h.buff.parry = 0;
       h.inv = 0.7;
       this.emit({
@@ -1825,8 +1840,8 @@ export class Game {
     }
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
-    let d = Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * rnd(0.9, 1.1));
-    if (h.guard === 0) return false;
+    let d = z0.sure ? dmg : Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * rnd(0.9, 1.1));
+    if (h.guard === 0 && !z0.sure) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);
       h.shield -= a;

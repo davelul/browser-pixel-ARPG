@@ -226,7 +226,7 @@ export class Control {
     const near =
       this.auto &&
       i.mode === 'touch' &&
-      g.enemies.some((e) => !e.away && e.shield <= 0 && Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) < (melee(h) ? 1.9 : 6) + e.r) &&
+      g.enemies.some((e) => !e.away && e.hold <= 0 && Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) < (melee(h) ? 1.9 : 6) + e.r) &&
       this.mag < 0.3;
     if (this.cut && h.actId !== 'dash') {
       this.cut = false;

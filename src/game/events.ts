@@ -81,6 +81,8 @@ export type Ev =
   | { t: 'haz'; h: Haz }
   | { t: 'cancel'; id: number }
   | { t: 'stag'; id: number; d: number }
+  /** A boss sets a riddle: what to do and the seconds left. No seconds means it is over. `n` riddles have been left unsolved. */
+  | { t: 'trial'; x: string; d: number; n: number }
   | { t: 'tick'; id: number; d: number; p: number; k?: number }
   | { t: 'brk'; id: number }
   /** Two elements cast after one another made formula k, at level n. */

@@ -286,6 +286,40 @@ img {
 #boss.shield .val {
   filter: grayscale(0.75) brightness(0.8);
 }
+#boss .trial {
+  display: none;
+  margin: 8px auto 0;
+  font-size: 16px;
+  color: #ffe08a;
+}
+#boss.trialing .trial {
+  display: block;
+}
+#boss .trial b {
+  display: block;
+  font-weight: normal;
+}
+#boss .trial i {
+  display: block;
+  height: 5px;
+  margin-top: 4px;
+  background: var(--gold);
+  transform-origin: 0 50%;
+  box-shadow: 0 0 0 1px #08070b;
+}
+#boss .trial.late {
+  color: #ff8a6a;
+}
+#boss .trial.late i {
+  background: #ff5a3a;
+}
+#boss em {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-style: normal;
+  color: #ff7a5a;
+}
 #boss.vuln .bar {
   box-shadow:
     0 0 0 2px #08070b,
