@@ -503,7 +503,7 @@ void main(){
   }
   vec3 c=shade(alb,N,vP,0.,gloss,0.,ao)+add;
   if(kind==5&&keep>.2&&th<.32){ // lamps shine in the damp stones
-    float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.55,N.y,N.z*.55)),g5=vec3(0);
+    float damp=.25+.75*smoothstep(.42,.68,noise(p*.55+60.)*.7+noise(p*2.1)*.3); vec3 M=normalize(vec3(N.x*.28,N.y,N.z*.28)),g5=vec3(0);
     for(int i=0;i<${MAX_LIGHTS};i++){ vec3 l=uLP[i].xyz-vP; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(l,l)/(r*r*3.2)); if(a<=0.) continue; g5+=uLC[i]*a*pow(max(0.,dot(M,normalize(normalize(l)+uView))),42.); }
     c+=min(g5,vec3(1.6))*damp*.42*step(seam,v.x); }
   if(th>.32) c+=goo*goo*.045;

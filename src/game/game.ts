@@ -2315,7 +2315,7 @@ export class Game {
     else if (!this.cine.update(f)) {
       this.pushZoom.t -= f;
       const b = this.bossE,
-        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.76 : b ? 0.88 : 0.96;
+        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? (this.mobile ? 0.86 : 0.76) : b ? 0.88 : 0.96;
       P.zoom /= 1 + this.punched;
       this.cine.rest(f, z);
       this.punch *= Math.exp(-9 * f);

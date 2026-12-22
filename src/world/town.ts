@@ -25,6 +25,7 @@ import {
 } from './buildings';
 import {
   banner,
+  arcBed,
   barrel,
   bed,
   bench,
@@ -386,7 +387,8 @@ export const PATHS: { x: number; z: number; to: number[] }[] = [
 ];
 /** Centre and half axes of the pond, lying across the view. */
 /** The streets behind the square lie three steps up. The rise dies out towards the market and the park. */
-export const terrace = (x: number, z: number) => TERRACE * smooth(-0.6, 3.6, -(x + z) * Math.SQRT1_2) * smooth(6.95, 8.05, Math.hypot(x, z));
+export const terrace = (x: number, z: number) =>
+  TERRACE * smooth(-0.6, 3.6, -(x + z) * Math.SQRT1_2) * smooth(6.95, 8.05, Math.hypot(x, z));
 const TERRACE = 0.66;
 export const POND: [number, number, number, number] = [9.8, 16.4, 5.0, 2.7];
 export const HENS: [number, number] = [-17.2, 13.2];
@@ -957,27 +959,13 @@ export function buildTown(k: Kit, R: number) {
     grandLamp(k, x, z, a);
   const sq = new Frame(k, 0, 0, 0);
   bench(sq, -5.05, 4.15, 1.98);
-  bench(sq, -4.2, -4.6, 0.785);
+  bench(sq, -4.75, -4.75, 0.785);
   bench(sq, -1.9, 5.5, 2.9);
-  for (const [x, z, a] of [
-    [-6.0, 2.9, 1.57],
-    [-6.0, -2.9, 1.57],
-    [3.1, -6.0, 0],
-    [-3.1, -6.0, 0],
-  ])
-    bed(
-      new Frame(k, x, z, a),
-      0,
-      0,
-      2.0,
-      0.8,
-      k.pick([
-        ['#e85a7a', '#f0e0e0'],
-        ['#e8b040', '#e87a3a'],
-        ['#8a6ad0', '#d8c8f0'],
-      ]),
-      true,
-    );
+  // planting against the foot of the steps, with openings towards the gate and both streets
+  arcBed(k, 6.35, 2.62, 3.0, ['#b8a8d8', '#8a78c0']);
+  arcBed(k, 6.35, 3.26, 3.68, ['#e8d8d0', '#c87a8a']);
+  arcBed(k, 6.35, 4.18, 4.6, ['#c87a8a', '#e8d8d0']);
+  arcBed(k, 6.35, 4.86, 5.24, ['#8a78c0', '#b8a8d8']);
   steps(k);
   // two strings of lanterns, over the market and the terrace
   pole(k, 6.4, -2.6, 3.3);
@@ -1215,6 +1203,41 @@ export function buildTown(k: Kit, R: number) {
     (x, z) => k.tree(x, z, k.rnd(0.7, 1)),
     (x, z) => front(Math.atan2(z, x)) && x + z < 34,
   );
+  // shrubs soften the foot of the walls, ferns and flowers the edge of the lawns
+  for (const [x, z, q] of [
+    [-13.3, -9.6, 0.7],
+    [-13.1, -0.7, 0.75],
+    [-13.1, 4.6, 0.6],
+    [-12.7, 9.9, 0.8],
+    [-10.9, 13.4, 0.6],
+    [-9.4, -14.6, 0.8],
+    [-4.6, -13.6, 0.7],
+    [1.2, -13.7, 0.75],
+    [6.6, -13.6, 0.7],
+    [12.0, -13.2, 0.7],
+    [19.2, -10.4, 0.9],
+    [19.6, -4.4, 0.8],
+    [19.2, 0.6, 0.8],
+  ])
+    k.bush(x, z, k.pick(['#2f5a38', '#3c6b3a', '#28503c']), q);
+  for (const [u, v, r, t] of k.lawns)
+    if (t === 1)
+      for (let i = 0; i < r * 5; i++) {
+        const a = k.R() * 6.283,
+          q = r * k.rnd(0.86, 1.0),
+          x = u + Math.cos(a) * q,
+          z = v + Math.sin(a) * q;
+        if (Math.hypot(x, z) > R || k.lawns.some(([p, o, w, c]) => c === 1 && Math.hypot(x - p, z - o) < w * 0.84)) continue;
+        if (PATHS.some((p) => Math.hypot(p.x - x, p.z - z) < 1.6)) continue;
+        if (i % 3) k.fern(x, z, k.pick(['#3c6b3a', '#4a7a3c', '#2f5a40']), k.rnd(0.5, 0.9));
+        else k.leaves.blob(new THREE.Vector3(x, 0.28, z), 0.26, 18, 0.16, k.pick(['#b8a8d8', '#e8d8d0', '#c87a8a', '#d8b060']), 0.8);
+      }
+  // old trees stand between the roofs
+  for (let i = 0; i < (k.mobile ? 0 : 9); i++) {
+    const a = 2.5 + i * 0.345;
+    if (Math.abs(a - 3.927) < 0.2) continue;
+    k.tree(Math.cos(a) * 25.9, Math.sin(a) * 25.9, k.rnd(1.15, 1.4), ['#2f5a38', '#3c6b3a', '#5a6a34', '#8a5a2a'], 0);
+  }
   // rows of homes climb away behind the shops
   const roofs = ['#9a5442', '#8a4c42', '#5a6c86', '#7a5a48', '#6c5c80', '#4f726c'],
     walls = ['#d8c8a4', '#cbb890', '#c8a884', '#b8b09a', '#d0b8a8', '#b8c0b8'];
