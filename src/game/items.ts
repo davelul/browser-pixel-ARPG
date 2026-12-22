@@ -42,6 +42,9 @@ export interface Item {
   tint: number;
   stats: Partial<Record<Stat, number>>;
   uniq?: Unique;
+  /** One special power, see powerText. */
+  pow?: string;
+  set?: SetId;
   isNew?: boolean;
 }
 /** "Sjelden, Langsverd". The base is left out when the name already is the base. */
@@ -202,6 +205,29 @@ export const price = (it: Item) =>
       [1, 2.4, 5.5, 13, 32][it.rar] *
       (it.slot === 'sword' ? 1.6 : it.slot === 'chest' ? 1.3 : 0.9),
   );
+export const sellPrice = (it: Item) => Math.max(1, Math.round(price(it) * 0.2));
+export interface Good {
+  name: string;
+  text: string;
+  value: number;
+  rar: number;
+  col: string;
+  shape: 'orb' | 'shard' | 'sack' | 'plate' | 'claw';
+}
+/** Trophies monsters drop, only good for selling. */
+export const GOODS: Record<string, Good> = {
+  slimperle: { name: 'Slimperle', text: 'Rund, grønn og litt klissete.', value: 12, rar: 0, col: '#7ae05a', shape: 'orb' },
+  kongevoks: { name: 'Kongevoks', text: 'Voks fra Slimkongens egne lys.', value: 30, rar: 1, col: '#ffc84a', shape: 'plate' },
+  kronetagg: { name: 'Kronetagg', text: 'Brakk av da kongen falt.', value: 120, rar: 2, col: '#ffd86a', shape: 'claw' },
+};
+export const goodsWorth = (s: Save) => Object.entries(s.goods).reduce((a, [k, n]) => a + (GOODS[k]?.value ?? 0) * n, 0);
+export type SetId = string;
+export const SETS: Record<SetId, { name: string; col: string; bonus: { n: number; text: string }[] }> = {};
+export const setCount = (eq: Partial<Record<Slot, Item>>, id: SetId) => Object.values(eq).filter((i) => i?.set === id).length;
+export const powerText = (it: Item): string => it.pow ?? '';
+/** What it takes to bring an old favourite up to the hero's level, or null when it already is. */
+export const liftCost = (_it: Item, _lvl: number): { gold: number; gel: number; core: number } | null => null;
+export const lift = (_it: Item, _lvl: number): void => {};
 
 // ------------------------------------------------------------------ appearance
 /** Light that belongs to the family itself, whatever the rarity. */
@@ -318,6 +344,8 @@ export interface Save {
   chars: Record<Cls, Char>;
   gold: number;
   mats: Record<Mat, number>;
+  /** Things only worth selling, counted per kind. */
+  goods: Record<string, number>;
   bag: Item[];
   unlocked: number;
   tiers: Partial<Record<MapId, number>>;
@@ -347,6 +375,7 @@ const fresh = (): Save => ({
   chars: { knight: char('knight'), mage: char('mage') },
   gold: 60,
   mats: { gel: 2, core: 0, herb: 6 },
+  goods: {},
   bag: [],
   unlocked: 0,
   tiers: {},

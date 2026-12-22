@@ -1,4 +1,4 @@
-# Slimskogen
+# Lyktevokterne
 
 Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
