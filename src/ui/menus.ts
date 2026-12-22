@@ -3,12 +3,14 @@ import {
   ABILITIES,
   abilitiesOf,
   branchSpent,
-  nodeOpen,
+  canRefund,
   rankCost,
   RANK_MAX,
   spent,
   SYNERGY,
+  talentLock,
   TALENTS,
+  talentText,
   TIERS,
   ULT,
   type AbilityDef,
@@ -98,10 +100,10 @@ const TITLES: Partial<Record<Panel, string>> = {
   lost: 'Mørket vant denne gangen',
   reset: 'Slette alt?',
 };
+/** Most talents have an icon of their own name. These borrow one. */
 const TALENT_ICON: Record<string, string> = {
   edge: 'attack',
   eye: 'star',
-  blood: 'heart',
   cleave: 'slam',
   exec: 'skull',
   tough: 'heart',
@@ -115,15 +117,7 @@ const TALENT_ICON: Record<string, string> = {
   gale: 'whirl',
   zeal: 'doom',
   pyro: 'fireball',
-  linger: 'runeblade',
-  blast: 'meteor',
-  wildfire: 'fireball',
-  rain: 'meteor',
-  chill: 'nova',
   ward: 'chest',
-  deep: 'blizzard',
-  echo: 'nova',
-  refuge: 'bubble',
   fingers: 'gloves',
   flow: 'clock',
   spark: 'blink',
@@ -823,13 +817,32 @@ export class Menus {
           nd = br.nodes[ni],
           t = g.char.talents;
         this.sel = `${bi}.${ni}`;
-        if (this.points > 0 && nodeOpen(br, ni, t) && (t[nd.id] ?? 0) < nd.max) {
-          t[nd.id] = (t[nd.id] ?? 0) + 1;
+        this.branch = bi;
+        ok('ui');
+        if (this.points <= 0 || talentLock(br, nd, t) || (t[nd.id] ?? 0) >= nd.max) g.snd.play('tick', 0.3);
+        break;
+      }
+      case 'learn':
+      case 'unlearn': {
+        const br = TALENTS[v.cls][+a],
+          nd = br.nodes[+b],
+          t = g.char.talents,
+          r = t[nd.id] ?? 0;
+        if (c === 'learn' ? this.points > 0 && !talentLock(br, nd, t) && r < nd.max : canRefund(br, nd, t)) {
+          if (c === 'learn') t[nd.id] = r + 1;
+          else if (r > 1) t[nd.id] = r - 1;
+          else delete t[nd.id];
           g.recalc();
-          ok('level');
+          ok(c === 'learn' ? (nd.key ? 'legend' : 'level') : 'melt');
+          if (c === 'learn') g.snd.play('talent');
         } else ok('wrong');
         break;
       }
+      case 'branch':
+        this.branch = +a;
+        this.sel = null;
+        ok('ui');
+        break;
       case 'reset':
         g.char.talents = {};
         g.recalc();
@@ -846,7 +859,7 @@ export class Menus {
     i.grab = !a
       ? null
       : (code) => {
-          if (code !== 'Escape' && !/^(Arrow|F\d|Meta|OS|KeyP$|KeyJ$)/.test(code)) {
+          if (code !== 'Escape' && !/^(Arrow|F\d|Meta|OS|KeyP$|KeyJ$|KeyK$)/.test(code)) {
             const own = g.save.opts.keys,
               was = i.code(a),
               other = BINDS.find(([b]) => b !== a && i.code(b) === code)?.[0];
@@ -1013,6 +1026,7 @@ export class Menus {
           ? [
               ['Venstre tommel', 'Gå'],
               ['Stor knapp', 'Slå. Hold inne for kombo'],
+              ['Øksen', 'Tungt slag. Hold inne for å lade, slipp idet det blinker. Midt i en kombo blir det et annet slag'],
               ['Pilen', 'Byks. Du kan ikke skades midt i bykset'],
               ['Evneknappene', 'Trykk for å sikte selv, eller dra for å velge retning'],
               ['Flasken', 'Drikk. Bruker tre månegress'],
@@ -1020,7 +1034,8 @@ export class Menus {
           : m === 'pad'
             ? [
                 ['Venstre spak', 'Gå'],
-                ['X eller LT', 'Slå'],
+                ['X', 'Slå. Hold inne for kombo'],
+                ['LT', 'Tungt slag. Hold inne for å lade, slipp idet det blinker. Midt i en kombo blir det et annet slag'],
                 ['A', 'Byks'],
                 ['RB, B, Y', 'Evner. Høyre spak sikter'],
                 ['RT', 'Den store evnen'],
@@ -1030,7 +1045,11 @@ export class Menus {
             : [
                 [['up', 'left', 'down', 'right'].map(K1).join(' '), 'Gå'],
                 ['Venstre museknapp', 'Slå. Hold inne for kombo'],
-                [`${K1('dash')} eller høyreklikk`, 'Byks. Du kan ikke skades midt i bykset'],
+                [
+                  `Høyre museknapp eller ${K1('heavy')}`,
+                  'Tungt slag. Hold inne for å lade, slipp idet det blinker. Midt i en kombo blir det et annet slag',
+                ],
+                [K1('dash'), 'Byks. Du kan ikke skades midt i bykset'],
                 [['a0', 'a1', 'a2'].map(K1).join(', '), 'Evner'],
                 [K1('ult'), 'Den store evnen'],
                 [K1('potion'), 'Drikk. Bruker tre månegress'],
@@ -1039,7 +1058,8 @@ export class Menus {
                 [K1('bag'), 'Utstyr'],
                 [K1('emote'), 'Si noe til laget'],
               ];
-    return `<dl class="keys">${K.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><h3>Samspill</h3><p>Magi legger en tilstand på fienden. Et slag med stål utløser den. Det virker alene også, men gjør 50 % mer når to spillere samarbeider.</p><ul class="syn">${Object.values(
+    K.push(['Byks, så slå', 'Et eget angrep ut av bykset']);
+    return `<dl class="keys">${K.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><h3>Balanse</h3><p>Tunge slag og avslutninger slår fiender ut av balanse. En fiende som vakler, tar mye mer skade av neste tunge slag. Fiender som kastes inn i vegger eller hverandre, skader seg.</p><h3>Samspill</h3><p>Magi legger en tilstand på fienden. Et slag med stål utløser den. Det virker alene også, men gjør 50 % mer når to spillere samarbeider.</p><ul class="syn">${Object.values(
       SYNERGY,
     )
       .map((s) => `<li><b style="color:${s.col}">${s.name.replace('!', '')}</b> ${s.text}</li>`)
@@ -1190,6 +1210,7 @@ export class Menus {
       };
     return `<p class="dim">Velg hvilke tre evner du tar med ved å sette dem i plass 1, 2 og 3.</p><ul class="abil">${abilitiesOf(s.cls).map(row).join('')}${row(ABILITIES[ULT[s.cls]])}</ul>`;
   }
+  private branch = 0;
   private mentor() {
     const g = this.g,
       t = g.char.talents,
@@ -1198,18 +1219,42 @@ export class Menus {
       [bi, ni] = typeof this.sel === 'string' ? this.sel.split('.').map(Number) : [-1, -1],
       nd = B[bi]?.nodes[ni],
       c = g.char;
-    return `<div class="bar2"><b class="${P > 0 ? 'up' : ''}">${P > 0 ? `${P} poeng å bruke` : 'Ingen ledige poeng'}</b><span>Nivå ${c.lvl}, ${Math.round((c.xp / xpNeed(c.lvl)) * 100)} % til neste</span>${btn('reset', 'Start treet på nytt (gratis)', { off: !spent(g.save.cls, t) })}</div><div class="tree">${B.map(
-      (b, i) =>
-        `<div style="--c:${b.col}"><h3>${b.name}<small>${branchSpent(b, t)}</small></h3>${b.nodes
-          .map((n, j) => {
-            const r = t[n.id] ?? 0,
-              o = nodeOpen(b, j, t);
-            return `<button data-do="talent:${i}:${j}" class="${o ? 'o' : ''} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}">${img(TALENT_ICON[n.id] ?? 'star')}<span>${n.name}</span><small>${r}/${n.max}</small></button>`;
-          })
-          .join('')}</div>`,
-    ).join(
-      '',
-    )}</div><div class="det thin">${nd ? `<div><h3>${nd.name}</h3><p>${nd.text}.</p>${nodeOpen(B[bi], ni, t) ? '' : `<p class="dim">Bruk ${ni * 2} poeng i ${B[bi].name} først.</p>`}</div>` : '<p class="dim">Du får ett poeng for hvert nivå. Trykk på et talent for å lære det. Nederst i hver gren ligger de som endrer hvordan du spiller.</p>'}</div>`;
+    const tree = (b: (typeof B)[number], i: number) => {
+      const X = (n: { c: number }) => 50 + n.c * 100,
+        Y = (n: { r: number }) => 45 + n.r * 90,
+        // The roads between talents light up once you have walked them.
+        roads = b.nodes
+          .flatMap((n) =>
+            n.req.map((q) => {
+              const o = b.nodes.find((k) => k.id === q)!,
+                on = t[q] ? (t[n.id] ? 'f' : talentLock(b, n, t) ? '' : 'h') : '';
+              return `<path class="${on}" d="M${X(o)} ${Y(o)}V${Y(n) - 45}H${X(n)}V${Y(n)}"/>`;
+            }),
+          )
+          .sort((p, q) => p.indexOf('"') - q.indexOf('"') || p.length - q.length)
+          .join(''),
+        forks = b.nodes
+          .filter((n) => n.alt)
+          .map((n, k, all) => (k ? `<text x="${(X(all[0]) + X(n)) / 2}" y="${Y(n) + 6}">eller</text>` : ''))
+          .join('');
+      return `<section class="${this.branch === i ? 'on' : ''}" style="--c:${b.col}"><h3>${b.name}<small>${branchSpent(b, t)} poeng</small></h3><p class="dim">${b.sub}</p><div class="web"><svg viewBox="0 0 300 540" preserveAspectRatio="none">${roads}</svg><svg viewBox="0 0 300 540" class="or">${forks}</svg>${b.nodes
+        .map((n, j) => {
+          const r = t[n.id] ?? 0,
+            lock = r ? '' : talentLock(b, n, t);
+          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(TALENT_ICON[n.id] ?? n.id)}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
+        })
+        .join('')}</div></section>`;
+    };
+    let info =
+      '<p class="dim">Du får ett poeng for hvert nivå. Trykk på et talent for å lese om det. Nederst i hver gren venter et som endrer hele måten du spiller på.</p>';
+    if (nd) {
+      const r = t[nd.id] ?? 0,
+        b = B[bi],
+        full = r >= nd.max,
+        lock = full ? '' : talentLock(b, nd, t);
+      info = `<div style="--c:${b.col}"><h3>${nd.name}<small>${nd.key ? 'Nøkkeltalent' : nd.alt ? 'Veivalg' : `Nivå ${r} av ${nd.max}`}</small></h3><p>${talentText(nd, r)}.</p>${r && !full && nd.per ? `<p class="up">Neste: ${talentText(nd, r + 1)}.</p>` : ''}${lock ? `<p class="dn">${lock}</p>` : ''}<div class="row">${full ? '' : btn(`learn:${bi}:${ni}`, r ? 'Styrk' : 'Lær', { c: 'main', off: P <= 0 || !!lock })}${r ? btn(`unlearn:${bi}:${ni}`, 'Ta tilbake', { off: !canRefund(b, nd, t) }) : ''}</div></div>`;
+    }
+    return `<div class="bar2"><b class="${P > 0 ? 'up' : ''}">${P > 0 ? `${P} poeng å bruke` : 'Ingen ledige poeng'}</b><span>Nivå ${c.lvl}, ${Math.round((c.xp / xpNeed(c.lvl)) * 100)} % til neste</span>${btn('reset', 'Start på nytt (gratis)', { off: !spent(g.save.cls, t) })}</div><div class="tabs branches">${B.map((b, i) => btn(`branch:${i}`, `${b.name} ${branchSpent(b, t) || ''}`, { c: this.branch === i ? 'on' : '' })).join('')}</div><div class="tree">${B.map(tree).join('')}</div><div class="det thin talent">${info}</div>`;
   }
   private result() {
     const { r, g } = this.res!,

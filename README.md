@@ -9,8 +9,9 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | | Mobil | PC | Håndkontroll |
 | --- | --- | --- | --- |
 | Gå | Venstre tommel | WASD eller piltaster | Venstre spak |
-| Slå, hold inne for kombo | Den store knappen | Venstre museknapp | X eller LT |
-| Byks | Pilknappen | Mellomrom eller høyre museknapp | A |
+| Slå, hold inne for kombo | Den store knappen | Venstre museknapp eller J | X |
+| Tungt slag, hold inne for å lade | Knappen med øksen | Høyre museknapp, V eller K | LT |
+| Byks | Pilknappen | Mellomrom eller Shift | A |
 | Evner | Trykk, eller dra for å sikte | Q, E, R | RB, B, Y |
 | Den store evnen | Knappen med ladering | F | RT |
 | Drikk | Flasken | C | LB |
@@ -19,9 +20,21 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | Utstyr, meny | Øverst til høyre | I, Esc | Select, Start |
 
 Tastene på PC kan byttes under Innstillinger, Styring.
+
 ## Lyktheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
+
+## Kamp
+
+- **Tunge slag** har tre ladetrinn. Slipp idet våpenet blinker siste gang for et perfekt slag. Trykk tungt midt i en kombo for et annet angrep: kast opp, knus eller kvern for nærkamp, og stråle, søyle eller kule for staven.
+- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav og ljå.
+- **Balanse:** nok tyngde får fienden til å vakle, og neste tunge slag knuser den. Fiender kan kastes i lufta, inn i vegger og inn i hverandre.
+- **Byks, så slå** gir et eget angrep.
+
+## Talenter
+
+Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker poeng i grenen. Rad fire er et veivalg der du bare kan ta den ene, og nederst ligger et nøkkeltalent som endrer hvordan du spiller. Du kan ta tilbake poeng gratis hos læremesteren. Talenter fra eldre lagringer som ikke passer i det nye treet, gir poengene tilbake.
 
 ## Kart og bosser
 
@@ -77,7 +90,8 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/world`: de fem kartene og tingene bossgåtene bruker. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
-- `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
+- `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
+- `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
 - `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.

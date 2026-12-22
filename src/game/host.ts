@@ -1,9 +1,10 @@
 import type { Haz } from '../combat/hazards';
+import { crashes, struck } from '../combat/impact';
 import { pick, rnd } from '../engine/util';
 import { ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
 import type { Prop, PropKind } from '../world/props';
 import type { SynId } from './data';
-import type { HitEv } from './events';
+import type { Ev, HitEv } from './events';
 import type { Game } from './game';
 
 export type Phase = 'off' | 'intro' | 'fight' | 'rest' | 'boss' | 'won' | 'lost';
@@ -30,6 +31,7 @@ export class Host implements Arena {
   private queue: { k: string; at: number; a: Affix; s: number }[] = [];
   private chests = 0;
   private burnT = 0;
+  bleedT = 0;
   constructor(private g: Game) {}
   get n() {
     return Math.max(1, this.g.heroes.size);
@@ -53,6 +55,9 @@ export class Host implements Arena {
     return this.g.map.def.lvl + this.tier * 8;
   }
 
+  emit(e: Ev) {
+    this.g.emit(e);
+  }
   // ---- what brains may do
   cast(h: Haz) {
     this.g.emit({ t: 'haz', h: JSON.parse(JSON.stringify(h)) as Haz });
@@ -165,9 +170,10 @@ export class Host implements Arena {
       e.vel.x += v.x * f;
       e.vel.z += v.z * f;
     }
+    struck(this, e, v, d);
     this.wound(e, d, v.p, v);
   }
-  private interrupt(e: Enemy) {
+  interrupt(e: Enemy) {
     if (e.attacking > 0 || e.wd > 0.3) {
       this.cancel(e.id);
       e.reset();
@@ -347,6 +353,7 @@ export class Host implements Arena {
     if (this.phase === 'off') return;
     this.t -= dt;
     this.burnT -= dt;
+    crashes(this, dt);
     const tick = this.burnT <= 0;
     if (tick) this.burnT = 0.5;
     for (const e of [...g.enemies]) {

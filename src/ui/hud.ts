@@ -1,5 +1,6 @@
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
+import { melee } from '../combat/weapons';
 import { spent, ULT } from '../game/data';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
@@ -58,8 +59,8 @@ export class Hud {
       pad = g.input.mode === 'pad',
       mage = g.save.cls === 'mage',
       K: Record<string, string> = pad
-        ? { dash: 'A', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
-        : Object.fromEntries(['dash', 'a0', 'a1', 'a2', 'ult', 'potion'].map((a) => [a, keyName(g.input.code(a))])),
+        ? { dash: 'A', heavy: 'LT', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
+        : Object.fromEntries(['dash', 'heavy', 'a0', 'a1', 'a2', 'ult', 'potion'].map((a) => [a, keyName(g.input.code(a))])),
       ic: Record<string, string> = {
         dash: mage ? 'blink' : 'dash',
         a0: g.char.slots[0],
@@ -67,6 +68,7 @@ export class Hud {
         a2: g.char.slots[2],
         ult: ULT[g.save.cls],
         potion: 'potion',
+        heavy: melee(g.me) ? 'heavy' : 'ray',
         attack: mage ? 'staff' : 'attack',
       };
     for (const a in ic) {

@@ -126,6 +126,19 @@ export class Enemy {
   solid = 0;
   by: Record<string, number> = {};
   comboCd = 0;
+  // balance and flight, see combat/impact.ts
+  poise = 0;
+  poiseT = 0;
+  broken = 0;
+  bleed = 0;
+  bleedDps = 0;
+  tossed = false;
+  flung = 0;
+  flungD = 0;
+  flungP = 0;
+  bump = 0;
+  /** Trembling while the blow is frozen in time. */
+  jolt = 0;
   hidden = false;
   ghost = 0;
   attacking = 0;
@@ -255,6 +268,7 @@ export class Enemy {
     this.dt = dt;
     this.born += dt;
     this.time += dt;
+    if (this.broken > 0) this.broken -= dt;
     if (this.host) this.simulate(dt, w);
     else this.follow(dt, now);
     // ---- shared presentation
@@ -337,7 +351,8 @@ export class Enemy {
         this.land(w);
       }
     } else {
-      const f = Math.exp(-7 * dt);
+      // A flung enemy slides instead of stopping dead.
+      const f = Math.exp((this.flung > 0 ? -2.6 : -7) * dt);
       p.x += (this.vel.x + this.want.x * k) * dt;
       p.z += (this.vel.z + this.want.y * k) * dt;
       this.vel.x *= f;
@@ -356,6 +371,8 @@ export class Enemy {
           p.z += az * s;
         }
       }
+    const wx = p.x,
+      wz = p.z;
     if (this.born > 1.2) {
       if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
       else {
@@ -367,6 +384,7 @@ export class Enemy {
         }
       }
     }
+    this.bump = Math.max(this.bump, Math.hypot(p.x - wx, p.z - wz));
     p.y = heightAt(p.x, p.z) + this.y;
   }
   private land(w: Arena) {

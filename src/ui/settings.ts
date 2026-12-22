@@ -64,19 +64,23 @@ const FIXED: Record<'touch' | 'pad', [string, string][]> = {
   touch: [
     ['Gå', 'Venstre tommel, hvor som helst'],
     ['Slå', 'Stor knapp. Hold inne for kombo'],
+    ['Tungt slag', 'Knappen med øksen. Hold inne for å lade'],
     ['Byks', 'Pilen'],
     ['Evner', 'Trykk, eller dra for å sikte'],
     ['Drikk', 'Flasken'],
+    ['Ta på et funn', 'Trykk på forslaget'],
   ],
   pad: [
     ['Gå', 'Venstre spak'],
     ['Sikt', 'Høyre spak'],
-    ['Slå', 'X eller LT'],
+    ['Slå', 'X'],
+    ['Tungt slag', 'LT. Hold inne for å lade'],
     ['Byks', 'A'],
     ['Evner', 'RB, B og Y'],
     ['Den store evnen', 'RT'],
     ['Drikk', 'LB'],
     ['Bruk', 'Opp på krysset'],
+    ['Ta på et funn', 'Venstre på krysset'],
     ['Utstyr', 'Select'],
   ],
 };
@@ -108,7 +112,7 @@ function controls(g: Game, wait: string) {
   if (m !== 'mouse')
     return `<dl class="binds">${FIXED[m].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl><p class="dim">${m === 'pad' ? 'Bruk tastaturet for å bytte taster.' : 'Koble til tastatur eller håndkontroll når som helst. Spillet bytter selv.'}</p>`;
   const own = Object.keys(g.save.opts.keys).length;
-  return `<dl class="binds"><div><dt>Slå</dt><dd>Venstre museknapp</dd></div>${BINDS.map(
+  return `<dl class="binds"><div><dt>Slå</dt><dd>Venstre museknapp</dd></div><div><dt>Tungt slag</dt><dd>Høyre museknapp</dd></div>${BINDS.map(
     ([a, n]) =>
       `<div><dt>${n}</dt><dd><button data-do="bind:${a}" class="${wait === a ? 'wait' : ''}" aria-label="${n}, nå ${keyName(g.input.code(a))}. Trykk for å bytte">${wait === a ? 'Trykk en tast' : keyName(g.input.code(a))}</button></dd></div>`,
   ).join(

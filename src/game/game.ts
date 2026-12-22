@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Sound } from '../audio';
 import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
+import { showBreak, showSlam } from '../combat/impact';
+import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
 import { G, MAX_PUSH, WATER_Y } from '../engine/globals';
 import type { Pipeline } from '../engine/pipeline';
@@ -22,7 +24,7 @@ import { POND, SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
 import { Cine } from './cine';
 import { Control } from './control';
-import { SYNERGY } from './data';
+import { mendTalents, SYNERGY } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
@@ -151,6 +153,11 @@ export class Game {
   private q = 0;
   private camAt = V(0, 0, 0);
   private pushZoom = { z: 1, t: 0 };
+  /** Camera spring: blows shove the view the way they travel. */
+  private kicked = new THREE.Vector2();
+  private kickV = new THREE.Vector2();
+  private punch = 0;
+  private punched = 0;
   private pending: { id: MapId; tier: number; n: number } | null = null;
   private backlog: Ev[] = [];
   private streak = 0;
@@ -180,6 +187,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
+    for (const c of ['knight', 'mage'] as const) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p) => this.pick(k, n, it, p);
@@ -417,9 +425,15 @@ export class Game {
       }
       case 'tick': {
         const o = find(e.id);
-        if (o) this.pop(o.pos.clone().setY(o.pos.y + o.r), `${Math.max(1, Math.round(e.d))}`, '#ff9a4a', 0.62);
+        if (o) this.pop(o.pos.clone().setY(o.pos.y + o.r), `${Math.max(1, Math.round(e.d))}`, e.k ? '#ff5a5a' : '#ff9a4a', 0.62);
         break;
       }
+      case 'brk':
+        showBreak(this, e.id);
+        break;
+      case 'slam':
+        showSlam(this, e);
+        break;
       case 'spawn':
         this.spawn(e);
         break;
@@ -958,6 +972,9 @@ export class Game {
       this.gainUlt(2.2);
       this.gainStyle(2.4 + Math.min(4, this.streak * 0.25));
       if (S.t('blood')) me.buff.blood = 4;
+      talentKill(this, me, e, p);
+      this.feel(e.affix ? 0.09 : 0.035, e.affix ? 9 : 3);
+      this.kick(v.x, v.z, Math.min(9, v.f + 1));
       const boom = (r: number, hit: Hit) =>
         this.combat.later(0.09, () => {
           this.combat.boom(p, r, hit.el, 0.6);
@@ -1275,7 +1292,7 @@ export class Game {
     const dx = h.pos.x - x,
       dz = h.pos.z - z,
       L = Math.hypot(dx, dz) || 1;
-    if (h.solid && h.guard === 1 && kb) {
+    if (h.solid && h.guard === 1 && kb && !h.sheet.t('titan')) {
       h.vel.x += (dx / L) * kb * 0.6;
       h.vel.z += (dz / L) * kb * 0.6;
     }
@@ -1283,10 +1300,12 @@ export class Game {
     this.feel(pool ? 0 : 0.06, pool ? 2 : 7);
     this.snd.play('hurt', pool ? 0.5 : 1);
     this.input.buzz(60);
+    this.kick(dx / L, dz / L, pool ? 0 : 6);
     h.style *= pool ? 0.9 : 0.55;
     h.flow = 0;
     if (this.run && !pool) this.run.hurt++;
     this.emit({ t: 'ouch', p: h.id, d: Math.round(d) });
+    if (!pool) talentHurt(this, h, z0.src ?? -1);
     const S = h.sheet,
       cast = (id: string) => this.emit({ t: 'act', p: h.id, a: id, f: h.face, tx: h.pos.x, tz: h.pos.z, sp: 1, n: 0, r: 1 });
     if (S.uniq.has('thorn') && !pool)
@@ -1419,11 +1438,21 @@ export class Game {
   }
   feel(stop: number, shake: number) {
     if (!this.coop) this.stop = Math.max(this.stop, stop);
+    else this.me.stall = Math.max(this.me.stall, Math.min(0.09, stop));
     this.shake(shake);
     if (stop > 0.03) this.input.buzz(stop * 260);
   }
   shake(n: number) {
     this.q = Math.max(this.q, n * this.save.opts.shake);
+  }
+  /** Shove the camera in world direction (x, z), and lean in a little on the big ones. */
+  kick(x: number, z: number, n: number) {
+    const r = this.pipe.right,
+      v = this.pipe.view,
+      k = n * 14 * this.save.opts.shake;
+    this.kickV.x += (x * r.x + z * r.z) * k;
+    this.kickV.y -= (x * v.x + z * v.z) * k * 0.6;
+    if (n > 5) this.punch = Math.max(this.punch, Math.min(0.045, n * 0.004) * this.save.opts.shake);
   }
   slowmo(t: number) {
     if (!this.coop) this.slow = Math.max(this.slow, t);
@@ -1487,6 +1516,14 @@ export class Game {
           e.body.mesh.position.y += this.bossY;
         }
       }
+    for (const e of this.enemies)
+      if (e.jolt > 0) {
+        // real time on purpose: this is what moves while everything else stands still
+        e.jolt -= frame;
+        const a = Math.min(0.11, e.jolt * 1.4);
+        e.body.mesh.position.x += Math.sin(this.clock * 110 + e.id) * a;
+        e.body.mesh.position.z += Math.cos(this.clock * 97 + e.id * 2) * a;
+      }
     this.combat.update(dt);
     this.crescents(dt);
     this.haz.update(dt);
@@ -1540,6 +1577,7 @@ export class Game {
   }
   private passives(dt: number) {
     const me = this.me;
+    talentTick(me, dt);
     if (this.mode !== 'run') {
       if (me.hp < me.max) me.hp = me.max;
       return;
@@ -1675,7 +1713,11 @@ export class Game {
       this.pushZoom.t -= f;
       const b = this.bossE,
         z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.94 : b ? 0.88 : 0.96;
+      P.zoom /= 1 + this.punched;
       this.cine.rest(f, z);
+      this.punch *= Math.exp(-9 * f);
+      this.punched += (this.punch - this.punched) * damp(40, f);
+      P.zoom *= 1 + this.punched;
       const w = me.pos.clone();
       if (b && !b.dead) w.lerp(b.pos, 0.2);
       this.camAt.set(w.x * 0.9 + Math.sin(me.face) * 0.35, w.y * 0.5 + 0.75, w.z * 0.9 + Math.cos(me.face) * 0.35);
@@ -1683,6 +1725,11 @@ export class Game {
     }
     this.q *= Math.exp(-9 * f);
     P.shake.set(this.q * 0.75 * Math.sin(this.clock * 91 + real * 700), this.q * 0.75 * Math.cos(this.clock * 77 + real * 900));
+    const s = Math.min(f, 0.03);
+    this.kickV.x += (-this.kicked.x * 420 - this.kickV.x * 26) * s;
+    this.kickV.y += (-this.kicked.y * 420 - this.kickV.y * 26) * s;
+    this.kicked.addScaledVector(this.kickV, s);
+    P.shake.add(this.kicked);
     P.flash = Math.max(0, P.flash - f * 2.4);
     P.hurt = Math.max(
       P.hurt * Math.exp(-4 * f),

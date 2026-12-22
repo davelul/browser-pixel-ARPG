@@ -131,3 +131,17 @@ export const laserMat = () =>
     },
     FX,
   );
+export const slashMat = () =>
+  mk(
+    S.slashVert,
+    S.slashFrag,
+    {
+      uCol: { value: new THREE.Color() },
+      uK: { value: 0 },
+      uSeed: { value: 0 },
+      uPow: { value: 1 },
+      uArcs: { value: new THREE.Vector4() },
+    },
+    FX,
+  );
+export const zapMat = () => mk(S.zapVert, S.zapFrag, { uCol: { value: new THREE.Color() }, uK: { value: 1 } }, FX);
