@@ -1767,6 +1767,33 @@ function chest(L: Look, cls: Cls): Piece {
       if (L.rar) g.push(gem(oct(0.035).translate(0, 0.45, 0.215), L));
     }
   }
+  if (L.uniq === 'drake') {
+    // a heart of lightning behind slate scales
+    const z = cls === 'mage' ? 0.19 : 0.235;
+    g.push(
+      part(sph(0.062, 16, 10).scale(1, 1.15, 0.6).translate(0, 0.33, z), '#4ad4ff', { emis: 2 }),
+      part(tor(0.076, 0.014).scale(1, 1.15, 1).translate(0, 0.33, z), '#c0703a', M),
+    );
+    for (const s of [-1, 1])
+      for (let i = 0; i < 4; i++)
+        g.push(
+          part(
+            cone(0.03, 0.17, 8)
+              .scale(1, 1, 0.45)
+              .rotateZ(s * (-1.9 - i * 0.24))
+              .translate(s * (0.13 + i * 0.012), 0.43 - i * 0.085, z - 0.035),
+            i % 2 ? '#c0703a' : '#46525e',
+            M,
+          ),
+          lit(
+            box(0.012, 0.07, 0.012)
+              .rotateZ(s * (0.5 + i * 0.2))
+              .translate(s * 0.1, 0.4 - i * 0.075, z - 0.012),
+            { ...L, ember: '#4ad4ff' },
+            1.3,
+          ),
+        );
+  }
   if (L.uniq === 'phoenix')
     for (const s of [-1, 1])
       for (let i = 0; i < 4; i++)
@@ -1799,6 +1826,23 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
             .rotateY(i * 2.4),
           i % 4 ? '#e8dcb0' : '#a8ff5a',
           i % 4 ? B : { emis: 1.3 },
+        ),
+      );
+    return { l: p, r: p };
+  }
+  if (L.uniq === 'rime') {
+    // blocks of old ice, frozen onto the shoulder
+    p.push(part(sph(0.15, 14, 8, 0, 1.75), '#4a6a86', M), fur(0.15, 0.045, -0.02, '#eef6fb', 4));
+    for (let i = 0; i < 7; i++)
+      p.push(
+        part(
+          new THREE.CylinderGeometry(0.018, 0.058 - i * 0.003, 0.24 - (i % 3) * 0.045, 6)
+            .translate(0, 0.19, 0)
+            .rotateZ(((i % 3) - 1) * 0.42)
+            .rotateX((i - 3) * 0.24)
+            .rotateY(i * 0.35),
+          i % 2 ? '#8fd4f4' : '#5fa8dc',
+          { emis: 0.3, flat: true, pat: PAT.CRYSTAL },
         ),
       );
     return { l: p, r: p };
@@ -2710,7 +2754,7 @@ export function pieceGeo(slot: string, L: Look, cls: Cls): G {
 }
 /** How the simulated cape is cut and coloured. */
 export function capeStyle(L: Look) {
-  const v = L.uniq === 'raven' ? 7 : Math.max(0, L.v);
+  const v = L.uniq === 'raven' || L.uniq === 'kraken' ? 7 : Math.max(0, L.v);
   return {
     len: [0.56, 0.82, 0.95, 1, 1.02, 1.04, 1.12, 1.08][v],
     hem: [dark(L.cloth, 0.7), dark(L.cloth, 0.7), dark(L.cloth, 1.4), L.trim, '#e4e0da', '#ff6a1a', '#ffb0c8', '#5a6a9a'][v],

@@ -10,7 +10,7 @@ type X = CanvasRenderingContext2D;
 const S = 32,
   FINE = 4,
   ITEM = 144,
-  HERO = 400,
+  HERO = 560,
   cache = new Map<string, string>();
 const grad = (x: X, a: string, b: string, y0 = 4, y1 = 28) => {
   const g = x.createLinearGradient(0, y0, 0, y1);
@@ -903,7 +903,7 @@ export function portrait(pipe: Pipeline, cls: Cls, gear: Gear, key: string): str
   const g = new THREE.Group();
   h.group.position.y -= 0.98;
   g.add(h.group);
-  const r = paint(pipe.sprite(g, HERO, 1.2), HERO);
+  const r = paint(pipe.sprite(g, HERO, 1.14), HERO);
   h.dispose();
   cache.set(key, r);
   return r;
@@ -918,13 +918,16 @@ function paint(px: Uint8Array, n: number) {
     for (let i = 0; i < n; i++) {
       const s = (j * n + i) * 4,
         t = ((n - 1 - j) * n + i) * 4;
-      if (px[s + 3] > 20) {
-        o[t] = LUM[px[s]];
-        o[t + 1] = LUM[px[s + 1]];
-        o[t + 2] = LUM[px[s + 2]];
-        o[t + 3] = 255;
+      const a = px[s + 3];
+      if (a > 20) {
+        // Edges are mixed with nothing, so take that share out again
+        const q = 255 / a;
+        o[t] = LUM[Math.min(255, Math.round(px[s] * q))];
+        o[t + 1] = LUM[Math.min(255, Math.round(px[s + 1] * q))];
+        o[t + 2] = LUM[Math.min(255, Math.round(px[s + 2] * q))];
+        o[t + 3] = a;
       }
     }
   x.putImageData(d, 0, 0);
-  return rim(cv, n / 70).toDataURL();
+  return rim(cv, n / 110).toDataURL();
 }

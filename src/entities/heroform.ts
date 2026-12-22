@@ -6,10 +6,14 @@ import { clay, type Sculpt } from './monsters/sculpt';
 type G = THREE.BufferGeometry;
 type Cls = 'knight' | 'mage';
 const W = '#ffffff';
+/** Phones draw the hero a few centimetres tall, so fewer sides are enough there. */
+const PHONE = matchMedia('(pointer: coarse)').matches,
+  GRAIN = PHONE ? 1.4 : 1,
+  sides = (n: number, least = 6) => (PHONE ? Math.max(least, Math.round(n * 0.62)) : n);
 
 // ------------------------------------------------------------------ simple shapes, but none with a raw edge
 export const cyl = (a: number, b: number, h: number, n = 10) => {
-  const N = n < 8 ? 10 : 18,
+  const N = sides(n < 8 ? 10 : 18, 8),
     c = Math.min(h * 0.16, Math.max(a, b) * 0.16, 0.012);
   // A cap that slopes in, so that rims and hems catch a line of light
   if (h < 0.015 || Math.min(a, b) < 0.015) return new THREE.CylinderGeometry(a, b, h, N, 1);
@@ -28,8 +32,8 @@ export const cyl = (a: number, b: number, h: number, n = 10) => {
 export const sph = (r: number, w = 12, h = 8, t0 = 0, t1 = Math.PI) =>
   new THREE.SphereGeometry(
     r,
-    r > 0.07 ? Math.max(w, 22) : Math.max(w, 10),
-    r > 0.07 ? Math.max(h, 12) : Math.max(h, 7),
+    sides(r > 0.07 ? Math.max(w, 22) : Math.max(w, 10), 8),
+    sides(r > 0.07 ? Math.max(h, 12) : Math.max(h, 7), 5),
     0,
     Math.PI * 2,
     t0,
@@ -37,7 +41,7 @@ export const sph = (r: number, w = 12, h = 8, t0 = 0, t1 = Math.PI) =>
   );
 export const box = (x: number, y: number, z: number): G => {
   const m = Math.min(x, y, z);
-  if (m < 0.008 || Math.max(x, y, z) < 0.03) return new THREE.BoxGeometry(x, y, z);
+  if (m < (PHONE ? 0.03 : 0.008) || Math.max(x, y, z) < 0.03) return new THREE.BoxGeometry(x, y, z);
   return new RoundedBoxGeometry(x, y, z, 1, m * 0.3);
 };
 export const cone = (r: number, h: number, n = 6) => {
@@ -52,15 +56,15 @@ export const cone = (r: number, h: number, n = 6) => {
     [1, 0.0001],
   ])
     q.push(new THREE.Vector2(r * w, -h / 2 + h * t));
-  return new THREE.LatheGeometry(q, Math.max(n, 8));
+  return new THREE.LatheGeometry(q, sides(Math.max(n, 8)));
 };
-export const tor = (r: number, t: number, n = 14) => new THREE.TorusGeometry(r, t, 8, Math.max(n, 26));
+export const tor = (r: number, t: number, n = 14) => new THREE.TorusGeometry(r, t, sides(8, 5), sides(Math.max(n, 26)));
 /** Turned shape with a soft outline. `gap` leaves an opening at the front, in radians. */
 export const lathe = (p: [number, number][], n = 14, gap = 0) => {
   let q = p.map(([x, y]) => new THREE.Vector2(x, y));
-  if (q.length > 3) q = new THREE.SplineCurve(q).getPoints(q.length * 3);
+  if (q.length > 3) q = new THREE.SplineCurve(q).getPoints(q.length * (PHONE ? 2 : 3));
   for (const v of q) v.x = Math.max(0.0001, v.x);
-  return new THREE.LatheGeometry(q, Math.max(n, 30), gap / 2, Math.PI * 2 - gap);
+  return new THREE.LatheGeometry(q, sides(Math.max(n, 30)), gap / 2, Math.PI * 2 - gap);
 };
 /** Lets cloth fall in folds that grow deeper towards the hem. */
 export const folds = (g: G, n: number, deep: number, len: number) => {
@@ -86,7 +90,7 @@ export const sheet = (s: THREE.Shape, d: number, bevel = 0.008) =>
     bevelSize: bevel,
     bevelOffset: -bevel,
     bevelSegments: 1,
-    curveSegments: 18,
+    curveSegments: sides(18),
   });
 /** Double-edged blade from half widths up its length: ground edges, flat faces and a groove down the middle. */
 export function blade(pts: [number, number][], col: string, o: PartOpts, d = 0.022, y0 = 0.1) {
@@ -160,7 +164,7 @@ const RED = '#ffd2c4',
 
 export const formTorso = (cls: Cls) =>
   cast('torso' + cls, () => {
-    const c = clay(0.0125),
+    const c = clay(0.0125 * GRAIN),
       k = 0.05;
     if (cls === 'mage')
       return c
@@ -262,7 +266,7 @@ export const formTorso = (cls: Cls) =>
 export const formUpper = (cls: Cls) =>
   cast('ua' + cls, () => {
     const t = cls === 'mage' ? 0.76 : 1;
-    return clay(0.0115)
+    return clay(0.0115 * GRAIN)
       .ball([0, -0.01, 0], [0.086 * t, 0.088 * t, 0.084 * t], W, { k: 0.03 })
       .limb(
         [
@@ -279,7 +283,7 @@ export const formUpper = (cls: Cls) =>
 export const formFore = (cls: Cls) =>
   cast('fa' + cls, () => {
     const t = cls === 'mage' ? 0.76 : 1;
-    return clay(0.0115)
+    return clay(0.0115 * GRAIN)
       .ball([0, 0, 0.004], 0.049 * t, W, { k: 0.02 })
       .limb(
         [
@@ -296,7 +300,7 @@ export const formFore = (cls: Cls) =>
 export const formThigh = (cls: Cls) =>
   cast('th' + cls, () => {
     const t = cls === 'mage' ? 0.78 : 1;
-    return clay(0.013)
+    return clay(0.013 * GRAIN)
       .limb(
         [
           [0, 0.02, 0, 0.096 * t],
@@ -317,7 +321,7 @@ export const formThigh = (cls: Cls) =>
 export const formShin = (cls: Cls) =>
   cast('sh' + cls, () => {
     const t = cls === 'mage' ? 0.78 : 1;
-    return clay(0.0125)
+    return clay(0.0125 * GRAIN)
       .limb(
         [
           [0, 0.0, 0, 0.056 * t],
@@ -341,7 +345,7 @@ export const formShin = (cls: Cls) =>
 export const formFoot = (cls: Cls) =>
   cast('ft' + cls, () => {
     const t = cls === 'mage' ? 0.88 : 1;
-    return clay(0.0105)
+    return clay(0.0105 * GRAIN)
       .ball([0, 0.075, -0.015], [0.047 * t, 0.056, 0.05], W, { k: 0.03 })
       .ball([0, 0.028, -0.035], [0.041 * t, 0.032, 0.042], W, { k: 0.03 })
       .limb(
@@ -362,7 +366,7 @@ export const formHand = () =>
   cast(
     'hand',
     () => {
-      const c = clay(0.0085)
+      const c = clay(0.0085 * GRAIN)
         .slab([0, 0, -0.038], [0.036, 0.05, 0.02], 0.018, W, { k: 0.02 })
         .ball([-0.012, 0.045, -0.034], [0.034, 0.03, 0.028], W, { k: 0.02 });
       for (let i = 0; i < 4; i++) {
@@ -390,7 +394,7 @@ export const formHand = () =>
 /** Boot below the ankle: instep, rounded toe cap, welt and heel. */
 export const formShoe = () =>
   cast('shoe', () =>
-    clay(0.0125)
+    clay(0.0125 * GRAIN)
       .ball([0, 0.085, -0.012], [0.063, 0.062, 0.064], W, { k: 0.03 })
       .ball([0, 0.045, -0.04], [0.058, 0.044, 0.056], W, { k: 0.03 })
       .limb(
@@ -414,7 +418,7 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
       const dk = '#' + new THREE.Color(skin).multiplyScalar(0.66).getHexString(),
         warm = '#' + new THREE.Color(skin).multiply(new THREE.Color(RED)).getHexString(),
         old = cls === 'mage';
-      const c = clay(0.0108)
+      const c = clay(0.0108 * GRAIN)
         .ball([0, 0.15, -0.008], [0.127, 0.138, 0.138], skin, { k: 0.03 })
         .ball([0, 0.062, 0.036], old ? [0.088, 0.085, 0.092] : [0.1, 0.085, 0.096], skin, { k: 0.05 })
         .ball([0, 0.012, 0.09], old ? [0.034, 0.028, 0.03] : [0.05, 0.032, 0.032], skin, { k: 0.03 })
@@ -462,7 +466,7 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
   );
 export const formBeard = () =>
   cast('beard', () => {
-    const c = clay(0.0115).ball([0, 0.018, 0.088], [0.088, 0.055, 0.058], W, { k: 0.02 });
+    const c = clay(0.0115 * GRAIN).ball([0, 0.018, 0.088], [0.088, 0.055, 0.058], W, { k: 0.02 });
     for (let i = 0; i < 9; i++) {
       const a = (i - 4) / 4,
         z = 0.115 - a * a * 0.05;
@@ -490,7 +494,7 @@ export const formBeard = () =>
   });
 export const formHair = (cls: Cls, cap: boolean) =>
   cast('hair' + cls + cap, () => {
-    const c = clay(0.0125).ball([0, 0.17, -0.032], [0.139, 0.132, 0.137], W, { k: 0.02 });
+    const c = clay(0.0125 * GRAIN).ball([0, 0.17, -0.032], [0.139, 0.132, 0.137], W, { k: 0.02 });
     if (cls === 'mage') {
       // long at the neck, and up in a bun when there is no hat over it
       for (let i = 0; i < 9; i++) {
@@ -544,7 +548,7 @@ export const formCuirass = () =>
   cast(
     'cuirass',
     () =>
-      clay(0.0145)
+      clay(0.0145 * GRAIN)
         .limb(
           [
             [0, 0.0, 0, 0.148],
