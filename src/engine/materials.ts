@@ -1,43 +1,122 @@
 import * as THREE from 'three';
-import { G, SPLAT_SIZE, WATER_Y } from './globals';
+import { G, SPLAT_SIZE, WATER_Y, WORLD } from './globals';
 import * as S from './shaders';
 
 type U = Record<string, { value: unknown }>;
 const mk = (vs: string, fs: string, u: U = {}, extra: Partial<THREE.ShaderMaterialParameters> = {}) =>
   new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs,
-    uniforms: { ...(G as unknown as U), ...u }, side: THREE.DoubleSide, ...extra,
+    glslVersion: THREE.GLSL3,
+    vertexShader: vs,
+    fragmentShader: fs,
+    uniforms: { ...(G as unknown as U), ...u },
+    side: THREE.DoubleSide,
+    ...extra,
   });
 
 export const solidUniforms = () => ({
-  uTrim: { value: new THREE.Color('#d9a441') }, uBlade: { value: new THREE.Color(0, 0, 0) },
-  uFlashCol: { value: new THREE.Color(3, 2.8, 2.6) }, uFlash: { value: 0 }, uEdge: { value: 1 },
+  uTrim: { value: new THREE.Color('#d9a441') },
+  uBlade: { value: new THREE.Color(0, 0, 0) },
+  uCloth: { value: new THREE.Color('#b8202e') },
+  uMetal: { value: new THREE.Color('#b9c6d6') },
+  uGlow: { value: new THREE.Color(3, 0.9, 0.2) },
+  uFlashCol: { value: new THREE.Color(3, 2.8, 2.6) },
+  uFlash: { value: 0 },
+  uEdge: { value: 1 },
+  uCut: { value: 0 },
+  /** burn, freeze, shock, ghost */
+  uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
 });
+export type SolidU = ReturnType<typeof solidUniforms>;
 export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u);
 export const depthMat = mk(S.solidVert, S.depthFrag);
+/** Solid material whose parts follow a palette of bone matrices. */
+export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
+  const b = { uBones: { value: bones } },
+    d = { defines: { BONES: bones.length } };
+  return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, d), dep: mk(S.solidVert, S.depthFrag, b, d) };
+};
+export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
+  mk(
+    S.solidVert,
+    S.ghostFrag,
+    { uBones: { value: bones }, uA: { value: 0 }, uTint: { value: col } },
+    { defines: { BONES: bones.length }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+  );
 
 export const leafMat = (tex: THREE.Texture) => mk(S.leafVert, S.leafFrag, { uLeaf: { value: tex } });
 export const leafDepthMat = (tex: THREE.Texture) => mk(S.leafVert, S.leafDepthFrag, { uLeaf: { value: tex } });
-export const grassMat = () => mk(S.grassVert, S.grassFrag);
-export const groundMat = () => mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y } });
-export const waterMat = (height: THREE.Texture, size: number) =>
-  mk(S.groundVert, S.waterFrag, { uHeight: { value: height }, uHSize: { value: size }, uWaterY: { value: WATER_Y } }, { transparent: true, depthWrite: true });
+export const grassMat = (flowers: [string, string, string], glow: number) =>
+  mk(S.grassVert, S.grassFrag, {
+    uFlowA: { value: new THREE.Color(flowers[0]) },
+    uFlowB: { value: new THREE.Color(flowers[1]) },
+    uFlowC: { value: new THREE.Color(flowers[2]) },
+    uFlowE: { value: glow },
+  });
+export const groundMat = (glow: THREE.Color) =>
+  mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } });
+export const waterMat = (height: THREE.Texture, glow: THREE.Color) =>
+  mk(
+    S.groundVert,
+    S.waterFrag,
+    { uHeight: { value: height }, uHSize: { value: WORLD }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } },
+    { transparent: true, depthWrite: true },
+  );
 
 export const slimeUniforms = () => ({
-  uCol: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uCore: { value: new THREE.Color() },
-  uFlash: { value: 0 }, uEyes: { value: 1 }, uAnger: { value: 0 }, uBlink: { value: 1 }, uPhase: { value: 0 },
-  uWob: { value: 0.03 }, uLean: { value: new THREE.Vector2() }, uInv: { value: new THREE.Matrix4() },
+  uCol: { value: new THREE.Color() },
+  uDeep: { value: new THREE.Color() },
+  uCore: { value: new THREE.Color() },
+  uFlash: { value: 0 },
+  uEyes: { value: 1 },
+  uAnger: { value: 0 },
+  uBlink: { value: 1 },
+  uPhase: { value: 0 },
+  uShield: { value: 0 },
+  uWob: { value: 0.03 },
+  uLean: { value: new THREE.Vector2() },
+  uInv: { value: new THREE.Matrix4() },
+  uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
 });
 export type SlimeU = ReturnType<typeof slimeUniforms>;
 export const slimeMat = (u: SlimeU) => mk(S.slimeVert, S.slimeFrag, u);
 
 /** Premultiplied blending lets one pass mix additive glow with opaque puffs. */
 const FX: Partial<THREE.ShaderMaterialParameters> = {
-  transparent: true, depthWrite: false, depthTest: true, blending: THREE.CustomBlending,
-  blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+  transparent: true,
+  depthWrite: false,
+  depthTest: true,
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+  blendEquation: THREE.AddEquation,
 };
 export const fxMat = () => mk(S.fxVert, S.fxFrag, {}, FX);
 export const ribbonMat = (col: THREE.Color) => mk(S.ribbonVert, S.ribbonFrag, { uCol: { value: col }, uPow: { value: 0.85 } }, FX);
 export const discMat = (kind: number) =>
-  mk(S.discVert, S.discFrag, { uCol: { value: new THREE.Color() }, uK: { value: 0 }, uKind: { value: kind }, uSeed: { value: 0 } }, FX);
+  mk(
+    S.discVert,
+    S.discFrag,
+    {
+      uCol: { value: new THREE.Color() },
+      uK: { value: 0 },
+      uKind: { value: kind },
+      uSeed: { value: 0 },
+      uArc: { value: 4 },
+      uRad: { value: 1 },
+    },
+    FX,
+  );
 export const beamMat = () => mk(S.beamVert, S.beamFrag, { uCol: { value: new THREE.Color() }, uK: { value: 1 } }, FX);
+export const laserMat = () =>
+  mk(
+    S.laserVert,
+    S.laserFrag,
+    {
+      uCol: { value: new THREE.Color() },
+      uK: { value: 1 },
+      uW: { value: 0.2 },
+      uA: { value: new THREE.Vector3() },
+      uB: { value: new THREE.Vector3() },
+    },
+    FX,
+  );

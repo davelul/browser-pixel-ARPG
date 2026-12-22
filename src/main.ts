@@ -1,26 +1,149 @@
 import '@fontsource/jersey-15/latin-400.css';
 import './style.css';
+import { Sound } from './audio';
 import { Pipeline } from './engine/pipeline';
 import { Game } from './game/game';
-import { Sound } from './audio';
-import { Hud } from './ui/hud';
+import { store } from './game/items';
+import { Net } from './net';
+import { $, Hud } from './ui/hud';
 import { makeInput } from './ui/input';
+import { Menus } from './ui/menus';
+import type { MapDef } from './world/maps';
 
-const mobile = matchMedia('(pointer: coarse)').matches; const over = document.getElementById('game') as HTMLCanvasElement;
-const snd = new Sound(), pipe = new Pipeline(over, mobile), input = makeInput(over, () => snd.unlock()), game = new Game(pipe, input, snd, mobile), hud = new Hud(game);
-snd.muted = game.save.mute;
+const query = new URLSearchParams(location.search),
+  mobile = matchMedia('(pointer: coarse)').matches,
+  stage = $<HTMLCanvasElement>('#game');
+const snd = new Sound(),
+  pipe = new Pipeline(stage, mobile),
+  input = makeInput(stage, () => snd.unlock()),
+  game = new Game(pipe, input, snd, mobile),
+  net = new Net(game),
+  hud = new Hud(game),
+  menus = new Menus(game, hud, net);
 
-const resize = () => { pipe.resize(); hud.resize(); }; addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250));
+game.onEvent = (e, d) => {
+  hud.event(e, d);
+  switch (e) {
+    case 'cine':
+      document.body.classList.toggle('cine', d as boolean);
+      break;
+    case 'card':
+      hud.card(d as Parameters<Hud['card']>[0]);
+      break;
+    case 'spot':
+      menus.spot(d as Parameters<Menus['spot']>[0]);
+      break;
+    case 'results':
+      menus.results(d as Parameters<Menus['results']>[0]);
+      break;
+    case 'lost':
+      menus.lost();
+      break;
+    case 'loading':
+      $('#fade span').textContent = `${(d as MapDef).id === 'town' ? 'Hjem til' : 'Mot'} ${(d as MapDef).name} …`;
+      $('#fade').className = 'text';
+      break;
+    case 'map':
+      $('#fade').className = '';
+      menus.arrived((d as MapDef).id);
+      hud.keys();
+      last = performance.now();
+      break;
+  }
+};
+input.onMode = () => hud.keys();
 
-/** Step down the costly passes if the device cannot hold its frame rate. */
-let slow = 0; const budget = (ms: number) => { if (ms > 200) return; slow = slow * 0.97 + (ms > 22 ? 1 : 0) * 0.03; if (slow > 0.6 && pipe.quality > 0) { pipe.setQuality(pipe.quality - 1); slow = 0; } };
+const resize = () => {
+  pipe.resize();
+  hud.resize();
+};
+addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 250));
 
-function frame(dt: number) {
-  if (input.press.delete('bag') && game.started && game.state !== 'dead') hud.toggle(); if (input.press.delete('esc')) hud.close();
-  game.update(dt); game.fx.splat.flush(pipe.renderer, dt); pipe.render(game.scene); hud.update(dt); snd.update();
+/**
+ * Step down the costly passes if the device cannot hold its frame rate. If two steps make no
+ * difference the browser itself is capping the rate (battery saver), so the picture goes back up.
+ */
+const auto = { slow: 0, ms: 16, before: 0, flat: 0, steps: 0, off: false, start: { q: 0, l: 0 } };
+function budget(ms: number) {
+  const o = game.save.opts;
+  if (ms > 160 || auto.off || game.save.seen.quality || game.cine.on) return;
+  auto.ms += (ms - auto.ms) * 0.02;
+  auto.slow = auto.slow * 0.98 + (ms > 23 ? 1 : 0) * 0.02;
+  if (auto.slow < 0.6 || (o.quality === 0 && o.lines === 0)) return;
+  if (!auto.steps) auto.start = { q: o.quality, l: o.lines };
+  else {
+    auto.flat = auto.ms > auto.before * 0.93 ? auto.flat + 1 : 0;
+    if (auto.flat >= 2) {
+      o.quality = auto.start.q;
+      o.lines = auto.start.l;
+      auto.off = true;
+      game.settings();
+      return;
+    }
+  }
+  auto.before = auto.ms;
+  auto.steps++;
+  auto.slow = 0;
+  if (o.quality > 0) o.quality--;
+  else o.lines--;
+  game.settings();
 }
-let last = performance.now(); const loop = (now: number) => { const ms = now - last; last = now; if (!document.hidden) { frame(ms / 1000); budget(ms); } requestAnimationFrame(loop); };
-document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) Object.assign(window, { dbg: { game, pipe, input, hud, frame } });
-if (!new URLSearchParams(location.search).has('hold')) requestAnimationFrame(loop);
+let last = performance.now();
+function frame(dt: number, draw = true) {
+  menus.update(dt);
+  game.update(dt);
+  if (draw) {
+    game.fx.splat.flush(pipe.renderer, dt);
+    pipe.render(game.scene);
+    hud.update(dt);
+  }
+  snd.update();
+}
+const loop = (now: number) => {
+  const ms = now - last;
+  last = now;
+  if (!document.hidden) {
+    frame(Math.min(ms, 250) / 1000);
+    budget(ms);
+  }
+  requestAnimationFrame(loop);
+};
+
+// Browsers stop animation frames in hidden tabs. A host must keep the world going for the others.
+let ticker: Worker | null = null;
+function background() {
+  if (document.hidden && net.host && game.coop && !ticker) {
+    try {
+      ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' })));
+      let t = performance.now();
+      ticker.onmessage = () => {
+        const now = performance.now();
+        frame((now - t) / 1000, false);
+        t = now;
+      };
+    } catch {
+      /* no worker allowed: friends will see the host freeze */
+    }
+  } else if (!document.hidden && ticker) {
+    ticker.terminate();
+    ticker = null;
+  }
+  if (document.hidden) {
+    store(game.save);
+    if (game.mode === 'run' && !game.coop && !menus.cur) menus.open('pause');
+  }
+  last = performance.now();
+}
+document.addEventListener('visibilitychange', background);
+addEventListener('pagehide', () => store(game.save));
+
+menus.open('title');
+const room = query.get('rom');
+if (room) menus.invite(room);
+if (import.meta.env.DEV || query.has('debug')) Object.assign(window, { dbg: { game, pipe, input, hud, net, menus, frame } });
+void document.fonts.ready.then(() => {
+  $('#fade').className = '';
+});
+if (!query.has('hold')) requestAnimationFrame(loop);

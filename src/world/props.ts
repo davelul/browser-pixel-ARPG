@@ -1,0 +1,372 @@
+import * as THREE from 'three';
+import { solidMat, solidUniforms } from '../engine/materials';
+import { damp, merge, part, PAT, rnd, roughen } from '../engine/util';
+import { SHAPE, type Fx } from '../fx/fx';
+import { castAndReflect } from './kit';
+import { heightAt } from './terrain';
+
+export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar';
+const ST = { pat: PAT.STONE },
+  IR = { metal: 0.8 },
+  BR = { pat: PAT.PLANK },
+  cyl = (a: number, b: number, h: number, n = 14, open = false) => new THREE.CylinderGeometry(a, b, h, n, 1, open),
+  box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z),
+  sph = (r: number, a = 14, b = 10) => new THREE.SphereGeometry(r, a, b);
+/** Two meshes per prop: a body, and the part that lights up or moves. */
+const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]> = {
+  lantern: () => [
+    merge([
+      part(roughen(cyl(0.14, 0.26, 1.15, 10), 0.3, 3, 4).translate(0, 0.55, 0), '#cbbfae', { pat: PAT.FUNGUS }),
+      part(cyl(0.3, 0.16, 0.07, 14).translate(0, 0.86, 0), '#9a8fa8'),
+      ...[0, 1, 2, 3, 4].map((i) => part(sph(0.08, 7, 5).translate(Math.cos(i * 1.26) * 0.34, 0.06, Math.sin(i * 1.26) * 0.34), '#7a5a8a')),
+    ]),
+    merge([
+      part(new THREE.SphereGeometry(0.62, 20, 9, 0, 6.3, 0, 1.6).scale(1, 0.82, 1).translate(0, 1.05, 0), '#5d7f92', { emis: 0.35 }),
+      part(cyl(0.6, 0.28, 0.14, 20).translate(0, 1.02, 0), '#c8f4e8', { emis: 0.5 }),
+      ...[0, 1, 2, 3, 4, 5].map((i) =>
+        part(
+          sph(0.09, 8, 6)
+            .scale(1, 0.5, 1)
+            .translate(Math.cos(i * 1.05) * 0.4, 1.36 + (i % 2) * 0.1, Math.sin(i * 1.05) * 0.4),
+          '#dffff4',
+          { emis: 0.8 },
+        ),
+      ),
+    ]),
+  ],
+  grave: () => [
+    merge([
+      part(box(1.7, 0.24, 0.72).translate(0, 0.1, 0), '#7b8494', ST),
+      part(roughen(new THREE.BoxGeometry(1.36, 1.9, 0.34, 4, 6, 2), 0.05, 3, 2).translate(0, 1.1, 0), '#8a93a4', ST),
+      part(
+        cyl(0.68, 0.68, 0.34, 20)
+          .rotateX(Math.PI / 2)
+          .translate(0, 2.02, 0),
+        '#8a93a4',
+        ST,
+      ),
+    ]),
+    merge([
+      part(box(0.12, 0.8, 0.04).translate(0, 1.5, 0.2), '#9fd0ff', { pat: PAT.RUNE, emis: 1.3 }),
+      part(box(0.5, 0.12, 0.04).translate(0, 1.68, 0.2), '#9fd0ff', { pat: PAT.RUNE, emis: 1.3 }),
+    ]),
+  ],
+  basin: () => [
+    merge([
+      part(cyl(1.08, 0.92, 0.66, 20, true).translate(0, 0.33, 0), '#6b6f7c', { pat: PAT.BRICK }),
+      part(new THREE.TorusGeometry(1.08, 0.1, 6, 24).rotateX(Math.PI / 2).translate(0, 0.66, 0), '#8a8f9c', ST),
+      part(new THREE.TorusGeometry(1.03, 0.05, 5, 24).rotateX(Math.PI / 2).translate(0, 0.3, 0), '#3a3a42', IR),
+    ]),
+    part(cyl(1.0, 1.0, 0.04, 22).translate(0, 0.56, 0), '#4fc4ff', { emis: 0.55 }),
+  ],
+  crystal: () => [
+    merge([
+      part(roughen(cyl(0.42, 0.62, 0.4, 8), 0.2, 2, 3).translate(0, 0.18, 0), '#2a2538', { pat: PAT.STONE, flat: true }),
+      part(new THREE.TorusGeometry(0.4, 0.05, 5, 14).rotateX(Math.PI / 2).translate(0, 0.42, 0), '#c8a04a', IR),
+    ]),
+    merge([
+      part(new THREE.OctahedronGeometry(0.46).scale(0.8, 2.0, 0.8).translate(0, 1.35, 0), '#8f7fd8', { emis: 0.35, flat: true }),
+      ...[0, 1, 2].map((i) =>
+        part(
+          new THREE.OctahedronGeometry(0.16).scale(0.8, 1.9, 0.8).translate(Math.cos(i * 2.1) * 0.42, 0.72, Math.sin(i * 2.1) * 0.42),
+          '#a79ae8',
+          { emis: 0.35, flat: true },
+        ),
+      ),
+    ]),
+  ],
+  chest: () => {
+    const B = 0.95;
+    return [
+      merge([
+        part(box(B, 0.44, 0.62).translate(0, 0.24, 0), '#6a4426', BR),
+        ...[-1, 0, 1].map((i) => part(box(0.1, 0.47, 0.65).translate(i * 0.38, 0.24, 0), '#e8b84a', { metal: 1, pat: PAT.TRIM })),
+        part(box(B + 0.04, 0.07, 0.66).translate(0, 0.46, 0), '#e8b84a', { metal: 1, pat: PAT.TRIM }),
+        part(box(0.8, 0.05, 0.5).translate(0, 0.43, 0), '#ffd76a', { emis: 1.4 }),
+      ]),
+      merge([
+        part(
+          cyl(0.33, 0.33, B, 14)
+            .rotateZ(Math.PI / 2)
+            .scale(1, 0.85, 0.96)
+            .translate(0, 0, 0.31),
+          '#74492a',
+          BR,
+        ),
+        ...[-1, 0, 1].map((i) =>
+          part(
+            cyl(0.35, 0.35, 0.1, 14)
+              .rotateZ(Math.PI / 2)
+              .scale(1, 0.85, 0.96)
+              .translate(i * 0.38, 0, 0.31),
+            '#e8b84a',
+            { metal: 1, pat: PAT.TRIM },
+          ),
+        ),
+        part(box(0.18, 0.2, 0.08).translate(0, -0.02, 0.65), '#ffe08a', { metal: 1 }),
+      ]),
+    ];
+  },
+  altar: () => [
+    merge([
+      part(cyl(0.95, 1.1, 0.2, 8).translate(0, 0.08, 0), '#4a4456', ST),
+      part(roughen(cyl(0.4, 0.55, 0.8, 8), 0.15, 3, 8).translate(0, 0.56, 0), '#3a3446', { pat: PAT.STONE, flat: true }),
+      part(cyl(0.62, 0.48, 0.16, 8).translate(0, 1.0, 0), '#5a5468', ST),
+      ...[0, 1, 2, 3].map((i) =>
+        part(
+          new THREE.ConeGeometry(0.09, 0.62, 5)
+            .rotateX(-0.35)
+            .translate(0, 0.45, 0.88)
+            .rotateY(i * 1.571 + 0.785),
+          '#2e2838',
+          { pat: PAT.STONE, flat: true },
+        ),
+      ),
+    ]),
+    merge([
+      part(new THREE.IcosahedronGeometry(0.24, 1), '#ff4a5a', { emis: 1.6, flat: true }),
+      part(new THREE.TorusGeometry(0.42, 0.025, 5, 20).rotateX(1.2), '#ffb04a', { emis: 1.2 }),
+    ]),
+  ],
+};
+const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
+  lantern: { r: 0.6, hit: true, solid: false },
+  grave: { r: 0.85, hit: false, solid: true },
+  basin: { r: 1.05, hit: false, solid: true },
+  crystal: { r: 0.6, hit: false, solid: true },
+  chest: { r: 0.6, hit: true, solid: true },
+  altar: { r: 0.8, hit: false, solid: true },
+};
+
+export class Prop {
+  pos: THREE.Vector3;
+  r: number;
+  hit: boolean;
+  solid: boolean;
+  hits = 0;
+  group = new THREE.Group();
+  private a: THREE.Mesh;
+  private b: THREE.Mesh;
+  private ub = solidUniforms();
+  private t = 0;
+  private grow = 0;
+  private at = 0;
+  private kick = 0;
+  gone = false;
+  private out = 0;
+  private last: number;
+  private glow = new THREE.Vector3();
+  constructor(
+    public id: number,
+    public kind: PropKind,
+    x: number,
+    z: number,
+    public s = 0,
+  ) {
+    const [g, h] = MAKE[kind](),
+      i = INFO[kind];
+    this.r = i.r;
+    this.hit = i.hit;
+    this.solid = i.solid;
+    this.pos = new THREE.Vector3(x, heightAt(x, z), z);
+    this.a = castAndReflect(new THREE.Mesh(g, solidMat()));
+    this.b = castAndReflect(new THREE.Mesh(h, solidMat(this.ub)));
+    this.group.add(this.a, this.b);
+    this.group.position.copy(this.pos);
+    this.last = s;
+    if (kind === 'chest') {
+      this.b.position.set(0, 0.5, -0.31);
+      this.group.rotation.y = 0.785;
+    }
+    if (kind === 'grave') this.group.rotation.y = 0.785;
+  }
+  set(s: number) {
+    if (s !== this.s) {
+      this.s = s;
+      this.at = 0;
+    }
+  }
+  bump() {
+    this.kick = 1;
+  }
+  remove() {
+    this.gone = true;
+  }
+  /** Returns true when it has fully left the scene. */
+  update(dt: number, fx: Fx) {
+    this.t += dt;
+    this.at += dt;
+    this.kick *= Math.exp(-7 * dt);
+    if (this.gone) this.out += dt * 2.2;
+    this.grow = Math.min(1, this.grow + dt * 2.6);
+    const e = 1 - (1 - this.grow) ** 3,
+      k = Math.max(0.001, e * (1 - this.out));
+    this.group.scale.setScalar(k);
+    this.group.position.y = this.pos.y - (1 - e) * 0.8;
+    const F = this.ub.uFlash,
+      C = this.ub.uFlashCol.value,
+      p = this.pos,
+      near = damp(12, dt);
+    let want = 0,
+      col: [number, number, number] = [1, 1, 1],
+      light = 0;
+    if (this.grow < 0.9 && Math.random() < dt * 40)
+      fx.parts.add({
+        x: p.x + rnd(-this.r, this.r),
+        y: p.y + 0.1,
+        z: p.z + rnd(-this.r, this.r),
+        vy: rnd(0.5, 1.5),
+        life: 0.6,
+        s0: 0.3,
+        s1: 0.8,
+        shape: SHAPE.PUFF,
+        add: 0,
+        r: 0.2,
+        g: 0.18,
+        b: 0.17,
+        a: 0.5,
+      });
+    if (this.kind === 'lantern') {
+      const m = [
+        [0.35, 1.0, 1.2],
+        [0.6, 3.0, 0.8],
+        [2.8, 2.6, 1.2],
+        [3.0, 0.4, 0.4],
+      ][this.s] as [number, number, number];
+      col = m;
+      want = [0.12, 0.62, 0.85, 0.6][this.s];
+      light = [0.35, 1.0, 1.7, 1.0][this.s];
+      this.b.scale.setScalar(1 + (this.s === 2 ? 0.14 * Math.exp(-this.at * 5) + 0.06 : 0) + this.kick * 0.15);
+      this.group.rotation.z = Math.sin(this.t * 40) * this.kick * 0.12;
+      if (this.s === 2 && Math.random() < dt * 50)
+        fx.parts.add({
+          x: p.x + rnd(-0.5, 0.5),
+          y: p.y + 1.3,
+          z: p.z + rnd(-0.5, 0.5),
+          vy: rnd(1, 3),
+          life: 0.7,
+          s0: 0.12,
+          s1: 0.03,
+          r: 2.8,
+          g: 2.6,
+          b: 1.2,
+        });
+    }
+    if (this.kind === 'crystal') {
+      col = [2.8, 0.7, 2.6];
+      want = this.s >= 1 ? 0.75 : this.s * 0.55;
+      light = 0.3 + this.s * 1.5;
+      this.b.position.y = Math.sin(this.t * 2) * 0.05 + this.s * 0.12;
+      this.b.rotation.y += dt * (0.4 + this.s * 4);
+      if (this.s > 0 && this.s < 1 && Math.random() < dt * 40) {
+        const a = rnd(6.28);
+        fx.parts.add({
+          x: p.x + Math.cos(a),
+          y: p.y + rnd(0.6, 2),
+          z: p.z + Math.sin(a),
+          vx: -Math.cos(a) * 2.4,
+          vz: -Math.sin(a) * 2.4,
+          life: 0.4,
+          s0: 0.1,
+          s1: 0.04,
+          r: 2.7,
+          g: 0.6,
+          b: 2.3,
+        });
+      }
+    }
+    if (this.kind === 'basin') {
+      this.b.position.y += ((this.s ? -0.42 : 0) - this.b.position.y) * damp(5, dt);
+      col = [0.3, 0.8, 1.4];
+      want = this.s ? 0 : 0.12 + 0.06 * Math.sin(this.t * 3);
+      light = this.s ? 0 : 0.5;
+      this.b.visible = !this.s || this.at < 0.7;
+      if (this.s && this.at < 1.6 && Math.random() < dt * 60)
+        fx.parts.add({
+          x: p.x + rnd(-0.9, 0.9),
+          y: p.y + 0.5,
+          z: p.z + rnd(-0.9, 0.9),
+          vy: rnd(1.5, 4),
+          life: 1.2,
+          drag: 1,
+          s0: 0.5,
+          s1: 1.7,
+          shape: SHAPE.PUFF,
+          add: 0.2,
+          r: 0.5,
+          g: 0.55,
+          b: 0.6,
+          a: 0.4,
+        });
+    }
+    if (this.kind === 'grave') {
+      col = [0.5, 1.2, 2.6];
+      want = 0.2 + 0.1 * Math.sin(this.t * 4);
+      light = 0.5;
+      if (this.s) {
+        this.group.rotation.x += (-1.35 - this.group.rotation.x) * damp(4, dt);
+        this.solid = false;
+        if (this.at > 1.2) this.gone = true;
+      }
+    }
+    if (this.kind === 'chest') {
+      this.b.rotation.x += ((this.s ? -1.9 : 0) - this.b.rotation.x) * damp(9, dt);
+      col = [2.6, 1.9, 0.6];
+      light = this.s ? 2.2 * Math.exp(-this.at * 0.5) : 0.6;
+      if (!this.s) {
+        this.group.position.y += Math.abs(Math.sin(this.t * 3)) * 0.05;
+        this.group.rotation.z = Math.sin(this.t * 30) * (this.kick + (this.t % 2 < 0.25 ? 0.25 : 0)) * 0.08;
+        if (Math.random() < dt * 8)
+          fx.parts.add({
+            x: p.x + rnd(-0.6, 0.6),
+            y: p.y + rnd(0.2, 0.9),
+            z: p.z + rnd(-0.6, 0.6),
+            life: 0.4,
+            s0: 0.3,
+            s1: 0.05,
+            shape: SHAPE.SPARK,
+            rot: rnd(3),
+            r: 2.6,
+            g: 2,
+            b: 0.8,
+          });
+      }
+    }
+    if (this.kind === 'altar') {
+      this.b.position.y = 1.55 + Math.sin(this.t * 2.2) * 0.1 - (this.s ? 0.3 : 0);
+      this.b.rotation.y += dt * 1.6;
+      this.b.visible = !this.s;
+      col = [3, 0.5, 0.6];
+      light = this.s ? 0 : 1;
+      want = 0.15;
+      if (!this.s && Math.random() < dt * 14)
+        fx.parts.add({
+          x: p.x + rnd(-0.4, 0.4),
+          y: p.y + 1.1,
+          z: p.z + rnd(-0.4, 0.4),
+          vy: rnd(0.6, 1.6),
+          life: 0.8,
+          s0: 0.1,
+          s1: 0.03,
+          r: 3,
+          g: 0.5,
+          b: 0.6,
+        });
+    }
+    F.value += (Math.min(0.95, want + this.kick * 0.4) - F.value) * near;
+    C.setRGB(...col);
+    if (light > 0) {
+      this.glow.set(...col).multiplyScalar(light * 0.55 * k);
+      fx.light(new THREE.Vector3(p.x, p.y + 1.2, p.z), 4.4, this.glow, 14);
+    }
+    if (this.s !== this.last) this.last = this.s;
+    return this.out >= 1;
+  }
+  dispose() {
+    for (const m of [this.a, this.b]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    this.group.removeFromParent();
+  }
+}

@@ -1,0 +1,124 @@
+import type { Haz } from '../combat/hazards';
+import type { Cls, Gear } from '../entities/gear';
+import type { Affix } from '../entities/enemy';
+import type { MapId } from '../world/maps';
+import type { PropKind } from '../world/props';
+import type { Element, SynId } from './data';
+
+/** Conditions a hit leaves behind. Seconds, except chill (0..1) and pull (speed). */
+export interface St {
+  burn?: number;
+  dps?: number;
+  chill?: number;
+  frost?: number;
+  shock?: number;
+  sunder?: number;
+  stun?: number;
+  slow?: number;
+  pull?: number;
+}
+export interface HitEv {
+  t: 'hit';
+  p: number;
+  id: number;
+  d: number;
+  el: Element;
+  x: number;
+  z: number;
+  kb: number;
+  c: boolean;
+  cut: 'h' | 'd' | 'v';
+  sy: number;
+  st?: St;
+}
+export interface ActEv {
+  t: 'act';
+  p: number;
+  a: string;
+  f: number;
+  tx: number;
+  tz: number;
+  sp: number;
+  n: number;
+  r: number;
+}
+export interface LookEv {
+  t: 'look';
+  p: number;
+  name: string;
+  cls: Cls;
+  gear: Gear;
+  lvl: number;
+  hp: number;
+  x: number;
+  z: number;
+}
+/** One line of truth about what happened. The same handler runs on every machine. */
+export type Ev =
+  | ActEv
+  | HitEv
+  | LookEv
+  | {
+      t: 'spawn';
+      id: number;
+      k: string;
+      x: number;
+      z: number;
+      l: number;
+      s: number;
+      a: Affix;
+      n: number;
+      fx?: number;
+      fz?: number;
+      nd?: boolean;
+    }
+  | { t: 'haz'; h: Haz }
+  | { t: 'cancel'; id: number }
+  | { t: 'stag'; id: number; d: number }
+  | { t: 'tick'; id: number; d: number; p: number }
+  | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
+  | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
+  | { t: 'wave'; n: number; of: number; cursed: boolean }
+  | { t: 'boss'; id: number }
+  | { t: 'bossdead'; x: number; z: number }
+  | { t: 'clear'; n: number }
+  | { t: 'win' }
+  | { t: 'lose' }
+  | { t: 'map'; id: MapId; tier: number; seed: number }
+  | { t: 'prop'; id: number; k: PropKind; x: number; z: number; s: number }
+  | { t: 'pset'; id: number; s: number }
+  | { t: 'pdrop'; k?: string }
+  | { t: 'phit'; id: number; p: number }
+  | { t: 'down'; p: number }
+  | { t: 'up'; p: number; by: number }
+  | { t: 'leave'; p: number }
+  | { t: 'say'; x: string; c: string }
+  | { t: 'snd'; n: string; v: number; k: number }
+  | { t: 'shout'; p: number; x: number; z: number }
+  | { t: 'heal'; p: number; k: number }
+  | { t: 'emote'; p: number; n: number }
+  | { t: 'ouch'; p: number; d: number }
+  | { t: 'home' };
+/** Pos, facing, state and life of one hero, a few times a second. */
+export type HeroSnap = [
+  p: number,
+  x: number,
+  z: number,
+  f: number,
+  vx: number,
+  vz: number,
+  hp: number,
+  max: number,
+  flags: number,
+  shield: number,
+];
+export type Msg =
+  | { t: 'ev'; e: Ev }
+  | { t: 'evs'; e: Ev[] }
+  | { t: 'me'; h: HeroSnap }
+  | { t: 'snap'; at: number; h: HeroSnap[]; e: number[][]; w: number[] }
+  | { t: 'hi'; v: number; look: LookEv }
+  | { t: 'welcome'; p: number; looks: LookEv[] }
+  | { t: 'full'; why: string }
+  | { t: 'ping'; at: number }
+  | { t: 'pong'; at: number };

@@ -1,16 +1,288 @@
-export interface Input { mx: number; my: number; attack: boolean; press: Set<string>; mouse: { x: number; y: number; on: boolean }; touch: boolean }
-const KEYS: Record<string, string> = { Space: 'dash', ShiftLeft: 'dash', KeyQ: 'whirl', Digit1: 'whirl', KeyE: 'slam', Digit2: 'slam', KeyR: 'wave', Digit3: 'wave', KeyI: 'bag', Tab: 'bag', KeyB: 'bag', Escape: 'esc' };
+export type Aim = { x: number; y: number } | null;
+export interface Input {
+  mx: number;
+  my: number;
+  ax: number;
+  ay: number;
+  attack: boolean;
+  press: Map<string, Aim>;
+  mouse: { x: number; y: number; on: boolean };
+  mode: 'mouse' | 'touch' | 'pad';
+  any: number;
+  poll(): void;
+  buzz(ms: number): void;
+  onMode: (m: Input['mode']) => void;
+  onMenu: (k: string) => void;
+  menu: boolean;
+}
+const KEYS: Record<string, string> = {
+  Space: 'dash',
+  ShiftLeft: 'dash',
+  KeyQ: 'a0',
+  Digit1: 'a0',
+  KeyE: 'a1',
+  Digit2: 'a1',
+  KeyR: 'a2',
+  Digit3: 'a2',
+  KeyF: 'ult',
+  Digit4: 'ult',
+  KeyC: 'potion',
+  Digit5: 'potion',
+  KeyG: 'use',
+  Enter: 'use',
+  KeyI: 'bag',
+  Tab: 'bag',
+  KeyB: 'bag',
+  Escape: 'esc',
+  KeyP: 'esc',
+  KeyT: 'emote',
+};
+const PAD: Record<number, string> = {
+  0: 'dash',
+  1: 'a1',
+  3: 'a2',
+  4: 'potion',
+  5: 'a0',
+  7: 'ult',
+  8: 'bag',
+  9: 'esc',
+  12: 'use',
+  13: 'emote',
+};
 
-/** `mx`/`my` are in screen space: right and up are positive. */
+/** `mx`/`my` and `ax`/`ay` are in screen space: right and up are positive. */
 export function makeInput(stage: HTMLElement, first: () => void): Input {
-  const s: Input = { mx: 0, my: 0, attack: false, press: new Set(), mouse: { x: 0, y: 0, on: false }, touch: matchMedia('(pointer: coarse)').matches }; const down = new Set<string>();
-  const mv = () => { const h = (a: string, b: string) => (down.has(a) || down.has(b) ? 1 : 0); s.mx = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'); s.my = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown'); const l = Math.hypot(s.mx, s.my); if (l > 1) { s.mx /= l; s.my /= l; } };
-  addEventListener('keydown', (e) => { first(); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; down.add(e.code); mv(); if (KEYS[e.code]) s.press.add(KEYS[e.code]); if (e.code === 'KeyJ') s.attack = true; }); addEventListener('keyup', (e) => { down.delete(e.code); mv(); if (e.code === 'KeyJ') s.attack = false; }); addEventListener('blur', () => { down.clear(); mv(); s.attack = false; });
-  const stick = document.getElementById('stick')!, nub = stick.firstElementChild as HTMLElement; let id = -1, ox = 0, oy = 0; const R = 46; let mid = -1;
-  const setTouch = (on: boolean) => { s.touch = on; document.body.classList.toggle('touch', on); }; setTouch(s.touch);
-  stage.addEventListener('pointerdown', (e) => { first(); e.preventDefault(); if (e.pointerType === 'mouse') { setTouch(false); s.mouse = { x: e.clientX, y: e.clientY, on: true }; if (e.button === 0) { s.attack = true; mid = e.pointerId; } if (e.button === 2) s.press.add('dash'); return; } setTouch(true); if (id < 0 && e.clientX < innerWidth * 0.55) { id = e.pointerId; ox = e.clientX; oy = e.clientY; stick.style.cssText = `left:${ox}px;top:${oy}px;bottom:auto;opacity:1`; nub.style.transform = ''; } });
-  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { s.mouse.x = e.clientX; s.mouse.y = e.clientY; s.mouse.on = true; return; } if (e.pointerId !== id) return; let dx = e.clientX - ox, dy = e.clientY - oy; const l = Math.hypot(dx, dy); if (l > R * 1.6) { ox += dx * (1 - (R * 1.6) / l); oy += dy * (1 - (R * 1.6) / l); stick.style.left = ox + 'px'; stick.style.top = oy + 'px'; } const k = Math.min(1, l / R); dx /= l || 1; dy /= l || 1; nub.style.transform = `translate(${dx * k * R * 0.8}px,${dy * k * R * 0.8}px)`; const m = k < 0.18 ? 0 : Math.min(1, k * 1.25); s.mx = dx * m; s.my = -dy * m; });
-  const up = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; s.mx = s.my = 0; stick.removeAttribute('style'); nub.style.transform = ''; } if (e.pointerId === mid && e.pointerType === 'mouse') { mid = -1; s.attack = false; } }; addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('contextmenu', (e) => e.preventDefault());
-  document.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => { const a = b.dataset.act!; b.addEventListener('pointerdown', (e) => { first(); e.preventDefault(); e.stopPropagation(); b.classList.add('on'); if (a === 'attack') { s.attack = true; try { b.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ } } else s.press.add(a); }); const off = () => { b.classList.remove('on'); if (a === 'attack') s.attack = false; }; b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', () => a !== 'attack' && off()); });
-  document.addEventListener('gesturestart', (e) => e.preventDefault()); document.addEventListener('dblclick', (e) => e.preventDefault()); return s;
+  const coarse = matchMedia('(pointer: coarse)').matches,
+    down = new Set<string>(),
+    padDown = new Set<number>();
+  let keyX = 0,
+    keyY = 0,
+    padOn = false;
+  const s: Input = {
+    mx: 0,
+    my: 0,
+    ax: 0,
+    ay: 0,
+    attack: false,
+    press: new Map(),
+    mouse: { x: 0, y: 0, on: false },
+    mode: coarse ? 'touch' : 'mouse',
+    any: 0,
+    menu: false,
+    onMode: () => {},
+    onMenu: () => {},
+    buzz: () => {},
+    poll: () => {},
+  };
+  const mode = (m: Input['mode']) => {
+    if (s.mode === m && document.body.classList.contains(m)) return;
+    s.mode = m;
+    document.body.classList.remove('mouse', 'touch', 'pad');
+    document.body.classList.add(m);
+    s.onMode(m);
+  };
+  mode(s.mode);
+  const hit = (k: string, a: Aim = null) => {
+    s.any++;
+    if (k === 'bag' || k === 'esc' || k === 'emote' || s.menu) s.onMenu(k);
+    else s.press.set(k, a);
+  };
+  addEventListener('pointerup', first); // iOS only starts sound when a finger lifts
+  const mv = () => {
+      const h = (a: string, b: string) => (down.has(a) || down.has(b) ? 1 : 0);
+      let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft'),
+        y = h('KeyW', 'ArrowUp') - h('KeyS', 'ArrowDown');
+      const l = Math.hypot(x, y);
+      if (l > 1) {
+        x /= l;
+        y /= l;
+      }
+      keyX = x;
+      keyY = y;
+      s.mx = x;
+      s.my = y;
+    },
+    typing = (e: Event) => e.target instanceof HTMLInputElement;
+  addEventListener('keydown', (e) => {
+    first();
+    if (typing(e)) return;
+    if (e.code === 'Tab' && s.menu) return;
+    if (['Tab', 'Space'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.repeat) return;
+    if (s.mode === 'touch') mode('mouse');
+    down.add(e.code);
+    mv();
+    if (KEYS[e.code]) hit(KEYS[e.code]);
+    if (e.code === 'KeyJ') s.attack = true;
+  });
+  addEventListener('keyup', (e) => {
+    down.delete(e.code);
+    mv();
+    if (e.code === 'KeyJ') s.attack = false;
+  });
+  addEventListener('blur', () => {
+    down.clear();
+    mv();
+    s.attack = false;
+  });
+  // ---- floating stick on the left half, buttons on the right
+  const stick = document.getElementById('stick')!,
+    nub = stick.firstElementChild as HTMLElement,
+    R = 46;
+  let id = -1,
+    ox = 0,
+    oy = 0,
+    mid = -1;
+  stage.addEventListener('pointerdown', (e) => {
+    first();
+    s.any++;
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    if (e.pointerType === 'mouse') {
+      mode('mouse');
+      s.mouse = { x: e.clientX, y: e.clientY, on: true };
+      if (e.button === 0) {
+        s.attack = true;
+        mid = e.pointerId;
+      }
+      if (e.button === 2) hit('dash');
+      return;
+    }
+    mode('touch');
+    if (id < 0 && e.clientX < innerWidth * 0.55) {
+      id = e.pointerId;
+      ox = e.clientX;
+      oy = e.clientY;
+      stick.style.cssText = `left:${ox}px;top:${oy}px;bottom:auto;opacity:1`;
+      nub.style.transform = '';
+    }
+  });
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') {
+      s.mouse.x = e.clientX;
+      s.mouse.y = e.clientY;
+      s.mouse.on = true;
+      if (s.mode === 'pad' && Math.hypot(e.movementX, e.movementY) > 3) mode('mouse');
+      return;
+    }
+    if (e.pointerId !== id) return;
+    let dx = e.clientX - ox,
+      dy = e.clientY - oy;
+    const l = Math.hypot(dx, dy);
+    if (l > R * 1.6) {
+      ox += dx * (1 - (R * 1.6) / l);
+      oy += dy * (1 - (R * 1.6) / l);
+      stick.style.left = ox + 'px';
+      stick.style.top = oy + 'px';
+    }
+    const k = Math.min(1, l / R);
+    dx /= l || 1;
+    dy /= l || 1;
+    nub.style.transform = `translate(${dx * k * R * 0.8}px,${dy * k * R * 0.8}px)`;
+    const m = k < 0.18 ? 0 : Math.min(1, k * 1.25);
+    s.mx = dx * m;
+    s.my = -dy * m;
+  });
+  const up = (e: PointerEvent) => {
+    if (e.pointerId === id) {
+      id = -1;
+      s.mx = s.my = 0;
+      stick.removeAttribute('style');
+      nub.style.transform = '';
+    }
+    if (e.pointerId === mid && e.pointerType === 'mouse') {
+      mid = -1;
+      s.attack = false;
+    }
+  };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  document.querySelectorAll<HTMLElement>('[data-act]').forEach((b) => {
+    const a = b.dataset.act!,
+      aimed = /^(a\d|ult)$/.test(a),
+      arrow = b.querySelector<HTMLElement>('.aim');
+    let bx = 0,
+      by = 0,
+      on = -1,
+      drag: Aim = null;
+    b.addEventListener('pointerdown', (e) => {
+      first();
+      e.preventDefault();
+      e.stopPropagation();
+      b.classList.add('on');
+      on = e.pointerId;
+      bx = e.clientX;
+      by = e.clientY;
+      drag = null;
+      try {
+        b.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic pointer */
+      }
+      if (a === 'attack') {
+        s.attack = true;
+        s.any++;
+      } else if (!aimed || e.pointerType === 'mouse') hit(a);
+    });
+    b.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== on || !aimed || e.pointerType === 'mouse') return;
+      const x = (e.clientX - bx) / 60,
+        y = -(e.clientY - by) / 60,
+        l = Math.hypot(x, y);
+      drag = l > 0.3 ? { x: x / Math.max(1, l), y: y / Math.max(1, l) } : null;
+      if (arrow) arrow.style.cssText = drag ? `opacity:1;transform:rotate(${Math.atan2(x, y)}rad) scaleY(${0.6 + Math.min(1, l)})` : '';
+    });
+    const off = (e: PointerEvent, fire: boolean) => {
+      if (e.pointerId !== on) return;
+      on = -1;
+      b.classList.remove('on');
+      if (arrow) arrow.style.cssText = '';
+      if (a === 'attack') s.attack = false;
+      else if (aimed && fire && e.pointerType !== 'mouse') hit(a, drag);
+    };
+    b.addEventListener('pointerup', (e) => off(e, true));
+    b.addEventListener('pointercancel', (e) => off(e, false));
+  });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+  // ---- gamepad
+  s.poll = () => {
+    const p = navigator.getGamepads?.().find((g) => g?.connected);
+    if (!p) return;
+    const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : v),
+      x = dz(p.axes[0] ?? 0),
+      y = -dz(p.axes[1] ?? 0),
+      busy = !!(x || y || p.buttons.some((b) => b.pressed));
+    if (busy && s.mode !== 'pad') {
+      first();
+      mode('pad');
+      s.any++;
+    }
+    if (s.mode !== 'pad') return;
+    if (x || y || padOn) {
+      s.mx = x || keyX;
+      s.my = y || keyY;
+    }
+    padOn = !!(x || y);
+    s.ax = dz(p.axes[2] ?? 0);
+    s.ay = -dz(p.axes[3] ?? 0);
+    s.attack = !!(p.buttons[2]?.pressed || p.buttons[6]?.pressed);
+    p.buttons.forEach((b, i) => {
+      if (b.pressed && !padDown.has(i)) {
+        padDown.add(i);
+        if (PAD[i]) hit(PAD[i]);
+      } else if (!b.pressed) padDown.delete(i);
+    });
+  };
+  s.buzz = (ms) => {
+    if (s.mode === 'touch') navigator.vibrate?.(Math.round(ms));
+    else if (s.mode === 'pad')
+      void navigator
+        .getGamepads?.()
+        .find((g) => g?.connected)
+        ?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms * 1.6, strongMagnitude: Math.min(1, ms / 60), weakMagnitude: 0.5 })
+        .catch(() => {});
+  };
+  return s;
 }
