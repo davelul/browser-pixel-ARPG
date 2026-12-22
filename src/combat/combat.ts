@@ -39,6 +39,8 @@ export interface Hit {
   /** Balance damage, and upward speed for blows that send the enemy flying. */
   po?: number;
   up?: number;
+  /** Part of the hero's life won back. */
+  leech?: number;
 }
 export type ZoneKind = 'fire' | 'ice' | 'poison' | 'bubble';
 interface Zone {
@@ -231,6 +233,8 @@ export class Combat {
         st.burn = Math.max(st.burn ?? 0, 3);
       }
     }
+    if (st.bleed && !st.bdps) st.bdps = s.dmg * 0.25;
+    if (hit.leech) h.sip(hit.leech * Math.min(1, hit.mul));
     if (st.burn) {
       st.burn *= S.burnT;
       st.dps = s.dmg * 0.34 * S.fire * (1 + s.power / 200);

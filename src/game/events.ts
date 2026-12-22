@@ -4,6 +4,7 @@ import type { Affix } from '../entities/enemy';
 import type { MapId } from '../world/maps';
 import type { PropKind } from '../world/props';
 import type { Element, SynId } from './data';
+import type { FuseId } from './spells';
 
 /** Conditions a hit leaves behind. Seconds, except chill (0..1) and pull (speed). */
 export interface St {
@@ -82,6 +83,8 @@ export type Ev =
   | { t: 'stag'; id: number; d: number }
   | { t: 'tick'; id: number; d: number; p: number; k?: number }
   | { t: 'brk'; id: number }
+  /** Two elements cast after one another made formula k, at level n. */
+  | { t: 'fuse'; p: number; k: FuseId; x: number; z: number; n: number }
   | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }

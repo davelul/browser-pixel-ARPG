@@ -1,20 +1,5 @@
 import type { Cls } from '../entities/gear';
-import {
-  ABILITIES,
-  abilitiesOf,
-  branchSpent,
-  canRefund,
-  rankCost,
-  RANK_MAX,
-  spent,
-  SYNERGY,
-  talentLock,
-  TALENTS,
-  talentText,
-  TIERS,
-  ULT,
-  type AbilityDef,
-} from '../game/data';
+import { branchSpent, canRefund, spent, SYNERGY, talentLock, TALENTS, talentText, TIERS } from '../game/data';
 import type { Game, Run } from '../game/game';
 import { RISES } from '../game/host';
 import {
@@ -45,9 +30,11 @@ import {
   type Slot,
   type Stat,
 } from '../game/items';
-import { cooldown, rankMul, sheet, STYLE } from '../game/stats';
+import { sheet, STYLE } from '../game/stats';
 import type { Net } from '../net';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
+import { ultOf } from '../game/spells';
+import { runesAct, runesPanel } from './runes';
 import type { SpotId } from '../world/town';
 import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
@@ -794,33 +781,15 @@ export class Menus {
         break;
       }
       // skills
-      case 'rank': {
-        const d = ABILITIES[a],
-          r = g.char.ranks[a] ?? 0,
-          p = rankCost(d, r);
-        if (v.gold < p || r >= RANK_MAX || g.char.lvl < d.lvl) {
-          ok('wrong');
-          return;
-        }
-        v.gold -= p;
-        g.char.ranks[a] = r + 1;
-        if (!r) {
-          const e = g.char.slots.indexOf('');
-          if (e >= 0) g.char.slots[e] = a;
-        }
-        g.recalc();
+      case 'rank':
+      case 'slot':
+      case 'form':
+      case 'ultpick':
+      case 'spell':
+      case 'sptab': {
+        const snd = runesAct(g, c, a, b);
         this.hud.keys();
-        ok(r ? 'anvil' : 'level');
-        break;
-      }
-      case 'slot': {
-        const i = +b,
-          sl = g.char.slots,
-          w = sl.indexOf(a);
-        if (w >= 0) sl[w] = sl[i];
-        sl[i] = a;
-        this.hud.keys();
-        ok('equipcloth');
+        ok(snd);
         break;
       }
       case 'talent': {
@@ -1007,7 +976,7 @@ export class Menus {
       .map((c) => {
         const ch = g.save.chars[c],
           on = this.cur === 'mirror' && c === g.save.cls;
-        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ULT[c])}</span></button>`;
+        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ultOf(ch, c))}</span></button>`;
       })
       .join(
         '',
@@ -1208,19 +1177,7 @@ export class Menus {
     return `${tabs}<p class="dim">${up ? 'Hvert steg gir 12 % mer av alt på gjenstanden. Opptil +10. Våpen lyser sterkere for hvert steg.' : 'Få igjen gull, gelé og kjerner for det du ikke trenger.'}</p>${it ? this.detail(it, up ? (it.up >= 10 ? '<p class="up">Den kan ikke bli bedre.</p>' : btn(`up:${it.id}`, `Forbedre til +${it.up + 1} ${cost(q!)}`, { c: 'main', off: !this.can(q!) })) : Object.values(g.char.eq).includes(it) ? '<p class="dim">Ta den av først.</p>' : btn(`melt:${it.id}`, `Selg ${cost({ gold: sellPrice(it) })}`, { c: 'main' }), !up) : ''}<div class="grid">${list.map((i) => this.cell(i, null)).join('') || '<p class="dim">Sekken er tom.</p>'}</div>${up ? '' : `<div class="row">${btn('meltall:0', 'Smelt alt vanlig')}${btn('meltall:1', 'Smelt vanlig og magisk')}</div>`}<p class="dim">${Object.values(MAT_NAME).slice(0, 2).join(' og ').toLowerCase()} finner du på fiendene.</p>`;
   }
   private runes() {
-    const g = this.g,
-      c = g.char,
-      s = g.save,
-      S = sheet(c, s.cls, s.brew),
-      row = (a: AbilityDef) => {
-        const r = c.ranks[a.id] ?? 0,
-          on = c.slots.indexOf(a.id),
-          p = rankCost(a, r),
-          low = c.lvl < a.lvl,
-          ult = a.cd === 0;
-        return `<li class="${on >= 0 || ult ? 'on' : ''} ${r || ult ? '' : 'no'}">${img(a.id)}<div><b>${a.name}</b>${ult ? '<small>Den store evnen</small>' : `<small>${num(cooldown(a.id, Math.max(1, r), S.s.cdr))} s nedkjøling${r ? `, ${Math.round(a.mul * rankMul(r) * 100)} % skade` : ''}</small>`}<p>${a.text}${a.combo ? ` <em>${a.combo}</em>` : ''}</p><span class="pips">${ult ? '' : Array.from({ length: RANK_MAX }, (_, i) => `<i class="${i < r ? 'f' : ''}"></i>`).join('')}</span></div><div class="act">${ult ? '' : `${r >= RANK_MAX ? '<small>Mestret</small>' : low ? `<small>Fra nivå ${a.lvl}</small>` : btn(`rank:${a.id}`, `${r ? 'Styrk' : 'Lær'} ${cost({ gold: p })}`, { off: s.gold < p, c: r ? '' : 'main' })}${r ? `<span class="slots">${[0, 1, 2].map((i) => btn(`slot:${a.id}:${i}`, `${i + 1}`, { c: on === i ? 'on' : '' })).join('')}</span>` : ''}`}</div></li>`;
-      };
-    return `<p class="dim">Velg hvilke tre evner du tar med ved å sette dem i plass 1, 2 og 3.</p><ul class="abil">${abilitiesOf(s.cls).map(row).join('')}${row(ABILITIES[ULT[s.cls]])}</ul>`;
+    return runesPanel(this.g);
   }
   private branch = 0;
   private mentor() {

@@ -4,6 +4,7 @@ import { solidMat, solidUniforms } from '../engine/materials';
 import { pieceGeo, type Cls, type Gear } from '../entities/gear';
 import { HeroModel } from '../entities/heromodel';
 import { look, type Item } from '../game/items';
+import { spellIcons } from './spellicons';
 
 type X = CanvasRenderingContext2D;
 /** Icons are drawn on a grid of S, with FINE pixels to each step. */
@@ -808,6 +809,7 @@ const DRAW: Record<string, (x: X) => void> = {
     poly(x, grad(x, '#ffb8e8', '#c83a9a', 14, 30), 16, 14, 23, 21, 16, 30, 9, 21);
   },
 };
+Object.assign(DRAW, spellIcons({ grad, poly, disc, line, arc, flame, blade, star, flake, bolt }));
 /** A dark rim round whatever is in the picture, so it reads on any background. */
 function rim(c: HTMLCanvasElement, w: number): HTMLCanvasElement {
   const o = document.createElement('canvas');

@@ -345,6 +345,12 @@ export interface Char {
   talents: Record<string, number>;
   ranks: Record<string, number>;
   slots: [string, string, string];
+  /** The great ability in use, empty for the first one. */
+  ult: string;
+  /** Chosen form of each ability, 1 or 2. */
+  forms: Record<string, number>;
+  /** Formulas found, and how many times each has been used. */
+  book: Record<string, number>;
 }
 export interface Opts {
   music: number;
@@ -392,6 +398,9 @@ const char = (cls: Cls): Char => ({
   talents: {},
   ranks: cls === 'knight' ? { whirl: 1, slam: 1, wave: 1 } : { fireball: 1, nova: 1, arc: 1 },
   slots: cls === 'knight' ? ['whirl', 'slam', 'wave'] : ['fireball', 'nova', 'arc'],
+  ult: '',
+  forms: {},
+  book: {},
 });
 const fresh = (): Save => ({
   v: 3,

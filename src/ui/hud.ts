@@ -2,7 +2,8 @@ import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
-import { spent, ULT } from '../game/data';
+import { ABILITIES, spent } from '../game/data';
+import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
@@ -92,7 +93,7 @@ export class Hud {
         a0: g.char.slots[0],
         a1: g.char.slots[1],
         a2: g.char.slots[2],
-        ult: ULT[g.save.cls],
+        ult: ultOf(g.char, g.save.cls),
         potion: 'potion',
         heavy: melee(g.me) ? 'heavy' : 'ray',
         attack: mage ? 'staff' : 'attack',
@@ -289,8 +290,16 @@ export class Hud {
     slot('dash', h.dashes > 0 ? 0 : h.dashT, 1.05, h.dashes > 1 ? `${h.dashes}` : '');
     c.slots.forEach((id, i) => {
       if (!id) return;
-      const l = h.cd[id] ?? 0;
-      slot('a' + i, l, cooldown(id, h.sheet.rank(id), h.sheet.s.cdr), l > 0.95 ? `${Math.ceil(l)}` : '');
+      const f = formOf(c, id),
+        n = chargesOf(id, f),
+        T = cooldown(id, h.sheet.rank(id), h.sheet.s.cdr) * formCd(id, f),
+        cd = h.cd[id] ?? 0,
+        l = Math.max(0, cd - T * (n - 1)),
+        left = n - Math.ceil(cd / T - 0.001);
+      slot('a' + i, l, T, l > 0.95 ? `${Math.ceil(l)}` : n > 1 && left > 0 ? `${left}` : '');
+      // Lights up when this ability would finish a formula
+      const k = g.spark && g.time - g.spark.at < FUSE_WINDOW && g.time - g.fuseAt > FUSE_REST && fuseOf(g.spark.el, ABILITIES[id].el);
+      this.set('fz' + i, !!k && l <= 0, () => $(`#acts [data-act=a${i}]`).classList.toggle('sp-fuse', !!k && l <= 0));
     });
     const herbs = g.drinks;
     slot('potion', Math.max(0, g.control.potionCd), 6, `${herbs}`);
