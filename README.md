@@ -15,6 +15,7 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | Den store evnen | Knappen med ladering | F | RT |
 | Drikk | Flasken | C | LB |
 | Bruk, snakk, åpne | Knappen som dukker opp | G | Opp på krysset |
+| Ta på det du nettopp fant | Trykk på forslaget | H | Venstre på krysset |
 | Utstyr, meny | Øverst til høyre | I, Esc | Select, Start |
 
 ## Kart og bosser
@@ -32,6 +33,22 @@ Hver boss er udødelig ved 75, 50 og 25 % liv til gåten er løst. Antall fiende
 ## Samspill
 
 Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, brennende gir Detonasjon, ladd gir Overladning. Magi mot en fiende med flenge gir Gjennombrudd. Det virker alene, men gjør 50 % mer når to spillere gjør det sammen.
+
+## Utstyr
+
+Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen, hode, skuldre, kropp, hender, bein, føtter, kappe, amulett og ring. Alt som tas på, synes på figuren, også for medspillerne.
+
+Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjernefall. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 21 legendariske endrer en regel i spillet. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
+
+| Butikk | Selger |
+| --- | --- |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Rustningsmaker Sigrun | Rustning til ridderen |
+| Skredder Liv | Kapper til alle, klær til magikeren |
+| Stavmaker Eir | Staver og ljåer |
+| Gullsmed Alva | Ringer og amuletter |
+| Urtekona Marit | Månegress og brygg som varer ett oppdrag |
+| Kremmer Falk | Tre sjeldne ting, nye etter hver tur |
 
 ## Co-op
 

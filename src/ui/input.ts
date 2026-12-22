@@ -29,6 +29,7 @@ const KEYS: Record<string, string> = {
   KeyC: 'potion',
   Digit5: 'potion',
   KeyG: 'use',
+  KeyH: 'wear',
   Enter: 'use',
   KeyI: 'bag',
   Tab: 'bag',
@@ -48,6 +49,7 @@ const PAD: Record<number, string> = {
   9: 'esc',
   12: 'use',
   13: 'emote',
+  14: 'wear',
 };
 
 /** `mx`/`my` and `ax`/`ay` are in screen space: right and up are positive. */

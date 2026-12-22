@@ -6,7 +6,7 @@ import { clamp, damp, lerp } from '../engine/util';
 import { castAndReflect } from '../world/kit';
 import { heightAt } from '../world/terrain';
 import { CH, CLIPS, IDLE, IDLE_M, sample, type ClipName, type Pose } from './anim';
-import { buildGear, HERO_PARTS, type Cls, type Gear } from './gear';
+import { buildGear, capeStyle, HERO_PARTS, type Cls, type Gear, type Look } from './gear';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const RAD = Math.PI / 180;
@@ -24,6 +24,7 @@ class Cape {
   private init = false;
   private pos: THREE.BufferAttribute;
   private len = 1;
+  private rag = false;
   constructor(mat: THREE.Material) {
     const g = new THREE.PlaneGeometry(1, 1, this.W - 1, this.H - 1),
       n = this.W * this.H;
@@ -37,18 +38,27 @@ class Cape {
     this.mesh = castAndReflect(new THREE.Mesh(g, mat));
     this.mesh.frustumCulled = false;
   }
-  dye(cloth: string, hem: string, len: number) {
-    const a = new THREE.Color(cloth),
+  /** Cut and colour the cloth. An empty slot hides it. */
+  dye(L: Look, scale: number) {
+    this.mesh.visible = L.v >= 0;
+    if (L.v < 0) return;
+    const s = capeStyle(L),
+      a = new THREE.Color(L.cloth),
       b = a.clone().multiplyScalar(0.55),
-      t = new THREE.Color(hem),
-      c = this.mesh.geometry.attributes.aCol;
-    this.len = len;
+      hem = new THREE.Color(s.hem),
+      band = s.band ? new THREE.Color(s.band) : null,
+      { aCol, aMat } = this.mesh.geometry.attributes;
+    this.len = s.len * scale;
+    this.rag = s.rag;
     for (let i = 0; i < this.p.length; i++) {
       const y = Math.floor(i / this.W),
-        k = y === this.H - 1 ? t : a.clone().lerp(b, (y / this.H) * 0.8);
-      c.setXYZ(i, k.r, k.g, k.b);
+        x = i % this.W,
+        last = y === this.H - 1,
+        k = last ? hem : band && x === (this.W - 1) / 2 && y > 0 ? band : a.clone().lerp(b, (y / this.H) * 0.8);
+      aCol.setXYZ(i, k.r, k.g, k.b);
+      aMat.setXYZW(i, 0, last ? s.glow : 0, 3, 0);
     }
-    c.needsUpdate = true;
+    aCol.needsUpdate = aMat.needsUpdate = true;
   }
   step(dt: number, l: THREE.Vector3, r: THREE.Vector3, back: THREE.Vector3, ctr: THREE.Vector3, time: number) {
     const { W, H, p, q } = this,
@@ -95,7 +105,7 @@ class Cape {
         for (let y = 0; y < H; y++)
           for (let x = 0; x < W; x++) {
             const i = y * W + x;
-            if (y) link(i - W, i, rest);
+            if (y) link(i - W, i, this.rag && y === H - 1 ? rest * (x % 2 ? 0.25 : 1.7) : rest);
             if (x && y) link(i - 1, i, 0.062 + y * 0.0062);
           }
         for (let i = W; i < p.length; i++) {
@@ -177,9 +187,9 @@ export class HeroModel {
     this.dye(gear);
   }
   private dye(g: Gear) {
-    this.cape.dye(g.chest.cloth, g.chest.trim, this.cls === 'mage' ? 0.82 : 1);
+    this.cape.dye(g.cape, this.cls === 'mage' ? 0.92 : 1);
     const c = new THREE.Color(g.sword.glow),
-      k = 0.45 + g.sword.rar * 0.35;
+      k = g.sword.v < 0 ? 0.16 : 0.4 + g.sword.rar * 0.35 + (g.sword.up ?? 0) * 0.05;
     this.u.uBlade.value.set(c.r * k, c.g * k, c.b * k);
   }
   dress(g: Gear) {
@@ -450,7 +460,8 @@ export class HeroModel {
       f = facing - this.pose.spin * RAD - this.pose.ty * RAD * 0.8,
       back = V(-Math.sin(f), 0, -Math.cos(f)),
       k = this.cls === 'mage' ? 0.16 : 0.2;
-    this.cape.step(dt, w('torso', k, 0.46, -0.13), w('torso', -k, 0.46, -0.13), back, w('hips', 0, 0, 0), this.time);
+    if (this.cape.mesh.visible)
+      this.cape.step(dt, w('torso', k, 0.46, -0.13), w('torso', -k, 0.46, -0.13), back, w('hips', 0, 0, 0), this.time);
     const root = w('head', 0, 0.37, -0.02),
       d = V(),
       n = Math.min(5, Math.max(1, Math.ceil(dt / 0.012))),

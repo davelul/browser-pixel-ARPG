@@ -3,7 +3,8 @@ import { merge, part, PAT, roughen, type PartOpts } from '../engine/util';
 import type { Kit } from './kit';
 import { heightAt } from './terrain';
 
-export type SpotId = 'portal' | 'smith' | 'runes' | 'mentor' | 'tavern' | 'mirror';
+export type SpotId =
+  'portal' | 'smith' | 'armor' | 'tailor' | 'staves' | 'jewel' | 'herbs' | 'trader' | 'runes' | 'mentor' | 'tavern' | 'mirror';
 export interface Spot {
   id: SpotId;
   name: string;

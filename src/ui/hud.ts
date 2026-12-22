@@ -2,7 +2,7 @@ import { AFFIX } from '../entities/enemy';
 import { spent, ULT } from '../game/data';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { kindOf, RARITY, xpNeed, type Item, type Mat } from '../game/items';
+import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
 import { SPOTS } from '../world/town';
@@ -146,9 +146,17 @@ export class Hud {
     } else if (e === 'loot') {
       const it = d as Item;
       this.feed(
-        `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="" style="filter:brightness(0) opacity(.75) drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${kindOf(it)}</span>`,
+        `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
       );
       $('#bagBtn').classList.add('new');
+    } else if (e === 'offer') {
+      const it = d as Item | null,
+        b = $('#quick');
+      b.classList.toggle('hide', !it);
+      if (it) {
+        b.style.setProperty('--c', RARITY[it.rar].col);
+        b.innerHTML = `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : 'H'}</kbd>`;
+      }
     } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
@@ -343,7 +351,8 @@ export class Hud {
         if (!d.it || !d.land || (d.it.rar === 0 && g.loot.drops.length > 14)) continue;
         const p = d.m.position;
         put(p.x, p.y + 0.75, p.z);
-        const t = kindOf(d.it);
+        const up = g.better(d.it),
+          t = d.it.name;
         x.font = `400 ${Math.round(S * 0.74)}px ${FONT}`;
         const w = x.measureText(t).width + 12;
         x.fillStyle = '#0a0d12c8';
@@ -351,6 +360,17 @@ export class Hud {
         x.fillStyle = RARITY[d.it.rar].col;
         x.fillRect(q.x - w / 2, q.y + S * 0.42, w, 2);
         x.fillText(t, q.x, q.y);
+        if (up) {
+          const ax = q.x - w / 2 - S * 0.42;
+          x.fillStyle = '#0a0d12c8';
+          x.fillRect(ax - S * 0.42, q.y - S * 0.5, S * 0.84, S);
+          x.fillStyle = '#8af06a';
+          x.beginPath();
+          x.moveTo(ax, q.y - S * 0.3);
+          x.lineTo(ax + S * 0.3, q.y + S * 0.2);
+          x.lineTo(ax - S * 0.3, q.y + S * 0.2);
+          x.fill();
+        }
       }
       if (g.coop)
         for (const h of g.heroes.values()) {

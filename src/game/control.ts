@@ -163,6 +163,7 @@ export class Control {
     }
     for (const [k, v] of i.press) {
       if (k === 'use') g.use();
+      else if (k === 'wear') g.wearOffer();
       else if (k === 'potion') this.potion();
       else if (['dash', 'a0', 'a1', 'a2', 'ult'].includes(k)) {
         this.buf = k;
