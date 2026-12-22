@@ -24,8 +24,9 @@ import {
   sph,
   tor,
 } from './heroform';
-
-import { kindOf } from './stance';
+import { arrow, bow, BOW_TIP, claw, crossbow, dagger, offhand } from './gear-arms';
+import { lightBoots, lightChest, lightGloves, lightHead, lightHeart, lightLegs, lightShoulder, type Light } from './gear-light';
+import { ringY, oct, M, C, H, P, B, GC, BONE, FUR, dark, mix, LE, SKIN, flesh, body, gem, lit, spikes, fur, type G } from './gearkit';
 
 export type Cls = 'knight' | 'mage' | 'rogue' | 'archer';
 export const CLASSES: readonly Cls[] = ['knight', 'mage', 'rogue', 'archer'];
@@ -52,40 +53,7 @@ export interface Look {
   up?: number;
   k?: WeaponKind;
 }
-type G = THREE.BufferGeometry;
-const ringY = (r: number, t: number, y: number, n = 16) => tor(r, t, n).rotateX(1.571).translate(0, y, 0);
-const oct = (r: number, sy = 1.2) => new THREE.OctahedronGeometry(r, 0).scale(0.8, sy, 0.8);
-const M: PartOpts = { metal: 1 },
-  C: PartOpts = { pat: PAT.CLOTH },
-  H: PartOpts = { pat: PAT.HIDE },
-  P: PartOpts = { pat: PAT.PLANK },
-  B: PartOpts = { pat: PAT.BONE },
-  GC: PartOpts = { pat: PAT.CLOTH, metal: 0.4 };
-const dark = (c: string, k = 0.6) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
-const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
-const LE = '#5a3823',
-  BONE = '#d8ccae',
-  FUR = '#b4a894';
-export const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6', rogue: '#c98d66', archer: '#e6b48e' };
-const flesh = new WeakSet<G>();
-/** A piece of bare body. */
-const body = (g: G, col: string) => {
-  const q = g.attributes.aCol ? paint(g, col) : part(g, col);
-  flesh.add(q);
-  return q;
-};
-/** Glowing gem that every rarity above common gets. */
-const gem = (g: G, L: Look, e = 1.5) => part(g, L.rar ? L.glow : dark(L.trim), L.rar ? { emis: e } : M);
-/** Glow from the family itself: rune thread, embers, starlight. */
-const lit = (g: G, L: Look, e = 1.3) => part(g, L.ember ?? L.glow, { emis: e });
-const spikes = (n: number, r: number, h: number, w: number, y: number, col: string, o = M, tilt = 0.25) =>
-  Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * 6.283;
-    return part(cone(w, h, 4).rotateZ(-tilt).translate(r, y, 0).rotateY(a), col, o);
-  });
-const fur = (r: number, t: number, y: number, col = FUR, seed = 2) =>
-  part(roughen(tor(r, t, 16).rotateX(1.571), 0.5, 11, seed).translate(0, y, 0), col, H);
-
+export { SKIN };
 // ------------------------------------------------------------------ weapons
 function sword(L: Look): G {
   const S: PartOpts = { metal: 0.85 },
@@ -774,16 +742,11 @@ function scythe(L: Look): G {
   if (v === 6) g.push(lit(tor(0.16, 0.012, 18).translate(0, y + 0.1, 0), L, 1.8));
   return merge(g);
 }
-/** Plain stand-ins until these weapons have models of their own. */
-const dagger = (L: Look): G => sword(L).clone().scale(0.7, 0.42, 0.7);
-const bow = (L: Look): G =>
-  merge([
-    part(new THREE.TorusGeometry(0.75, 0.02, 6, 20, 1.95).rotateZ(-0.975).translate(-0.75, 0, 0).rotateY(-1.571), L.trim, P),
-    part(cyl(0.03, 0.03, 0.2, 8), LE, H),
-  ]);
-const crossbow = (L: Look): G =>
-  merge([part(box(0.06, 0.8, 0.07).translate(0, 0.25, 0), LE, P), part(box(0.7, 0.05, 0.03).translate(0, 0.56, 0), L.trim, M)]);
-const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw: dagger, bow, crossbow };
+const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw, bow, crossbow };
+const isLight = (c: Cls): c is Light => c === 'rogue' || c === 'archer';
+/** Legendary hats keep their own shape on every head. */
+const cover = (L: Look, cls: Cls, solo = false) =>
+  cls === 'mage' ? hat(L, solo) : isLight(cls) && !L.uniq ? lightHead(L, cls, (h) => (solo ? [] : head(cls, h))) : helm(L, solo, cls);
 const weapon = (L: Look, cls: Cls): G => MAKE[(L.uniq || L.v < 0 ? undefined : L.k) ?? KINDS[cls][0]](L);
 
 // ------------------------------------------------------------------ the body under the clothes
@@ -1308,6 +1271,11 @@ function chest(L: Look, cls: Cls): Piece {
       ua: [body(formUpper(cls), skin)],
       fa: [],
     };
+  if (isLight(cls)) {
+    const q = lightChest(L, cls);
+    if (L.uniq) q.torso.push(...lightHeart(L));
+    return q;
+  }
   const neck = body(cyl(0.066, 0.075, 0.08, 9).translate(0, 0.53, 0), dark(skin, 0.88));
   g.push(neck);
   if (cls === 'mage') {
@@ -1890,6 +1858,7 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
       );
     return { l: p, r: p };
   }
+  if (isLight(cls)) return lightShoulder(L, cls);
   if (cls === 'mage') {
     if (v === 0) {
       const s = [
@@ -2092,6 +2061,7 @@ function gloves(L: Look, cls: Cls): { fa: G[]; hand: G[] } {
     palm(skin, {}, 0.92);
     return { fa: f, hand: h };
   }
+  if (isLight(cls) && !L.uniq) return lightGloves(L, cls);
   if (cls === 'mage') {
     arm();
     const c = [L.cloth, LE, '#6a4a30', L.cloth, '#dfeef8', '#3a2226', L.cloth][v];
@@ -2206,12 +2176,19 @@ function legs(L: Look, cls: Cls, robe: boolean): { hips: G[]; thigh: G[]; shin: 
       );
     return { hips: h, thigh: t, shin: s };
   }
-  const col =
-      cls === 'mage'
+  const own = isLight(cls) && !L.uniq ? lightLegs(L, cls) : null,
+    col = own
+      ? own.col
+      : cls === 'mage'
         ? [c, dark(c, 1.1), '#5a4a3a', dark(c, 0.7), '#6a86a4', '#2a1c20', dark(c, 1.1)][v]
         : [c, m, '#4a3a2c', '#2f3644', '#2c333e', '#2a1a1e', c][v],
-    o = cls === 'knight' && v === 1 ? H : C,
-    w = v === 0 ? 1.12 : 1;
+    o = own ? own.o : cls === 'knight' && v === 1 ? H : C,
+    w = v === 0 ? 1.12 : own ? 0.97 : 1;
+  if (own) {
+    h.push(...own.hips);
+    t.push(...own.thigh);
+    s.push(...own.shin);
+  }
   h.push(
     part(
       lathe(
@@ -2236,6 +2213,7 @@ function legs(L: Look, cls: Cls, robe: boolean): { hips: G[]; thigh: G[]; shin: 
       part(cyl(0.183, 0.187, 0.06, 13).scale(1, 1, 0.84).translate(0, 0.055, 0), LE, H),
       part(box(0.075, 0.075, 0.04).translate(0, 0.055, 0.155), L.trim, M),
     );
+  if (own) return { hips: h, thigh: t, shin: s };
   if (cls === 'mage') {
     if (v === 0)
       for (let i = 0; i < 8; i++)
@@ -2435,6 +2413,7 @@ function boots(L: Look, cls: Cls): { shin: G[]; foot: G[] } {
     f.push(body(formFoot(cls), skin));
     return { shin: s, foot: f };
   }
+  if (isLight(cls) && !L.uniq) return lightBoots(L, cls);
   const shaft = (r: number, len: number, c: string, o: PartOpts) =>
       s.push(part(cyl(r, 0.07, len, 9).translate(0, -0.4 + len / 2, 0), c, o)),
     shoe = (c: string, o: PartOpts, toe = c) =>
@@ -2641,6 +2620,7 @@ export const HERO_PARTS = [
   'pl3',
   'pl4',
   'pl5',
+  /** The left blade of a pair, or the string of a bow. */
   'off',
   'arrow',
 ] as const;
@@ -2682,7 +2662,7 @@ export function buildGear(cls: Cls, g: Gear): Record<(typeof HERO_PARTS)[number]
   const out = {
     hips: join([...l.hips, ...c.hips]),
     torso: join(torso),
-    head: join(cls === 'mage' ? hat(g.helm) : helm(g.helm, false, cls)),
+    head: join(cover(g.helm, cls)),
     pL: join(sh.l),
     pR: join(sh.r),
     uaL: ua,
@@ -2698,30 +2678,9 @@ export function buildGear(cls: Cls, g: Gear): Record<(typeof HERO_PARTS)[number]
     ftL: ft,
     ftR: ft,
     sword: weapon(g.sword, cls),
+    off: offhand(g.sword) ?? none,
+    arrow: arrow(g.sword) ?? none,
   } as Record<(typeof HERO_PARTS)[number], G>;
-  const kind = kindOf(cls, g.sword);
-  out.off =
-    kind === 'dagger' || kind === 'claw'
-      ? out.sword.clone()
-      : kind === 'bow'
-        ? merge(
-            [-1, 1].map((q) =>
-              part(
-                cyl(0.004, 0.004, 1.176, 4)
-                  .rotateX(q * 1.0159)
-                  .translate(0, q * 0.31, -0.5),
-                '#e8e0d0',
-              ),
-            ),
-          )
-        : none;
-  out.arrow =
-    kind === 'bow' || kind === 'crossbow'
-      ? merge([
-          part(cyl(0.007, 0.007, kind === 'bow' ? 0.72 : 0.42, 5).translate(0, kind === 'bow' ? 0.36 : 0.21, 0), LE, P),
-          part(cone(0.02, 0.06).translate(0, kind === 'bow' ? 0.73 : 0.43, 0), '#c8d0d8', M),
-        ])
-      : none;
   for (let i = 0; i < 6; i++)
     out[`pl${i as 0}`] = pl ? part(sph(0.075 - i * 0.007, 7, 5).scale(0.6, 1, 1), i % 2 ? g.helm.cloth : dark(g.helm.cloth, 0.75)) : none;
   return out;
@@ -2729,8 +2688,25 @@ export function buildGear(cls: Cls, g: Gear): Record<(typeof HERO_PARTS)[number]
 /** One piece on its own, for loot on the ground, shop displays and icons. */
 export function pieceGeo(slot: string, L: Look, cls: Cls): G {
   const at = (g: G, x: number, y: number, z: number, s = 1) => g.clone().scale(s, s, s).translate(x, y, z);
-  if (slot === 'sword') return weapon(L, cls).translate(0, cls === 'mage' ? 0.1 : -0.5, 0);
-  if (slot === 'helm') return at(join(cls === 'mage' ? hat(L, true) : helm(L, true)), 0, -0.24, 0, 1.25);
+  if (slot === 'sword') {
+    if (!isLight(cls)) return weapon(L, cls).translate(0, cls === 'mage' ? 0.1 : -0.5, 0);
+    const k = L.k ?? KINDS[cls][0],
+      w = weapon(L, cls);
+    if (k === 'bow') {
+      // side on, with the string at rest
+      const s = part(cyl(0.005, 0.005, BOW_TIP * 2, 5).translate(0, 0, -0.12), '#ece6d6');
+      return merge([w, s]).rotateY(1.571);
+    }
+    if (k === 'crossbow') return w.translate(0, -0.2, 0);
+    // a pair, crossed
+    return merge([
+      w.clone().translate(0, -0.22, 0.03).rotateZ(-0.42),
+      offhand({ ...L, k })!
+        .translate(0, -0.22, -0.03)
+        .rotateZ(0.42),
+    ]);
+  }
+  if (slot === 'helm') return at(join(cover(L, cls, true)), 0, -0.24, 0, 1.25);
   if (slot === 'chest') {
     const c = chest(L, cls);
     return merge([
