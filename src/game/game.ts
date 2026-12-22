@@ -748,7 +748,14 @@ export class Game {
     this.onEvent('card', { t: d.name, s: d.sub, k: 'map', c: d.colour, n: TIER_NAME(this.tier) });
     this.cine.play(
       [
-        { T: 2.1, from: land, to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3), zoom: [1.25, 1.05], pitch: [0.36, 0.5], yaw: [0.95, 0.85] },
+        {
+          T: 2.1,
+          from: land,
+          to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
+          zoom: [1.25, 1.05],
+          pitch: [0.36, 0.5],
+          yaw: [0.95, 0.85],
+        },
         {
           T: 1.5,
           from: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
@@ -1651,7 +1658,11 @@ export class Game {
 
   // ------------------------------------------------------------------ snapshots
   snapshot() {
-    return { h: [...this.heroes.values()].map((h) => h.snap()), e: this.enemies.map((e) => e.pack()), w: [this.host.left, this.wave, this.host.prog, this.host.nests] };
+    return {
+      h: [...this.heroes.values()].map((h) => h.snap()),
+      e: this.enemies.map((e) => e.pack()),
+      w: [this.host.left, this.wave, this.host.prog, this.host.nests],
+    };
   }
   readHeroes(s: HeroSnap[]) {
     for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, this.clock);

@@ -659,7 +659,10 @@ export function hoard(k: Kit, x: number, z: number, light: C3 = [2.4, 1.7, 0.5])
     [0.4, -1.1, 0.7],
   ])
     k.add(
-      part(roughen(new THREE.SphereGeometry(0.85, 16, 8, 0, 6.3, 0, 1.57).scale(1, 0.42, 1), 0.25, 5, dx * 9), '#a8741c', { metal: 0.7, pat: 18 }),
+      part(roughen(new THREE.SphereGeometry(0.85, 16, 8, 0, 6.3, 0, 1.57).scale(1, 0.42, 1), 0.25, 5, dx * 9), '#a8741c', {
+        metal: 0.7,
+        pat: 18,
+      }),
       x + dx,
       z + dz,
       { s, y: -0.04 },
@@ -667,13 +670,12 @@ export function hoard(k: Kit, x: number, z: number, light: C3 = [2.4, 1.7, 0.5])
   for (let i = 0; i < 46; i++) {
     const a = k.R() * 6.283,
       d = 0.35 + k.R() * 1.7;
-    k.inst(
-      'coin',
-      () => part(cyl(0.085, 0.085, 0.025, 8), '#f0bf4a', { metal: 1 }),
-      x + Math.cos(a) * d,
-      z + Math.sin(a) * d,
-      { y: Math.max(0.02, 0.36 - d * 0.3), rx: k.rnd(-0.6, 0.6), rz: k.rnd(-0.6, 0.6), s: k.rnd(0.8, 1.3) },
-    );
+    k.inst('coin', () => part(cyl(0.085, 0.085, 0.025, 8), '#f0bf4a', { metal: 1 }), x + Math.cos(a) * d, z + Math.sin(a) * d, {
+      y: Math.max(0.02, 0.36 - d * 0.3),
+      rx: k.rnd(-0.6, 0.6),
+      rz: k.rnd(-0.6, 0.6),
+      s: k.rnd(0.8, 1.3),
+    });
   }
   k.add(
     merge([
