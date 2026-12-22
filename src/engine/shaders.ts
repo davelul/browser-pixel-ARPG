@@ -211,7 +211,19 @@ void main(){
   } else if(pat==17){ // lit window
     vec2 u=wallUV(vP,N); float b=.82+.18*noise(vec2(uTime*2.,vP.x+vP.z)); add=vCol*emis*b*(.75+.4*noise(u*3.)); alb*=.2;
   } else if(pat==18){ alb*=.82+.32*band(noise(vL.xy*8.+vL.z*6.),4.); }
-  else if(pat==30){ // damp skin with freckles and warts
+  else if(pat==19){ // clear ice: deep inside, bright along the edges
+    float n=noise(vP.xz*1.7+vP.y*2.1),k=abs(noise(vP.xz*2.6-vP.y*1.9+7.)-.5); alb*=.62+.6*band(n,5.); alb=mix(alb,vec3(.86,.95,1.),cut(k,.03)*.55);
+    add=alb*pow(1.-max(dot(N,uView),0.),2.2)*(uAmbHi*2.4+uSunCol*.12); alb=mix(alb,uMoss,smoothstep(.62,.78,N.y*.75+n*.3)*.8); gloss=.85;
+  } else if(pat==20){ // polished marble with veins
+    float w=fbm(vP.xz*1.3+vP.y*.9)*2.2; float v=abs(noise(vec2(vP.x*.9+w,vP.z*.9+vP.y*.8-w))-.5); alb*=.86+.2*band(fbm(vP.xz*2.+vP.y),4.); alb*=1.-.42*smoothstep(.05,.0,v); alb*=1.-.3*cut(abs(noise(vP.xz*2.3+vP.y*1.7+30.)-.5),.012);
+    alb=mix(alb,uMoss,smoothstep(.62,.72,noise(vP.xz*1.4+9.)*.5+N.y*.36)*.6); gloss=.45; ao=.62+.38*smoothstep(-.1,.6,vP.y);
+  } else if(pat==21){ // sandstone cut with rows of signs
+    vec2 u=wallUV(vP,N); alb*=.8+.35*band(fbm(vP.xz*2.2+vP.y*1.5),5.); alb*=1.-.3*cut(fract(u.y*1.15),.05);
+    vec2 q=u*vec2(3.4,3.45),id=floor(q),f=fract(q)-.5; float h=hash(id),row=mod(id.y,3.); if(row<1.5&&abs(N.y)<.6){ float g=h<.25?abs(length(f)-.22):h<.5?max(abs(f.x)-.05,abs(f.y)-.32):h<.75?min(max(abs(f.x)-.26,abs(f.y)-.04),max(abs(f.x-.1)-.05,abs(f.y)-.26)):abs(abs(f.x)+f.y-.1); alb*=1.-.42*cut(g,.05)*cut(.12,hash(id+3.)); }
+    alb=mix(alb,uMoss,smoothstep(.62,.76,N.y*.6+noise(vP.xz*1.6)*.42)); ao=.6+.4*smoothstep(-.1,.8,vP.y);
+  } else if(pat==22){ // needles under a load of snow
+    float n=noise(vec2(atan(vL.z,vL.x)*9.,vL.y*7.)); alb*=.6+.7*band(n,4.); alb=mix(alb,uMoss,smoothstep(.44,.6,N.y*.55+noise(vP.xz*2.6+vP.y*2.)*.42)); ao=.55+.45*smoothstep(0.,1.4,vP.y);
+  } else if(pat==30){ // damp skin with freckles and warts
     float n=noise(vL.xz*5.+vL.y*4.),s=noise(vL.zy*15.+vL.x*13.); alb*=.86+.24*band(n,4.); alb*=1.-.28*cut(.7,s); alb*=1.+.22*cut(s,.2); gloss=max(gloss,.42);
   } else if(pat==31){ // fur, combed downwards
     float a=atan(vL.x,vL.z)*3.; float n=noise(vec2(a*4.+noise(vL.xy*5.)*2.,vL.y*6.+vL.z*4.)),t=noise(vec2(a*9.,vL.y*11.+vL.z*8.)); alb*=.68+.6*band(n*.6+t*.4,5.); N=normalize(N+vec3(t-.5,0.,n-.5)*.35);
@@ -341,7 +353,7 @@ float streets(vec2 p,float d){
 void main(){
   vec2 p=vP.xz; vec3 N=normalize(vN); vec4 A=texture(uArea,p/uAreaSize+.5); float R=uFogR.w,d=max(0.,A.y+R); int kind=int(uKind.x+.5);
   float wob=(fbm(p*.45)-.5)*R*.55;
-  float path=1.-smoothstep(R*.66,R*.88,d+wob); if(kind==5) path=1.-smoothstep(R*1.0,R*1.07,d+wob*.12); if(kind==3||kind==4) path=1.;
+  float path=1.-smoothstep(R*.66,R*.88,d+wob); if(kind==5) path=1.-smoothstep(R*1.0,R*1.07,d+wob*.12); if(kind==3||kind==4||kind==10) path=1.;
   float way=1.-smoothstep(1.1,2.5,A.z+(noise(p*1.1+3.)-.5)*1.9); path=max(path,way);
   vec3 g=grassCol(p)*(.72+.5*band(noise(p*7.),3.)); g*=.88+.24*cut(.6,noise(p*29.));
   float dn=fbm(p*1.3+20.);
@@ -365,27 +377,36 @@ void main(){
   float gloss=0.,wet=max(uKind.w*smoothstep(.45,.7,noise(p*.8+60.)),1.-smoothstep(uWaterY+.0,uWaterY+.12,vP.y));
   if(kind==3) wet=0.;
   // Paving: ruin slabs, grave slabs, basalt, void tiles or town cobbles
-  float sc=kind==5?2.3:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
+  float sc=kind==5?2.3:kind==6?.55:kind==9?.8:kind==7?.72:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
   if(kind==5&&road<0.){ vec2 u=vec2(p.x+p.y,p.x-p.y)*vec2(1.15,1.9); float r=floor(u.y); u.x+=mod(r,2.)*.5+hash(vec2(r,5.))*.2; vec2 id=vec2(floor(u.x),r),f=fract(u);
     vec2 e=min(f,1.-f)*vec2(1.,.62); v=vec3(min(e.x,e.y)*1.5+.012,hash(id),hash(id+9.)); dir=(.5-f)*.7; }
+  if(kind==10){ // squares of dark and pale marble, laid along the walls
+    vec2 u=vec2(p.x+p.y,p.x-p.y)*.36,id=floor(u),f=fract(u),e=min(f,1.-f); float ch=mod(id.x+id.y,2.); v=vec3(min(e.x,e.y)+.035+.10*cut(.12,hash(id+2.)),hash(id)*.3+.35,ch*.75+hash(id+9.)*.25); dir=(.5-f)*.5; }
   float calm=max(way,smoothstep(-3.,-9.,A.y)*.75);
-  float keep=kind==5?path:kind>=3?smoothstep(.30,.42,noise(p*.13+31.)*.75+noise(p*.5+4.)*.25+(v.y-.5)*.16+A.w*.12):kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7-(1.-A.w)*(1.3-way*.55));
+  float keep=kind==5?path:kind==10?1.:kind==6?smoothstep(.56,.64,noise(p*.17+31.)*.7+noise(p*.6+4.)*.3+A.w*.28-way*.2):kind==3||kind==4?smoothstep(.30,.42,noise(p*.13+31.)*.75+noise(p*.5+4.)*.25+(v.y-.5)*.16+A.w*.12):kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7-(1.-A.w)*(1.3-way*.55));
   float seam=.07+.05*noise(p*6.);
   if(keep>.2&&v.x>seam){
     float n=noise(p*5.+v.y*30.),n2=noise(p*17.+v.z*9.); vec3 st=mix(uStoneA,uStoneB,v.z)*(.78+.35*band(n,4.))*(.92+.17*cut(.58,n2));
     st*=1.-.42*cut(abs(noise(p*2.4+v.y*50.)-.5),.018)*cut(.45,v.z);
-    if(kind<3||kind==5) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.45:1.));
+    if(kind!=3&&kind!=4&&kind!=10) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.45:1.));
     float bev=smoothstep(seam,seam+.13,v.x); alb=st*(.7+.3*bev);
-    N=normalize(N+vec3(v.y-.5,0.,v.z-.5)*.2-vec3(dir.x,0.,dir.y)*(1.-bev)*.9); gloss=kind==4?.35:.12;
+    N=normalize(N+vec3(v.y-.5,0.,v.z-.5)*.2-vec3(dir.x,0.,dir.y)*(1.-bev)*.9); gloss=kind==4?.35:kind==10?.6:kind==6?.7:kind==7?.45:.12;
+    if(kind==6){ float k=abs(noise(p*1.1+v.y*9.)-.5); st=mix(uStoneA,uStoneB,band(fbm(p*.9+v.y*3.),6.)); st=mix(st,vec3(.8,.92,1.),cut(k,.012)*.5); st=mix(st,uMoss,smoothstep(.56,.7,noise(p*.8+5.)+noise(p*5.)*.12)); alb=st*(.8+.2*bev); }
+    if(kind==10){ float vn=abs(noise(p*1.2+fbm(p*1.6)*2.5+v.y*40.)-.5); alb*=1.+.7*smoothstep(.03,.0,vn)*(v.z>.5?-.35:1.); }
     if(kind==5){ alb*=road<0.?vec3(1.17,1.12,1.04):vec3(.93,.94,1.); float kerb=smoothstep(.13,.09,abs(road)); alb=mix(alb,uStoneB*(.95+.3*cut(.5,noise(p*9.))),kerb); }
-    if(kind==0||kind==4||kind==5){ float rr=kind==5?abs(d-5.2):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=cut(.5,rune)*cut(.6,noise(p*8.+v.y*9.))*cut(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
+    if(kind==0||kind==4||kind==5||kind==9||kind==10){ float rr=kind==5?abs(d-5.2):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=cut(.5,rune)*cut(.6,noise(p*8.+v.y*9.))*cut(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4||kind>=9) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
   } else if(keep>.2){
     alb*=.52;
     if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62*(1.-calm*.93)*smoothstep(.42,.6,noise(p*.16+12.)+smoothstep(-5.,0.,A.y)*.25); }
+    if(kind==10) { alb=uStoneB*vec3(2.2,1.5,.6)*(.6+.6*noise(p*9.)); gloss=.9; }
     if(kind==4){ float w=pow(.5+.5*sin(d*.7-uTime*1.1),8.)*.55+.05; add+=uGlow*w*cut(v.x,seam*.55); }
   }
   if(kind==3){ float h=smoothstep(uWaterY+.10,uWaterY-.02,vP.y+.05*(noise(p*5.)-.5)); add+=uGlow*h*(.4+.6*cut(.5,noise(p*6.)))*.32; alb*=1.-h*.5; }
-  if(kind>=3&&kind<5) alb*=.62+.6*smoothstep(.25,.75,noise(p*.11+50.)*.7+noise(p*.37)*.3);
+  if(kind==8){ // wind ripples run across the dunes
+    float bare=1.-smoothstep(.1,.3,keep)*cut(seam,v.x),w=p.x*2.1+p.y*3.3+fbm(p*.5)*7.; float c=cos(w*1.6); N=normalize(N+vec3(.32,0.,.5)*c*.38*bare); alb*=1.+.10*sin(w*1.6)*bare; }
+  if(kind==6){ alb*=1.+.06*sin(p.x*1.3+p.y*2.2+fbm(p*.6)*6.); add+=vec3(.7,.85,1.)*cut(.988,hash(floor(p*22.)))*(.5+.5*sin(uTime*2.+hash(floor(p*22.)+4.)*50.))*.5; }
+  if(kind==7){ float ca=pow(1.-abs(noise(p*1.5+uTime*.32)-noise(p*1.4-uTime*.28+9.)),13.); add+=uSunCol*vec3(.05,.13,.13)*ca; }
+  if(kind==3||kind==4) alb*=.62+.6*smoothstep(.25,.75,noise(p*.11+50.)*.7+noise(p*.37)*.3);
   alb*=mix(1.,.5,wet); gloss=max(gloss,wet*.75);
   float ao=.72+.28*smoothstep(uWaterY-.3,.1,vP.y);
   vec3 goo=vec3(0); float th=0.;
@@ -422,6 +443,17 @@ void main(){
     float heat=smoothstep(.34,.0,v.x+(noise(q*5.)-.5)*.12); heat=max(heat,cut(dep,.03)*.8); heat=max(heat,smoothstep(.66,.8,noise(p*.5+t*.07)));
     heat=heat; vec3 crust=vec3(.05,.018,.012)*(.6+v.y); vec3 melt=mix(uGlow*vec3(1.,.55,.4),uGlow*vec3(1.15,1.5,2.),heat*heat);
     vec3 c=mix(crust+uGlow*.05,melt*.72,heat); oCol=vec4(fogged(c,vP),1.); oNrm=vec4(.5,1.,.5,1.); return;
+  }
+  if(kind==4){ // a sea of clouds far below
+    vec2 q=p*.075+vec2(t*.012,t*.007); float a=fbm(q*2.+fbm(q*3.-t*.01)*1.3),b=fbm(q*2.+vec2(.09,.05)+fbm(q*3.-t*.01)*1.3); float lit=clamp(.5+(a-b)*4.5,0.,1.);
+    vec3 c=mix(uWaterB,uWaterA,smoothstep(.25,.75,a))*(uAmbHi*1.6+uSunCol*(.12+.5*lit)); c+=uGlow*pow(max(0.,sin(t*1.7+floor(t*.31)*4.)*sin(t*7.3)),12.)*smoothstep(.45,.7,noise(p*.05+floor(t*.31)*7.));
+    oCol=vec4(mix(c,uFog*1.4,smoothstep(8.,34.,areaAt(p).y)*.55),1.); oNrm=vec4(.5,1.,.5,0.); return;
+  }
+  if(kind==5){ // frozen over
+    vec3 rf=texture(uRefl,gl_FragCoord.xy/uRes).rgb; float k=min(abs(noise(p*.9)-.5),abs(noise(p*1.7+20.)-.5)*1.6); float sh=shadowAt(vec3(p.x,uWaterY,p.y));
+    vec3 c=mix(uWaterA,uWaterB,smoothstep(.0,.35,dep)*(.6+.5*fbm(p*1.1))); c+=vec3(.45,.6,.66)*cut(k,.014); c+=vec3(.25,.33,.36)*smoothstep(.09,.0,k)*.35; float sn=smoothstep(.56,.7,noise(p*.7+3.)+noise(p*4.)*.14); c=mix(c,uMoss,sn*.85);
+    c*=uAmbHi*2.+uSunCol*sh*.6; c+=min(rf,vec3(2.))*.32*(1.-sn);
+    oCol=vec4(fogged(c,vP),1.); oNrm=vec4(.5,1.,.5,1.); return;
   }
   vec2 n=vec2(0); float crest=0.;
   n+=vec2(noise(p*3.+t*vec2(.5,.3))-.5,noise(p*3.+40.-t*vec2(.3,.45))-.5)*.10*smoothstep(0.,.25,dep);

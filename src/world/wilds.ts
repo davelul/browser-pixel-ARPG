@@ -56,17 +56,67 @@ export const ROAD = {
     [['Det som ble igjen', 136, 42, 9, 0]],
     -7,
   ),
+  frost: journey(
+    [
+      ['Snøporten', 118, 44, 15, 'waves', 4, 0.2],
+      ['Langhusene', 48, 43, 17, 'hold', 60, 0.5],
+      ['Isbreen', 338, 43, 16, 'nests', 5, 0],
+      ['Den frosne kjempen', 268, 43, 17, 'hunt', 2, 0.2],
+    ],
+    [['Bjørnehiet', 192, 42, 9, 3]],
+    6,
+  ),
+  hav: journey(
+    [
+      ['Vrakstranda', 210, 44, 16, 'nests', 5, 0],
+      ['Korallhagen', 280, 43, 16, 'waves', 4, 0.3],
+      ['Havkongens sal', 350, 43, 17, 'hunt', 2, 1],
+      ['Perlebrønnen', 62, 43, 16, 'hold', 62, 1],
+    ],
+    [['Skipperens lugar', 136, 42, 9, 0]],
+    -6,
+  ),
+  sand: journey(
+    [
+      ['Karavaneleiren', 40, 44, 16, 'waves', 4, 0],
+      ['Oasen', 110, 43, 17, 'hold', 62, 0],
+      ['Sfinksens blikk', 180, 43, 17, 'hunt', 2, 0.8],
+      ['Kistehallen', 250, 43, 16, 'nests', 5, 1],
+    ],
+    [['Gravrøvernes hull', 324, 42, 9, 0]],
+    7,
+  ),
+  storm: journey(
+    [
+      ['Trappen opp', 160, 44, 15, 'waves', 4, 0.8],
+      ['Vindmøllene', 88, 43, 17, 'hunt', 2, 0.4],
+      ['Dragereiret', 18, 43, 16, 'nests', 5, 0.1],
+      ['Himmeltempelet', 306, 43, 17, 'hold', 64, 1],
+    ],
+    [['Klokkerens hylle', 236, 42, 9, 0]],
+    -7,
+  ),
+  krone: journey(
+    [
+      ['Forhallen', 300, 44, 16, 'waves', 5, 1],
+      ['Festbordene', 228, 43, 17, 'nests', 6, 1],
+      ['Speilgangen', 156, 43, 16, 'hunt', 2, 1],
+      ['Tronsalen', 86, 44, 18, 'hold', 66, 1],
+    ],
+    [['Skattkammeret', 14, 42, 9, 0]],
+    5,
+  ),
 };
 
 /** Run `fn` for a spot given as metres right and up on the screen from the middle of a place. */
-const from =
+export const from =
   (c: Zone | Side) =>
   (right: number, up: number): [number, number] => [c.x + (right - up) * 0.7071, c.z - (right + up) * 0.7071];
 /** Clear of the path, the lantern and the middle of every place, so small things never block a fight. */
-const quiet = (J: Journey) => (x: number, z: number) =>
+export const quiet = (J: Journey) => (x: number, z: number) =>
   trailAt(x, z) > 2.6 && [...J.zones, ...J.sides].every((c) => Math.hypot(x - c.x, z - c.z) > c.r * 0.55);
 /** Lights along every road, so the way on can be seen from the place before. */
-const lanes = (J: Journey, fn: (x: number, z: number, i: number) => void, side = 3.2) => {
+export const lanes = (J: Journey, fn: (x: number, z: number, i: number) => void, side = 3.2) => {
   let n = 0;
   for (const p of J.paths)
     for (const i of [2, 4, 6]) {
@@ -163,7 +213,7 @@ export function buildSol(k: Kit, R: number) {
   void R;
 }
 /** A fallen column, still in one line. */
-function drum(k: Kit, x: number, z: number, ry: number, col = '#87908b') {
+export function drum(k: Kit, x: number, z: number, ry: number, col = '#87908b') {
   k.add(
     merge(
       [0, 1, 2, 3].map((i) =>
