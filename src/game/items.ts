@@ -8,34 +8,35 @@ import { ARMOR, COMMON, FAMILY, FIRST, LAST, LORE, PLACE, SHARED, SLOTS, UNIQUE,
 export { GOODS, HAUL, type Good, type Land } from './goods';
 export { POWERS, powerText, SETS, setOf, type Power, type PowerId, type SetId } from './powers';
 export { SLOT_NAME, SLOTS, UNIQUE, type Slot, type Unique } from './catalog';
+/** How often each comes, at no luck. A legendary is not something a hero gets used to. */
 export const RARITY = [
-  { name: 'Vanlig', col: '#c9d0d4', w: 50 },
-  { name: 'Magisk', col: '#5aa2ff', w: 40 },
-  { name: 'Sjelden', col: '#ffd84a', w: 30 },
-  { name: 'Episk', col: '#c66bff', w: 5 },
-  { name: 'Legendarisk', col: '#ff8a2a', w: 1.2 },
+  { name: 'Common', col: '#c9d0d4', w: 50 },
+  { name: 'Magic', col: '#5aa2ff', w: 60 },
+  { name: 'Rare', col: '#ffd84a', w: 12 },
+  { name: 'Epic', col: '#c66bff', w: 2 },
+  { name: 'Legendary', col: '#ff8a2a', w: 0.1 },
 ] as const;
 export type Stat = 'dmg' | 'hp' | 'armor' | 'crit' | 'critDmg' | 'speed' | 'move' | 'leech' | 'gold' | 'power' | 'cdr' | 'syn';
 export const STAT_NAME: Record<Stat, string> = {
-  dmg: 'skade',
-  hp: 'liv',
-  armor: 'rustning',
-  crit: '% kritisk sjanse',
-  critDmg: '% kritisk skade',
-  speed: '% angrepsfart',
-  move: '% løpefart',
-  leech: 'liv per treff',
-  gold: '% mer gull',
-  power: '% evneskade',
-  cdr: '% kortere nedkjøling',
-  syn: '% synergiskade',
+  dmg: 'damage',
+  hp: 'life',
+  armor: 'armor',
+  crit: '% critical chance',
+  critDmg: '% critical damage',
+  speed: '% attack speed',
+  move: '% run speed',
+  leech: 'life per hit',
+  gold: '% more gold',
+  power: '% ability damage',
+  cdr: '% shorter cooldowns',
+  syn: '% synergy damage',
 };
 export interface Item {
   id: number;
   slot: Slot;
   cls?: Cls;
   name: string;
-  /** What kind of thing it is, when the name does not say it: "Ulvebitt" is a "Langsverd". */
+  /** What kind of thing it is, when the name does not say it: "Wolfbite" is a "Longsword". */
   base: string;
   rar: number;
   lvl: number;
@@ -51,15 +52,15 @@ export interface Item {
   set?: SetId;
   isNew?: boolean;
 }
-/** "Sjelden, Langsverd". The base is left out when the name already is the base. */
+/** "Rare, longsword". The base is left out when the name already is the base. */
 export const kindOf = (it: Item) => `${RARITY[it.rar].name}${it.base !== it.name ? `, ${it.base.toLowerCase()}` : ''}`;
 export const loreOf = (it: Item) =>
   it.uniq
     ? UNIQUE[it.uniq].lore
-    : (it.set && `Del av settet ${SETS[it.set].name}.`) ||
+    : (it.set && `Part of the set ${SETS[it.set].name}.`) ||
       (LORE[it.base] ?? (SHARED.includes(it.slot) ? '' : FAMILY[it.cls ?? 'knight'][it.v].lore));
 export type Mat = 'gel' | 'core' | 'herb';
-export const MAT_NAME: Record<Mat, string> = { gel: 'Slimgelé', core: 'Kjerne', herb: 'Månegress' };
+export const MAT_NAME: Record<Mat, string> = { gel: 'Slime Gel', core: 'Core', herb: 'Moongrass' };
 
 const MAIN: Record<Slot, [Stat, number]> = {
   sword: ['dmg', 6.5],
@@ -86,18 +87,18 @@ const EDGE: Record<WeaponKind, [Stat, number]> = {
   crossbow: ['dmg', 1.2],
 };
 const AFF: [Stat, number, string][] = [
-  ['dmg', 1.5, 'Styrkens'],
-  ['hp', 6.5, 'Bjørnens'],
-  ['armor', 1.5, 'Eikens'],
-  ['crit', 2, 'Falkens'],
-  ['critDmg', 7, 'Ulvens'],
-  ['speed', 2.7, 'Vindens'],
-  ['move', 2, 'Hjortens'],
-  ['leech', 0.45, 'Iglens'],
-  ['gold', 7, 'Skjærens'],
-  ['power', 4.8, 'Månens'],
-  ['cdr', 2, 'Timens'],
-  ['syn', 6, 'Vennskapets'],
+  ['dmg', 1.5, 'Strength'],
+  ['hp', 6.5, 'the Bear'],
+  ['armor', 1.5, 'the Oak'],
+  ['crit', 2, 'the Falcon'],
+  ['critDmg', 7, 'the Wolf'],
+  ['speed', 2.7, 'the Wind'],
+  ['move', 2, 'the Stag'],
+  ['leech', 0.45, 'the Leech'],
+  ['gold', 7, 'the Magpie'],
+  ['power', 4.8, 'the Moon'],
+  ['cdr', 2, 'the Hour'],
+  ['syn', 6, 'Friendship'],
 ];
 const FLAT: Stat[] = ['dmg', 'hp', 'armor', 'leech'];
 let uid = Date.now() % 1e9;
@@ -111,34 +112,18 @@ const baseName = (slot: Slot, cls: Cls, v: number, k?: WeaponKind) =>
       ? COMMON[slot][v]
       : ARMOR[slot][cls][v];
 
-/** "Gammelt teppe" becomes "Falkens gamle teppe". */
-const DEF: Record<string, string> = {
-  rusten: 'rustne',
-  mørk: 'mørke',
-  lett: 'lette',
-  kort: 'korte',
-  grønn: 'grønne',
-  stjålet: 'stjålne',
-  bøyd: 'bøyde',
-  halmstappet: 'halmstappede',
-  gammelt: 'gamle',
-  bredbremmet: 'bredbremmede',
-  strikket: 'strikkede',
-};
-const definite = (n: string) => n.toLowerCase().replace(/^\S+/, (w) => DEF[w] ?? w);
-
 /** What the pieces of a set are called. */
 const PIECE: Record<Slot, Record<Cls, string>> = {
-  sword: { knight: 'sverd', mage: 'stav', rogue: 'dolker', archer: 'bue' },
-  helm: { knight: 'hjelm', mage: 'hatt', rogue: 'hette', archer: 'hette' },
-  shoulder: { knight: 'skulderplater', mage: 'skulderstykker', rogue: 'skulderlær', archer: 'skulderlær' },
-  chest: { knight: 'brynje', mage: 'kåpe', rogue: 'vams', archer: 'kofte' },
-  gloves: { knight: 'stridshansker', mage: 'hansker', rogue: 'hansker', archer: 'skytehansker' },
-  legs: { knight: 'beinskinner', mage: 'bukser', rogue: 'bukser', archer: 'bukser' },
-  boots: { knight: 'jernstøvler', mage: 'sko', rogue: 'støvler', archer: 'støvler' },
-  cape: { knight: 'kappe', mage: 'kappe', rogue: 'kappe', archer: 'kappe' },
-  amulet: { knight: 'amulett', mage: 'amulett', rogue: 'amulett', archer: 'amulett' },
-  ring: { knight: 'ring', mage: 'ring', rogue: 'ring', archer: 'ring' },
+  sword: { knight: 'Sword', mage: 'Staff', rogue: 'Daggers', archer: 'Bow' },
+  helm: { knight: 'Helm', mage: 'Hat', rogue: 'Hood', archer: 'Hood' },
+  shoulder: { knight: 'Pauldrons', mage: 'Mantle', rogue: 'Mantle', archer: 'Mantle' },
+  chest: { knight: 'Hauberk', mage: 'Robe', rogue: 'Jerkin', archer: 'Tunic' },
+  gloves: { knight: 'Gauntlets', mage: 'Gloves', rogue: 'Gloves', archer: 'Gloves' },
+  legs: { knight: 'Greaves', mage: 'Trousers', rogue: 'Trousers', archer: 'Trousers' },
+  boots: { knight: 'Sabatons', mage: 'Shoes', rogue: 'Boots', archer: 'Boots' },
+  cape: { knight: 'Cape', mage: 'Cape', rogue: 'Cape', archer: 'Cape' },
+  amulet: { knight: 'Amulet', mage: 'Amulet', rogue: 'Amulet', archer: 'Amulet' },
+  ring: { knight: 'Ring', mage: 'Ring', rogue: 'Ring', archer: 'Ring' },
 };
 
 export interface RollOpts {
@@ -155,10 +140,20 @@ export interface RollOpts {
   owned?: ReadonlySet<Unique>;
   set?: SetId;
 }
+/** `of` is what a magic thing is best at. Without it, its first extra stat decides. */
+function named(it: Item, cls: Cls, R: () => number, of?: string): string {
+  const any = <T>(a: readonly T[]) => a[Math.floor(R() * a.length)];
+  if (it.uniq) return UNIQUE[it.uniq].as?.[cls] ?? UNIQUE[it.uniq].name;
+  if (it.set) return `${SETS[it.set].of} ${PIECE[it.slot][cls]}`;
+  if (it.rar === 1) return `${it.base} of ${of ?? (AFF.find(([k]) => it.stats[k] && k !== MAIN[it.slot][0]) ?? any(AFF))[2]}`;
+  if (it.rar < 2) return it.base;
+  const own = any(FIRST) + any(LAST[it.k ?? (it.slot as Exclude<Slot, 'sword'>)]);
+  return it.rar === 3 ? `${own} ${any(PLACE)}` : own;
+}
 export function rollItem(lvl: number, luck: number, o: RollOpts): Item {
   const min = o.uniq ? 4 : o.set ? 3 : (o.minRar ?? 0),
     max = o.set ? 3 : Math.max(min, o.maxRar ?? 4),
-    w = RARITY.map((r, i) => (i < min || i > max ? 0 : r.w * (i ? 1 + luck * i * 0.6 : 1)));
+    w = RARITY.map((r, i) => (i < min || i > max ? 0 : r.w * (i ? 1 + luck * i * 0.4 : 1)));
   let x = rnd(w.reduce((a, b) => a + b, 0)),
     rar = min;
   while (rar < max && x > w[rar]) x -= w[rar++];
@@ -196,24 +191,16 @@ export function rollItem(lvl: number, luck: number, o: RollOpts): Item {
     it: Item = { id: uid++, slot, name: base, base, rar, lvl, up: 0, v, tint: Math.floor(rnd(1e6)), stats };
   if (k) it.k = k;
   if (!SHARED.includes(slot)) it.cls = o.cls;
-  if (uniq) {
-    const d = UNIQUE[uniq];
-    it.uniq = uniq;
-    it.name = d.as?.[o.cls] ?? d.name;
-  } else if (o.set) {
-    it.set = o.set;
-    it.name = `${SETS[o.set].of} ${PIECE[slot][o.cls]}`;
-  } else if (rar === 1) it.name = `${pool[0][2]} ${definite(base)}`;
-  else if (rar >= 2) {
-    const own = pick(FIRST) + pick(LAST[k ?? (slot as Exclude<Slot, 'sword'>)]);
-    it.name = rar === 3 ? `${own} ${pick(PLACE)}` : own;
-  }
-  // every epic has a power of its own, and close to half of the rare ones
-  if (rar === 3 || (rar === 2 && Math.random() < 0.45)) {
-    const id = pick((Object.keys(POWERS) as PowerId[]).filter((k) => !POWERS[k].set)),
+  if (uniq) it.uniq = uniq;
+  else if (o.set) it.set = o.set;
+  it.name = named(it, o.cls, Math.random, pool[0]?.[2]);
+  // Every rare piece has a power, and every epic a strong one. Two in five epics are a bargain: more, at a price.
+  if (rar === 2 || (rar === 3 && !o.set)) {
+    const deal = rar === 3 && Math.random() < 0.4,
+      id = pick((Object.keys(POWERS) as PowerId[]).filter((k) => !POWERS[k].set && !!POWERS[k].deal === deal)),
       { lo, hi } = POWERS[id],
-      n = lo + (hi - lo) * Math.min(1, Math.random() * (rar === 3 ? 1 : 0.7) + (rar === 3 ? 0.15 : 0));
-    it.pow = { id, n: hi < 5 ? Math.round(n * 10) / 10 : Math.round(n) };
+      n = lo + (hi - lo) * (rar === 3 ? rnd(0.5, 1) : rnd(0.45));
+    it.pow = { id, n: hi < 15 ? Math.round(n * 10) / 10 : Math.round(n) };
   }
   return it;
 }
@@ -234,7 +221,9 @@ const WORTH: Record<Stat, number> = {
 };
 export const score = (it: Item) => {
   // a rule change is worth more than a few points, but not for ever
-  let s = it.uniq ? 25 + it.lvl * 3 : (it.pow ? 6 + it.lvl * 0.9 : 0) + (it.set ? 6 + it.lvl : 0);
+  let s = it.uniq
+    ? 60 + it.lvl * 6
+    : (it.pow ? (it.rar >= 3 ? 14 : 7) + it.lvl * (it.rar >= 3 ? 1.6 : 0.9) : 0) + (it.set ? 6 + it.lvl : 0);
   for (const q in it.stats) s += statOf(it, q as Stat) * WORTH[q as Stat];
   return s;
 };
@@ -250,7 +239,7 @@ export const upCost = (it: Item) => ({
  * Upgrades are cheap on low gear, so the lift also asks for part of what they would have cost at the new level.
  */
 export const liftCost = (it: Item, lvl: number) => {
-  if (lvl - it.lvl < 2) return null;
+  if (it.uniq || lvl - it.lvl < 2) return null;
   let gold = (60 + lvl * 22) * (1 + it.rar * 0.5);
   for (let i = 0; i < it.up; i++) gold += (upGold(it, lvl, i) - upGold(it, it.lvl, i)) * 0.7;
   return { gold: Math.round(gold), gel: 6 + it.rar * 3, core: 1 + it.rar };
@@ -262,15 +251,19 @@ export function lift(it: Item, lvl: number) {
   for (const k in it.stats) it.stats[k as Stat] = Math.round(it.stats[k as Stat]! * (FLAT.includes(k as Stat) ? flat : soft) * 10) / 10;
   it.lvl = lvl;
 }
+/** Legendaries grow with whoever wears them, so none is ever outgrown. */
+export function growLegends(c: Char) {
+  for (const it of Object.values(c.eq)) if (it?.uniq) lift(it, c.lvl);
+}
 /** One good rare piece costs about what a whole trip brings home. */
 export const price = (it: Item) =>
   Math.round(
     (40 + it.lvl * 16 + it.lvl * it.lvl * 0.6) *
-      [1, 2.2, 5, 13, 32][it.rar] *
+      [1, 2.2, 6, 17, 70][it.rar] *
       (it.slot === 'sword' ? 1.6 : it.slot === 'chest' ? 1.3 : 0.9),
   );
 /** What a shop gives for it. */
-export const sellPrice = (it: Item) => Math.max(2, Math.round(price(it) * [0.12, 0.12, 0.09, 0.05, 0.05][it.rar] * (1 + it.up * 0.25)));
+export const sellPrice = (it: Item) => Math.max(2, Math.round(price(it) * [0.12, 0.12, 0.09, 0.05, 0.03][it.rar] * (1 + it.up * 0.25)));
 export const goodsWorth = (goods: Record<string, number>) =>
   Object.entries(goods).reduce((a, [id, n]) => a + (GOODS[id]?.value ?? 0) * n, 0);
 /** Pieces of a set that are worn. */
@@ -343,9 +336,9 @@ export function fillShelf(id: ShopId, lvl: number, cls: Cls): Stock {
     cls,
     items: SHELF[id](cls).map((w, i) => {
       const o: RollOpts = { cls: w.cls ?? cls, slot: w.slot, k: w.k };
-      if (id === 'trader') Object.assign(o, { minRar: i === 0 && Math.random() < 0.4 ? 4 : i === 1 ? 3 : 2 });
-      else if (i === rich) o.minRar = 2;
-      else Object.assign(o, { minRar: i % 2 && lvl > 1 ? 1 : 0, maxRar: 2 });
+      if (id === 'trader') Object.assign(o, i ? { minRar: 1, maxRar: 2 } : { minRar: 2, maxRar: Math.random() < 0.25 ? 3 : 2 });
+      else if (i === rich) Object.assign(o, { minRar: 2, maxRar: 2 });
+      else Object.assign(o, { minRar: i % 2 && lvl > 1 ? 1 : 0, maxRar: 1 });
       return rollItem(lvl + (i === rich ? 1 : 0), 0.4, o);
     }),
   };
@@ -353,10 +346,10 @@ export function fillShelf(id: ShopId, lvl: number, cls: Cls): Stock {
 export type BrewId = 'bear' | 'fire' | 'hare' | 'magpie';
 /** One brew works at a time, and lasts until the next mission is over. */
 export const BREW: Record<BrewId, { name: string; text: string; col: string; cost: number }> = {
-  bear: { name: 'Bjørnebrygg', text: '20 % mer liv', col: '#c8803a', cost: 40 },
-  fire: { name: 'Ildvann', text: '12 % mer skade', col: '#ff6a3a', cost: 55 },
-  hare: { name: 'Harens te', text: '10 % raskere til beins', col: '#7ae08a', cost: 30 },
-  magpie: { name: 'Skjærens snaps', text: '35 % mer gull', col: '#ffd84a', cost: 35 },
+  bear: { name: "Bear's Brew", text: '20% more life', col: '#c8803a', cost: 40 },
+  fire: { name: 'Firewater', text: '12% more damage', col: '#ff6a3a', cost: 55 },
+  hare: { name: "Hare's Tea", text: '10% faster on your feet', col: '#7ae08a', cost: 30 },
+  magpie: { name: "Magpie's Schnapps", text: '35% more gold', col: '#ffd84a', cost: 35 },
 };
 
 // ------------------------------------------------------------------ save game
@@ -408,6 +401,10 @@ export interface Save {
   stock: Partial<Record<ShopId, Stock>>;
   brew: BrewId | '';
   kills: number;
+  /** Bosses beaten since the last legendary. */
+  dry?: number;
+  /** The names of things are in English. */
+  en?: boolean;
 }
 const KEY = 'slimskogen.v2',
   OLD = 'slimskogen.v1';
@@ -463,6 +460,8 @@ const fresh = (): Save => ({
   stock: {},
   brew: '',
   kills: 0,
+  dry: 0,
+  en: true,
 });
 const OLD_MAGE = /stav|treforken|hatt|\bhette|pannebånd|kappe|linhansker|runehansker/i;
 /** Gear from before there were families: keep its name and stats, and give it a place in the catalogue. */
@@ -485,6 +484,19 @@ function migrate(s: Save) {
   for (const k in o.eq ?? {}) s.chars.knight.eq[k as Slot] = modern(o.eq[k], 'knight');
   s.bag = (o.bag ?? []).map((i: Item) => modern(i, 'knight')).slice(0, BAG);
 }
+/** Everything that carries a name gets it again, for saves from when the game was in Norwegian. */
+function rename(s: Save) {
+  if (s.en) return;
+  s.en = true;
+  s.stock = {};
+  for (const [c, eq] of [['knight', s.bag ?? []] as const, ...CLASSES.map((c) => [c, Object.values(s.chars?.[c]?.eq ?? {})] as const)])
+    for (const it of eq)
+      if (it) {
+        const cls = it.cls ?? c;
+        it.base = baseName(it.slot, cls, it.v, it.k);
+        it.name = named(it, cls, seeded(it.tint));
+      }
+}
 export function load(): Save {
   const f = fresh();
   try {
@@ -501,6 +513,7 @@ export function load(): Save {
         for (const k in eq) eq[k as Slot] = modern(eq[k as Slot]!, c);
       }
     }
+    rename(s);
     return {
       ...f,
       ...s,

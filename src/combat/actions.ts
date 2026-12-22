@@ -380,7 +380,8 @@ const swing = (name: string): Move =>
       if (t >= A.hit[0] && !fired) {
         fired = true;
         crop(g, h, reach, A.half);
-        if (name === 'spin' && h.sheet?.uniq.has('moon')) crescent(g, h, h.face, { mul: 1.6, el: 'arcane', kb: 6, cut: 'h' });
+        if (h.sheet?.uniq.has('moon'))
+          crescent(g, h, h.face, { mul: last ? 1.4 : 0.7, el: 'arcane', kb: last ? 6 : 2, cut: 'h', quiet: true });
         if (name === 'harvest') crescent(g, h, h.face, { mul: 0.9, el: 'arcane', kb: 4, cut: 'h', po: 1 });
         if (last)
           twin(h, g, (k) => {
@@ -1048,12 +1049,16 @@ const bolt = (clip: ClipName): Move =>
           r: 0.3,
           life: 0.75,
           home: 3.2,
-          pierce: (u?.has('tongue') ? 2 : 0) + (h.sheet?.t('pierce') ?? 0),
+          pierce: (u?.has('tongue') ? 5 : 0) + (h.sheet?.t('pierce') ?? 0),
           hit: { mul: 0.92, el: 'arcane', kb: 3, basic: true, po: 0.9, stop: 0.02, shake: 1.6 },
           onHit: (e, s) => {
             if (e && u?.has('tongue')) {
+              const alone = !g.enemies.some((o) => o !== e && !o.away && !o.dead && !s.seen.has(o) && o.dist(e.pos) < 7);
               s.home = 14;
-              s.life = s.t + 0.5;
+              s.life = s.t + 0.6;
+              s.hit = { ...s.hit, mul: s.hit.mul * (alone ? 0.7 : 0.95) };
+              // nobody else to leap to: swing around and come back for the same one
+              if (alone) g.combat.later(0.2, () => s.seen.delete(e));
             }
           },
         });
@@ -1183,7 +1188,7 @@ const dash: Move = function* (h, g, a) {
   if (h.sheet?.uniq.has('ember') || h.sheet?.t('firewalk'))
     for (const k of [0.15, 0.55, 0.95])
       g.combat.zone(h, 'fire', from.x + (h.pos.x - from.x) * k, from.z + (h.pos.z - from.z) * k, 0.95, 2.6, 0.5, {
-        mul: 0.28,
+        mul: h.sheet.uniq.has('ember') ? 0.6 : 0.28,
         el: 'fire',
         kb: 0,
         quiet: true,

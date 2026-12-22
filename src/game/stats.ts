@@ -76,14 +76,15 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     s.cdr += t('flow') * 5;
   }
   s.power += bookPower(c);
-  s.syn += t('synergy') * 15 + (uniq.has('bond') ? 50 : 0);
-  if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.09;
+  s.syn += t('synergy') * 15 + (uniq.has('bond') ? 100 : 0);
+  if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.15;
+  if (pow.patient) s.speed -= 15;
   if (brew === 'bear') hpK += 0.2;
   if (brew === 'fire') s.dmg *= 1.12;
   if (brew === 'hare') s.move += 10;
   if (brew === 'magpie') s.gold += 35;
   s.speed = Math.min(s.speed, 60);
-  s.move = Math.min(s.move, 35) - t('titan') * 10;
+  s.move = Math.min(s.move, 35) - t('titan') * 10 - (pow.stone ? 12 : 0);
   s.crit = Math.min(s.crit, 75);
   s.cdr = Math.min(s.cdr, 45);
   return {
