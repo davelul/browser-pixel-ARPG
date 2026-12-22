@@ -4,7 +4,7 @@ import { angDiff, rnd } from '../engine/util';
 import { DISC, SHAPE, type Disc, type Fx, type Laser } from '../fx/fx';
 import { heightAt } from '../world/terrain';
 
-export type HazCol = 'red' | 'goo' | 'poison' | 'soul' | 'fire' | 'void' | 'gold';
+export type HazCol = 'red' | 'goo' | 'poison' | 'soul' | 'fire' | 'void' | 'gold' | 'ice' | 'sea' | 'sand' | 'storm';
 export const HCOL: Record<HazCol, [number, number, number]> = {
   red: [3.0, 0.55, 0.3],
   goo: [1.2, 2.8, 0.5],
@@ -13,20 +13,100 @@ export const HCOL: Record<HazCol, [number, number, number]> = {
   fire: [3.4, 1.0, 0.15],
   void: [2.7, 0.35, 2.3],
   gold: [3, 2.1, 0.5],
+  ice: [1.0, 2.2, 3.2],
+  sea: [0.3, 2.4, 1.9],
+  sand: [3.0, 1.7, 0.4],
+  storm: [2.0, 1.9, 3.6],
 };
 const C = (c: HazCol = 'red') => new THREE.Color(...HCOL[c]);
 const c0 = (h: Haz) => C(h.c);
 /** Everything a monster can do to a hero. Plain data, so the host can send it to every player. */
-export type Haz = { src?: number; dmg: number; c?: HazCol; kb?: number; hush?: boolean } & (
-  | { k: 'circle'; x: number; z: number; r: number; d: number; pool?: 'poison' | 'lava'; pd?: number }
-  | { k: 'cone'; x: number; z: number; a: number; arc: number; r: number; d: number; slow?: number }
-  | { k: 'strip'; x: number; z: number; a: number; len: number; w: number; d: number; pull?: boolean; laser?: number }
+export type Haz = {
+  src?: number;
+  dmg: number;
+  c?: HazCol;
+  kb?: number;
+  hush?: boolean;
+} & (
+  | {
+      k: 'circle';
+      x: number;
+      z: number;
+      r: number;
+      d: number;
+      pool?: 'poison' | 'lava';
+      pd?: number;
+    }
+  | {
+      k: 'cone';
+      x: number;
+      z: number;
+      a: number;
+      arc: number;
+      r: number;
+      d: number;
+      slow?: number;
+    }
+  | {
+      k: 'strip';
+      x: number;
+      z: number;
+      a: number;
+      len: number;
+      w: number;
+      d: number;
+      pull?: boolean;
+      laser?: number;
+    }
   | { k: 'ring'; x: number; z: number; r: number; sp: number; d?: number }
-  | { k: 'shot'; x: number; y: number; z: number; vx: number; vz: number; r: number; life: number }
-  | { k: 'mortar'; x: number; y: number; z: number; tx: number; tz: number; T: number; r: number; pool?: 'poison' | 'lava'; pd?: number }
-  | { k: 'pool'; x: number; z: number; r: number; dur: number; kind: 'poison' | 'lava' }
+  | {
+      k: 'shot';
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vz: number;
+      r: number;
+      life: number;
+    }
+  | {
+      k: 'mortar';
+      x: number;
+      y: number;
+      z: number;
+      tx: number;
+      tz: number;
+      T: number;
+      r: number;
+      pool?: 'poison' | 'lava';
+      pd?: number;
+    }
+  | {
+      k: 'pool';
+      x: number;
+      z: number;
+      r: number;
+      dur: number;
+      kind: 'poison' | 'lava';
+    }
   /** The whole arena, except the shadow behind each grave [x, z, r]. */
-  | { k: 'toll'; x: number; z: number; r: number; d: number; safe: [number, number, number][] }
+  | {
+      k: 'toll';
+      x: number;
+      z: number;
+      r: number;
+      d: number;
+      safe: [number, number, number][];
+    }
+  /** The whole arena, except inside the circles [x, z, r]. */
+  | {
+      k: 'gale';
+      x: number;
+      z: number;
+      r: number;
+      d: number;
+      safe: [number, number, number][];
+    }
   /** A stare that follows its owner's angle and stops at `len`. */
   | { k: 'gaze'; x: number; z: number; w: number }
 );
@@ -39,6 +119,9 @@ export const shaded = (h: { x: number; z: number; safe: [number, number, number]
       t = ((gx - h.x) * dx + (gz - h.z) * dz) / L;
     return t > 0 && t < L && Math.abs((gx - h.x) * dz - (gz - h.z) * dx) / L < r;
   });
+/** Is the target inside one of the sheltered circles? */
+export const sheltered = (h: { safe: [number, number, number][] }, x: number, z: number) =>
+  h.safe.some(([gx, gz, r]) => Math.hypot(x - gx, z - gz) < r);
 type Of<K extends Haz['k']> = Extract<Haz, { k: K }>;
 export interface Victim {
   pos: THREE.Vector3;
@@ -73,8 +156,16 @@ export class Hazards {
       p = new THREE.Vector3(h.x, 0, h.z),
       c = C(h.c);
     if (h.k === 'circle') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
-    if (h.k === 'cone') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, { arc: h.arc, ang: h.a });
-    if (h.k === 'strip') l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, { ang: h.a, len: h.len });
+    if (h.k === 'cone')
+      l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, {
+        arc: h.arc,
+        ang: h.a,
+      });
+    if (h.k === 'strip')
+      l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, {
+        ang: h.a,
+        len: h.len,
+      });
     if (h.k === 'ring') {
       l.disc = this.fx.disc(DISC.RING, p, h.r, 99, c, { manual: true });
     }
@@ -97,6 +188,12 @@ export class Hazards {
           len: Math.max(2.2, Math.min(5, h.r - d)),
         });
       });
+    }
+    if (h.k === 'gale') {
+      l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
+      l.extra = h.safe.map(([x, z, r]) =>
+        this.fx.disc(DISC.DANGER, new THREE.Vector3(x, 0, z), r, h.d + 0.05, new THREE.Color(0.5, 2.8, 1.0)),
+      );
     }
     if (h.k === 'gaze') l.laser = this.fx.laser(c, h.w * 1.5);
     this.live.push(l);
@@ -154,12 +251,31 @@ export class Hazards {
         b: c.b * 0.09,
         a: 0.55,
       });
-      P.burst(Math.round(8 + h.r * 5), p, h.r * 2.2, 5, { grav: 11, drag: 1.5, life: 0.6, s0: 0.08, s1: 0.03, r: c.r, g: c.g, b: c.b });
+      P.burst(Math.round(8 + h.r * 5), p, h.r * 2.2, 5, {
+        grav: 11,
+        drag: 1.5,
+        life: 0.6,
+        s0: 0.08,
+        s1: 0.03,
+        r: c.r,
+        g: c.g,
+        b: c.b,
+      });
       if (!h.hush) {
         this.sound('boom', Math.min(0.8, 0.2 + h.r * 0.16), 1.5 - h.r * 0.15);
         this.shake(h.r * 1.8, h.x, h.z);
       }
-      if (h.pool) this.add({ k: 'pool', kind: h.pool, x: h.x, z: h.z, r: h.r * 0.85, dur: h.pd ?? 5, dmg: h.dmg * 0.22, src: h.src });
+      if (h.pool)
+        this.add({
+          k: 'pool',
+          kind: h.pool,
+          x: h.x,
+          z: h.z,
+          r: h.r * 0.85,
+          dur: h.pd ?? 5,
+          dmg: h.dmg * 0.22,
+          src: h.src,
+        });
     } else if (h.k === 'cone') {
       for (let i = 0; i < 14; i++) {
         const a = h.a + rnd(-h.arc, h.arc),
@@ -252,6 +368,38 @@ export class Hazards {
         this.sound('bell', 1);
         this.shake(9, 0, 0);
         for (const v of V) if (!shaded(h, v.pos.x, v.pos.z)) hurt(v);
+        return false;
+      }
+      if (h.k === 'gale') {
+        const c = c0(h);
+        // The storm gathers strength before it breaks
+        if (l.t < h.d) {
+          const u = l.t / h.d;
+          if (Math.random() < dt * (20 + 90 * u)) {
+            const a = rnd(6.28),
+              d = Math.sqrt(Math.random()) * h.r;
+            this.fx.parts.add({
+              x: h.x + Math.cos(a) * d,
+              y: rnd(0.3, 3.4),
+              z: h.z + Math.sin(a) * d,
+              vx: 5 + 9 * u,
+              vz: -3 - 5 * u,
+              life: 0.6,
+              s0: 0.07,
+              s1: 0.03,
+              stretch: 0.2,
+              r: c.r * 0.6,
+              g: c.g * 0.6,
+              b: c.b * 0.6,
+            });
+          }
+          return true;
+        }
+        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.55, c);
+        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 16, 0.5, [c.r * 1.6, c.g * 1.6, c.b * 1.6]);
+        this.sound('boom', 1, 0.6);
+        this.shake(8, h.x, h.z);
+        for (const v of V) if (!sheltered(h, v.pos.x, v.pos.z)) hurt(v);
         return false;
       }
       if (h.k === 'gaze') {
@@ -373,7 +521,14 @@ export class Hazards {
           if (!l.hit.has(v) && Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < h.r + v.r) {
             l.hit.add(v);
             if (hurt(v, h.x - h.vx, h.z - h.vz)) {
-              this.fx.parts.burst(9, p, 3, 2, { life: 0.35, s0: 0.1, s1: 0.03, r: c.r, g: c.g, b: c.b });
+              this.fx.parts.burst(9, p, 3, 2, {
+                life: 0.35,
+                s0: 0.1,
+                s1: 0.03,
+                r: c.r,
+                g: c.g,
+                b: c.b,
+              });
               return false;
             }
           }
@@ -387,11 +542,44 @@ export class Hazards {
           z = h.z + (h.tz - h.z) * u,
           y = h.y * (1 - u) + heightAt(h.tx, h.tz) * u + Math.sin(u * Math.PI) * top;
         if (u < 1) {
-          this.fx.parts.add({ x, y, z, life: 0.07, s0: 0.36, s1: 0.3, shape: SHAPE.GLOW, r: c.r * 0.6, g: c.g * 0.6, b: c.b * 0.6 });
-          this.fx.parts.add({ x, y, z, life: 0.4, s0: 0.17, s1: 0.04, r: c.r * 0.8, g: c.g * 0.8, b: c.b * 0.8 });
+          this.fx.parts.add({
+            x,
+            y,
+            z,
+            life: 0.07,
+            s0: 0.36,
+            s1: 0.3,
+            shape: SHAPE.GLOW,
+            r: c.r * 0.6,
+            g: c.g * 0.6,
+            b: c.b * 0.6,
+          });
+          this.fx.parts.add({
+            x,
+            y,
+            z,
+            life: 0.4,
+            s0: 0.17,
+            s1: 0.04,
+            r: c.r * 0.8,
+            g: c.g * 0.8,
+            b: c.b * 0.8,
+          });
           return true;
         }
-        this.add({ k: 'circle', x: h.tx, z: h.tz, r: h.r, d: 0, dmg: h.dmg, c: h.c, pool: h.pool, pd: h.pd, src: h.src, kb: h.kb });
+        this.add({
+          k: 'circle',
+          x: h.tx,
+          z: h.tz,
+          r: h.r,
+          d: 0,
+          dmg: h.dmg,
+          c: h.c,
+          pool: h.pool,
+          pd: h.pd,
+          src: h.src,
+          kb: h.kb,
+        });
         return false;
       }
       // pools burn at intervals

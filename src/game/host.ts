@@ -2,7 +2,7 @@ import type { Haz } from '../combat/hazards';
 import { crashes, struck } from '../combat/impact';
 import { pick, rnd } from '../engine/util';
 import { ENEMIES, type Affix, type Arena, type Enemy, type HeroRef, type SpawnOpts } from '../entities/enemy';
-import { isNest, NEST } from '../entities/nests';
+import { isNest, NEST, rooted } from '../entities/nests';
 import type { Prop, PropKind } from '../world/props';
 import { HOLD_R, type Zone } from '../world/zones';
 import type { SynId } from './data';
@@ -23,6 +23,11 @@ const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
     bell: [-3, -3],
     smith: [-3.4, -3.4],
     eye: [-5.6, -5.6],
+    jotun: [-4, -4],
+    kraken: [0, 0],
+    orm: [-4, -4],
+    drage: [-5, -5],
+    hulkonge: [-3, -3],
   };
 
 /** The referee. Runs on one machine only: monsters, waves, status effects and team combos. */
@@ -186,7 +191,7 @@ export class Host implements Arena {
         e.stun = Math.max(e.stun, st.stun * tough);
         if (st.stun > 0.3) this.interrupt(e);
       }
-      if (st.pull && !boss && !isNest(e.kind)) {
+      if (st.pull && !boss && !rooted(e.kind)) {
         const h = this.g.heroes.get(v.p);
         if (h) {
           const dx = h.pos.x - e.pos.x,
@@ -200,7 +205,7 @@ export class Host implements Arena {
         }
       }
     }
-    if (!boss && v.kb && !isNest(e.kind)) {
+    if (!boss && v.kb && !rooted(e.kind)) {
       const f = (v.kb * 0.8) / (0.4 + e.r) / (e.air ? 3 : 1);
       e.vel.x += v.x * f;
       e.vel.z += v.z * f;
@@ -499,7 +504,7 @@ export class Host implements Arena {
   /** A monster left far behind finds its way back, so nobody has to go looking for the last one. */
   private gather() {
     for (const e of this.g.enemies) {
-      if (e.def.boss || isNest(e.kind) || !this.heroes.length) continue;
+      if (e.def.boss || rooted(e.kind) || !this.heroes.length) continue;
       const h = this.heroes.reduce((a, b) => (e.dist(a.pos) < e.dist(b.pos) ? a : b));
       if (e.dist(h.pos) < 24) {
         this.stray.delete(e.id);

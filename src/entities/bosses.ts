@@ -1,4 +1,4 @@
-import { shaded } from '../combat/hazards';
+import { shaded, type HazCol } from '../combat/hazards';
 import { angDiff, clamp, pick, rnd } from '../engine/util';
 import { aim, air, D, ENEMIES, lob, type Arena, type Brain, type Enemy, type HeroRef, type PropRef } from './enemy';
 
@@ -9,7 +9,7 @@ const spot = (w: Arena, a: number, d: number) => {
   return { x, z };
 };
 /** Fan of circles that walks outwards from the boss. */
-const crawl = (e: Enemy, w: Arena, a: number, n: number, r: number, c: 'poison' | 'fire' | 'void', from = 2.2, step = 1.5) => {
+const crawl = (e: Enemy, w: Arena, a: number, n: number, r: number, c: HazCol, from = 2.2, step = 1.5) => {
   for (let k = 0; k < n; k++) {
     const d = from + k * step;
     w.cast({
@@ -24,7 +24,7 @@ const crawl = (e: Enemy, w: Arena, a: number, n: number, r: number, c: 'poison' 
     });
   }
 };
-const under = function* (e: Enemy, w: Arena, n: number, gap: number, r: number, c: 'soul' | 'void', d = 0.8): Brain {
+const under = function* (e: Enemy, w: Arena, n: number, gap: number, r: number, c: HazCol, d = 0.8): Brain {
   for (let i = 0; i < n; i++) {
     for (const h of w.heroes)
       w.cast({ k: 'circle', src: e.id, x: h.pos.x + h.vel.x * 0.25, z: h.pos.z + h.vel.z * 0.25, r, d, dmg: e.dmg * 0.8, c });
@@ -684,3 +684,4 @@ Object.assign(ENEMIES, {
   smith: D('Smeltesmeden', 1250, 18, 1.8, 320, 30, 1.1, 3.2, '#ff7a2a', 'magma', smith, { boss: true }),
   eye: D('Det Som Ser', 1350, 18, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
 });
+export { adds, crawl, solved, spot, summon, under };
