@@ -326,8 +326,10 @@ export class Menus {
       this.map = MISSIONS[Math.min(u, MISSIONS.length - 1)];
       this.tier = Math.min(this.g.save.tiers[this.map] ?? 0, 0);
     }
-    if (id === 'smith') this.tab = 'buy';
-    this.open(id);
+    // The new shops borrow the smith's menu until each has its own.
+    const p = (['armor', 'tailor', 'staves', 'jewel', 'herbs', 'trader'] as SpotId[]).includes(id) ? 'smith' : (id as Panel);
+    if (p === 'smith') this.tab = 'buy';
+    this.open(p);
   }
   results(d: { r: Run; g: string }) {
     this.res = d;

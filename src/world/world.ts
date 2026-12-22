@@ -7,6 +7,12 @@ import { Grass, Kit, type Lamp, type Obstacle } from './kit';
 import type { MapDef } from './maps';
 import { heightAt, makeGround, makeHeightTex, setTerrain } from './terrain';
 
+/** Grass on the lawns and outside the streets, with a rare tuft between the cobbles. */
+const townGrass = (lawns: Kit['lawns'], R: number) => (x: number, z: number) => {
+  if (lawns.some(([u, v, r, k]) => k === 1 && Math.hypot(x - u, z - v) < r * 0.94)) return 1;
+  return Math.hypot(x, z) < R + 0.6 ? 0.006 : x + z > 0 ? 0.8 : 0.12;
+};
+
 /** One loaded map: terrain, scenery, light and collision. */
 export class GameMap {
   group = new THREE.Group();
@@ -44,6 +50,7 @@ export class GameMap {
     const kit = new Kit(def.terrain.seed * 977 + 20261222, mobile);
     def.build(kit, R);
     this.solid = kit.build(this.group);
+    G.uTown.value.forEach((v, i) => v.set(...(kit.lawns[i] ?? [0, 0, 0, 0])));
     if (L.glow[0] + L.glow[1] > 0) this.solid.uGlow.value.copy(this.glow);
     this.obstacles = kit.obstacles;
     this.lamps = kit.lamps;
@@ -57,6 +64,7 @@ export class GameMap {
         def.id === 'town' ? 0.8 : 1,
         L.flowers,
         L.flowerGlow,
+        def.id === 'town' ? townGrass(kit.lawns, R) : undefined,
       );
     if (L.canopy) this.canopy(L.canopy, seeded(def.terrain.seed + 9));
   }

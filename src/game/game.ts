@@ -9,14 +9,14 @@ import { clamp, damp, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
 import { Enemy, ENEMIES } from '../entities/enemy';
-import type { Cls, Gear, Look } from '../entities/gear';
-import { HeroModel } from '../entities/heromodel';
+import type { Cls, Gear } from '../entities/gear';
 import { DISC, Fx, Ribbon, SHAPE } from '../fx/fx';
 import type { Input } from '../ui/input';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { Prop } from '../world/props';
 import { heightAt, waterDepth } from '../world/terrain';
-import { SPOTS, type Spot } from '../world/town';
+import { TownLife } from '../world/life';
+import { POND, SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
 import { Cine } from './cine';
 import { Control } from './control';
@@ -73,13 +73,6 @@ export interface Link {
   count: number;
 }
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const NPC: Record<string, [Cls, Partial<Look>, Partial<Look>]> = {
-  smith: ['knight', { metal: '#4a4440', cloth: '#7a4a2a', trim: '#c88a3a', v: 0, rar: 0 }, { v: 0 }],
-  witch: ['mage', { cloth: '#5a2a7a', trim: '#b08aff', glow: '#c08aff', v: 1, rar: 2 }, {}],
-  mentor: ['knight', { metal: '#c8b88a', cloth: '#2a4a6a', trim: '#e8d08a', v: 2, rar: 1 }, {}],
-  keeper: ['mage', { cloth: '#6a4a2a', trim: '#c8a05a', glow: '#ffb84a', v: 0, rar: 0 }, {}],
-};
-
 export class Game {
   scene = new THREE.Scene();
   fx: Fx;
@@ -114,7 +107,8 @@ export class Game {
   won = false;
   locked = false;
   onEvent: (e: string, d?: unknown) => void = () => {};
-  private npcs: { m: HeroModel; p: THREE.Vector3; f: number }[] = [];
+  /** The people and animals of Lyktheim, while we are there. */
+  life: TownLife | null = null;
   private stop = 0;
   private slow = 0;
   private q = 0;
@@ -528,7 +522,7 @@ export class Game {
     const m = this.me,
       k = Math.min(1, m.id) * 1.5;
     m.name = this.save.name;
-    m.place(0.5 + Math.cos(m.id * 1.57) * k, 2.5 + Math.sin(m.id * 1.57) * k, 0.785);
+    m.place(1.6 + Math.cos(m.id * 1.57) * k, 4.8 + Math.sin(m.id * 1.57) * k, 0.785);
     this.recalc(true);
     this.camAt.copy(this.me.pos).setY(0.75);
     store(this.save);
@@ -560,8 +554,8 @@ export class Game {
     this.waves = [];
     this.jobs = [];
     this.pops = [];
-    this.npcs.forEach((n) => n.m.dispose());
-    this.npcs = [];
+    this.life?.dispose();
+    this.life = null;
     this.cine.stop();
     this.fx.reset();
     this.map?.dispose();
@@ -582,8 +576,8 @@ export class Game {
       h.end();
       h.alive = true;
       h.place(
-        town ? 0.5 + Math.cos(a) * i : Math.cos(a) * Math.min(1, i) * 1.4 + 0.6,
-        town ? 2.5 + Math.sin(a) * i : Math.sin(a) * Math.min(1, i) * 1.4 + 0.6,
+        town ? 1.6 + Math.cos(a) * i : Math.cos(a) * Math.min(1, i) * 1.4 + 0.6,
+        town ? 4.8 + Math.sin(a) * i : Math.sin(a) * Math.min(1, i) * 1.4 + 0.6,
         0.785,
       );
       h.inv = 0;
@@ -600,14 +594,7 @@ export class Game {
     this.pipe.target.copy(this.camAt);
     if (town) {
       this.host.phase = 'off';
-      for (const s of SPOTS)
-        if (s.npc) {
-          const [cls, L] = NPC[s.npc.look],
-            b: Look = { v: 1, metal: '#8f98a4', trim: '#b89a5a', cloth: '#5a4a6a', glow: '#ffd08a', rar: 0, ...L },
-            m = new HeroModel(cls, { sword: b, helm: b, chest: b, gloves: b, boots: b });
-          this.scene.add(m.group);
-          this.npcs.push({ m, p: V(s.npc.x, heightAt(s.npc.x, s.npc.z), s.npc.z), f: s.npc.face });
-        }
+      this.life = new TownLife(this.scene, this.map, this.fx, this.snd, this.mobile, this.save.unlocked);
     } else {
       this.run = {
         map: id,
@@ -1347,7 +1334,16 @@ export class Game {
       p.dispose();
       return false;
     });
-    for (const n of this.npcs) n.m.update(dt, n.p, n.f, ZERO);
+    // the pond is the only water in town, so the mirrored picture is drawn only near it
+    if (this.life) this.pipe.reflect = Math.hypot(this.pipe.target.x - POND[0], this.pipe.target.z - POND[1]) < 17;
+    this.life?.update(
+      dt,
+      me.pos,
+      this.near?.spot?.id ?? null,
+      this.pipe.target,
+      { x: this.pipe.cam.right, y: this.pipe.cam.top },
+      this.mode === 'town' && !locked,
+    );
     this.map.update(dt);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
     this.passives(dt);
@@ -1502,13 +1498,13 @@ export class Game {
       me = this.me;
     if (this.mode === 'title') {
       this.spin += f;
-      P.target.set(-3.2 + Math.sin(this.spin * 0.11) * 2.6, 1.6, -3.4 + Math.cos(this.spin * 0.09) * 2.4);
+      P.target.set(-3.0 + Math.sin(this.spin * 0.11) * 3.4, 1.6, -3.2 + Math.cos(this.spin * 0.09) * 2.4);
       P.zoom = 0.94 + Math.sin(this.spin * 0.13) * 0.04;
       P.yaw = Math.PI / 4 + Math.sin(this.spin * 0.07) * 0.1;
     } else if (!this.cine.update(f)) {
       this.pushZoom.t -= f;
       const b = this.bossE,
-        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 1.04 : b ? 0.88 : 0.96;
+        z = this.pushZoom.t > 0 ? this.pushZoom.z : this.mode === 'town' ? 0.94 : b ? 0.88 : 0.96;
       this.cine.rest(f, z);
       const w = me.pos.clone();
       if (b && !b.dead) w.lerp(b.pos, 0.2);
@@ -1547,8 +1543,7 @@ export class Game {
     return this.isHost ? this.host.left : this.remoteLeft;
   }
 }
-const ZERO = new THREE.Vector3(),
-  scale = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k],
+const scale = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k],
   rgb = (c: [number, number, number]) => ({ r: c[0], g: c[1], b: c[2] });
 const TINT = (h: string): [number, number, number] => {
   const c = new THREE.Color(h);

@@ -140,6 +140,8 @@ export class Kit {
   obstacles: Obstacle[] = [];
   lamps: Lamp[] = [];
   smokes: THREE.Vector3[] = [];
+  /** Patches in the town's paving: x, z, radius, and 1 for lawn or 2 for sand. */
+  lawns: [number, number, number, number][] = [];
   private cells = new Map<string, THREE.BufferGeometry[]>();
   constructor(
     seed: number,
@@ -607,6 +609,8 @@ export class Grass {
     dens: number,
     flowers: [string, string, string],
     glow: number,
+    /** Replaces the usual thinning towards the middle, for maps with paved streets. */
+    where?: (x: number, z: number) => number,
   ) {
     const tri: number[] = [];
     for (let i = 0; i < 5; i++) {
@@ -629,9 +633,10 @@ export class Grass {
         z = Math.sin(a) * d,
         y = heightAt(x, z);
       if (y < WATER_Y + 0.03) continue;
-      const q =
-        Math.max(0, Math.min(1, (d - arena * 0.56 + (vnoise(x * 0.6, z * 0.6) - 0.5) * 6) / 3.5)) * dens +
-        (vnoise(x * 0.9 + 40, z * 0.9 + 40) > 0.66 ? 0.35 : 0.015) * dens;
+      const q = where
+        ? where(x, z)
+        : Math.max(0, Math.min(1, (d - arena * 0.56 + (vnoise(x * 0.6, z * 0.6) - 0.5) * 6) / 3.5)) * dens +
+          (vnoise(x * 0.9 + 40, z * 0.9 + 40) > 0.66 ? 0.35 : 0.015) * dens;
       if (R() > q) continue;
       const k = R(),
         key = chunkOf(x, z);

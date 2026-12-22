@@ -392,7 +392,10 @@ export class Hud {
         }
       }
       if (g.mode === 'run') this.arrows(S);
-      else this.signs(S);
+      else {
+        this.signs(S);
+        this.barks(S);
+      }
     }
     for (const p of g.pops) {
       P.toScreen(p.p, q);
@@ -416,11 +419,12 @@ export class Hud {
       const at = s.npc ?? s,
         first = s.id === 'portal' && !g.save.unlocked && g.near?.spot !== s,
         mark = first || (s.id === 'mentor' && free > 0);
-      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 4.6 : s.id === 'mirror' ? 3.1 : 2.5, z: at.z } as never, q);
+      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 5.4 : s.id === 'mirror' ? 3.6 : 2.7, z: at.z } as never, q);
       const near = g.near?.spot === s,
         out = q.x < 40 || q.x > W - 40 || q.y < 40 || q.y > H - 40;
       if (!out) {
         this.text(s.name, q.x, q.y, S * (near ? 1 : 0.82), near ? '#ffe08a' : '#f4ecd8');
+        if (near || Math.hypot(at.x - g.me.pos.x, at.z - g.me.pos.z) < 6) this.text(s.sub, q.x, q.y + S * 0.72, S * 0.62, '#d8c8a0');
         if (mark) this.text('!', q.x, q.y - S * 1.1 - hop, S * 1.7, '#ffd86a');
       } else if (first) {
         const cx = W / 2,
@@ -448,6 +452,31 @@ export class Hud {
         this.text(s.name, X + (X < cx ? S * 3 : -S * 3), Y + S * 1.5, S * 0.85, '#ffe08a');
       }
     }
+  }
+  /** What the townspeople say as you pass. */
+  private barks(S: number) {
+    const x = this.x,
+      q = this.tmp;
+    for (const b of this.g.life?.barks ?? []) {
+      // keepers have their name overhead, so the words go above it
+      const named = SPOTS.some((s) => s.npc?.x === b.at.x && s.npc.z === b.at.z);
+      this.g.pipe.toScreen({ x: b.at.x, y: b.at.y + (named ? 2.7 : 2.2), z: b.at.z } as never, q);
+      if (named) q.y -= S * 1.5;
+      x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
+      x.font = `400 ${Math.round(S * 0.8)}px ${FONT}`;
+      const w = x.measureText(b.txt).width + 20,
+        X = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, q.x)),
+        Y = q.y;
+      x.fillStyle = '#1a1420';
+      x.fillRect(X - w / 2 - 2, Y - S * 0.66 - 2, w + 4, S * 1.3 + 4);
+      x.fillStyle = '#f4ecd8';
+      x.fillRect(X - w / 2, Y - S * 0.66, w, S * 1.3);
+      x.fillRect(q.x - 4, Y + S * 0.6, 8, 5);
+      x.fillRect(q.x - 2, Y + S * 0.6 + 5, 4, 4);
+      x.fillStyle = '#1a1420';
+      x.fillText(b.txt, X, Y);
+    }
+    x.globalAlpha = 1;
   }
   /** Point to friends, bosses and the last few enemies outside the view. */
   private arrows(S: number) {
