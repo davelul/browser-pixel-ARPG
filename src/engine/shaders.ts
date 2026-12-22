@@ -212,7 +212,7 @@ void main(){
 export const solidFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}
 in vec3 vP,vN,vCol,vL,vLN; in vec4 vMat; flat in float vPat;
-uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform vec3 uRim; uniform float uDot,uFlash,uEdge,uCut; uniform vec4 uFx;
+uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform vec3 uRim; uniform float uDot,uFlash,uEdge,uCut,uInk; uniform vec4 uFx;
 /** Round stars on a grid that stays put on the screen, 26 cells to the metre. */
 float stars(float few,out float h){ vec2 u=(gl_FragCoord.xy+uPix)*26./uPPM; h=hash(floor(u)); return h>few?1.8*smoothstep(.5,.1,length(fract(u)-.5)):0.; }
 /** Surface coordinates that follow walls and slopes at any heading. */
@@ -366,7 +366,8 @@ void main(){
     float n=noise(vL.xy*9.+vL.z*7.),r=1.-max(dot(N,uView),0.); alb*=.62+.5*n; alb=mix(alb,vec3(.92,.98,1.),smoothstep(.07,.0,abs(noise(vL.xy*5.-vL.z*6.+3.)-.5))*.6); add=vCol*(emis*(.7+.6*n)+pow(r,1.6)*.75); emis=0.; gloss=1.;
   }
   vec3 c=shade(alb,N,vP,metal,gloss,0.,ao)+add+((pat==6||pat==17||pat==14||pat==24||pat==25||pat==27)?vec3(0):vCol*emis);
-  c+=uRim*pow(1.-max(dot(N,uView),0.),2.4);
+  float turn=1.-max(dot(N,uView),0.); c+=uRim*pow(turn,2.4);
+  c*=1.-uInk*smoothstep(.45,.95,turn)*clamp(1.-N.y*1.3,0.,1.); // drawn in ink where the shape turns away, but not along the top
   c=statusFx(c,vP,N,uFx);
   c=mix(c,uFlashCol*(.16+.9*clamp(dot(c,vec3(.3,.55,.15))*1.5,0.,1.)),uFlash);
   put(fogged(c,vP)*win,N,uEdge*(uFx.w>0.?.0:1.)); if(uFx.w>0.){ oCol.a=1.-uFx.w; oNrm=vec4(0); }

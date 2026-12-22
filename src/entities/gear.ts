@@ -25,6 +25,7 @@ import {
   tor,
 } from './heroform';
 import { arrow, bow, BOW_TIP, claw, crossbow, dagger, offhand } from './gear-arms';
+import { formHelm, formHood, formJerkin, formPauldron, formSleeve, formTrouser, HOUSE, lining, shadeIn } from './heroart';
 import { lightBoots, lightChest, lightGloves, lightHead, lightHeart, lightLegs, lightShoulder, type Light } from './gear-light';
 import { ringY, oct, M, C, H, P, B, GC, BONE, FUR, dark, mix, LE, SKIN, flesh, body, gem, lit, spikes, fur, type G } from './gearkit';
 
@@ -76,7 +77,12 @@ function sword(L: Look): G {
           ),
         );
     };
-  const core = (len: number, w = 0.03) => g.push(part(box(w, len, 0.034).translate(0, 0.12 + len / 2, 0), L.glow, { pat: PAT.BLADE }));
+  const core = (len: number, w = 0.03) =>
+    g.push(
+      part(box(w, len, 0.034).translate(0, 0.12 + len / 2, 0), L.glow, {
+        pat: PAT.BLADE,
+      }),
+    );
   if (L.uniq === 'fire') {
     hilt(0.36, -0.6);
     const pts: [number, number][] = [];
@@ -113,7 +119,12 @@ function sword(L: Look): G {
       ),
     );
     core(0.95, 0.026);
-    for (const y of [0.45, 0.8]) g.push(part(tor(0.1, 0.012, 10).rotateX(1.57).translate(0, y, 0), '#8a9cff', { emis: 2 }));
+    for (const y of [0.45, 0.8])
+      g.push(
+        part(tor(0.1, 0.012, 10).rotateX(1.57).translate(0, y, 0), '#8a9cff', {
+          emis: 2,
+        }),
+      );
   } else if (L.uniq === 'moon') {
     hilt(0.28);
     const s = new THREE.Shape();
@@ -430,7 +441,11 @@ function hammer(L: Look): G {
             box(0.03, 0.17, 0.02)
               .rotateZ(x * 2)
               .translate(x, y, s * 0.135),
-            { ...L, rar: Math.max(1, L.rar), glow: L.rar ? L.glow : (L.ember ?? L.glow) },
+            {
+              ...L,
+              rar: Math.max(1, L.rar),
+              glow: L.rar ? L.glow : (L.ember ?? L.glow),
+            },
             1.5,
           ),
         ),
@@ -557,7 +572,9 @@ function staff(L: Look): G {
     pole('#2a1e40', { pat: PAT.VOID });
     g.push(
       part(sph(0.15, 12, 9).translate(0, top + 0.17, 0), '#f0e0f0'),
-      part(sph(0.085, 9, 7).translate(0, top + 0.18, 0.09), '#ff2a6a', { emis: 2 }),
+      part(sph(0.085, 9, 7).translate(0, top + 0.18, 0.09), '#ff2a6a', {
+        emis: 2,
+      }),
       part(sph(0.035, 6, 5).translate(0, top + 0.18, 0.17), '#0a0008'),
     );
     for (let i = 0; i < 5; i++)
@@ -725,7 +742,11 @@ function scythe(L: Look): G {
   g.push(plate(arc(1, 0.1, 0.35), 0.03, m, o));
   if (L.rar || v >= 4) {
     const e = arc(1, 0.1, -0.7);
-    g.push(plate(e, 0.038, L.rar ? L.glow : (L.ember ?? L.glow), { emis: 0.7 + L.rar * 0.3 }));
+    g.push(
+      plate(e, 0.038, L.rar ? L.glow : (L.ember ?? L.glow), {
+        emis: 0.7 + L.rar * 0.3,
+      }),
+    );
   }
   if (v >= 3)
     g.push(
@@ -742,7 +763,17 @@ function scythe(L: Look): G {
   if (v === 6) g.push(lit(tor(0.16, 0.012, 18).translate(0, y + 0.1, 0), L, 1.8));
   return merge(g);
 }
-const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw, bow, crossbow };
+const MAKE: Record<WeaponKind, (L: Look) => G> = {
+  sword,
+  axe,
+  hammer,
+  staff,
+  scythe,
+  dagger,
+  claw,
+  bow,
+  crossbow,
+};
 const isLight = (c: Cls): c is Light => c === 'rogue' || c === 'archer';
 /** Legendary hats keep their own shape on every head. */
 const cover = (L: Look, cls: Cls, solo = false) =>
@@ -772,7 +803,9 @@ export function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
           .translate(s * 0.049, 0.129, 0.1345),
         EY,
       ),
-      part(sph(0.0036, 6, 4).translate(s * 0.045, 0.1345, 0.1425), '#ffffff', { emis: 0.8 }),
+      part(sph(0.0036, 6, 4).translate(s * 0.045, 0.1345, 0.1425), '#ffffff', {
+        emis: 0.8,
+      }),
       part(
         box(fine ? 0.05 : 0.056, old ? 0.021 : fine ? 0.01 : 0.016, 0.022)
           .rotateZ(-s * (old ? 0.26 : fine ? -0.12 : 0.12))
@@ -855,20 +888,29 @@ function shorts(
 
 // ------------------------------------------------------------------ head
 function eyes(g: G[], col: string, y = 0.145, z = 0.185, w = 0.05) {
-  g.push(part(box(0.2, 0.036, 0.08).translate(0, y, z - 0.04), '#06080c'));
-  for (const s of [-1, 1]) g.push(part(box(0.055, 0.024, 0.03).translate(s * w, y, z), col, { emis: 1.7 }));
+  // two narrow lights, deep in the slit
+  for (const s of [-1, 1])
+    g.push(
+      part(
+        sph(0.02, 8, 6)
+          .scale(1.45, 0.5, 0.6)
+          .rotateZ(s * 0.18)
+          .rotateY(s * 0.4)
+          .translate(s * w, y + 0.026, z - 0.052),
+        col,
+        { emis: 2.2 },
+      ),
+    );
 }
 function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
   const g: G[] = [],
     under = (h: 'full' | 'cap' | 'none') => (solo ? [] : head(cls, h)),
-    base = (c = L.metal, o = M) => {
-      g.push(
-        part(sph(0.175, 16, 10).scale(0.95, 1.12, 1.04).translate(0, 0.15, 0), c, o),
-        part(cyl(0.165, 0.135, 0.17, 14).translate(0, 0.05, 0.005), dark(c, 0.7), o),
-      );
+    base = (c = L.metal, o = M, kind: 'open' | 'close' | 'beast' = 'close') => {
+      g.push(paint(formHelm(kind), c, o));
     },
-    band = () => g.push(part(tor(0.176, 0.016, 18).rotateX(1.571).translate(0, 0.19, 0), L.trim, M)),
-    nose = () => g.push(part(box(0.034, 0.2, 0.05).translate(0, 0.08, 0.17), L.trim, M));
+    /** A gilded line along the brow and over the skull. */
+    band = () => g.push(part(tor(0.158, 0.0075, 26).rotateX(1.571).scale(1, 1, 1.13).rotateX(-0.1).translate(0, 0.232, 0.004), L.trim, M)),
+    nose = () => g.push(part(cone(0.017, 0.15, 6).scale(1, 1, 0.6).rotateX(0.12).translate(0, 0.27, 0.178), L.trim, M));
   const eye = L.rar ? L.glow : (L.ember ?? '#7fe6ff');
   if (L.uniq === 'crown') {
     base('#c8ced8');
@@ -876,7 +918,9 @@ function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
     nose();
     g.push(
       part(cyl(0.2, 0.18, 0.1, 14).translate(0, 0.25, 0), '#ffc83c', M),
-      part(sph(0.15, 12, 8).scale(1, 0.9, 1).translate(0, 0.32, 0), '#6fe02c', { emis: 0.5 }),
+      part(sph(0.15, 12, 8).scale(1, 0.9, 1).translate(0, 0.32, 0), '#6fe02c', {
+        emis: 0.5,
+      }),
       ...spikes(6, 0.19, 0.16, 0.04, 0.35, '#ffc83c', M, 0.1),
     );
   } else if (L.uniq === 'berserk') {
@@ -893,13 +937,19 @@ function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
             i < 3 ? { pat: PAT.BONE } : { emis: 1 },
           ),
         );
-    g.push(part(box(0.16, 0.1, 0.06).translate(0, 0.02, 0.17), '#e0d4b8', { pat: PAT.BONE }));
+    g.push(
+      part(box(0.16, 0.1, 0.06).translate(0, 0.02, 0.17), '#e0d4b8', {
+        pat: PAT.BONE,
+      }),
+    );
   } else if (L.uniq === 'spore') {
     base('#8a7a9a');
     eyes(g, '#7fffe0');
     g.push(
       part(sph(0.31, 18, 7, 0, 1.6).scale(1, 0.72, 1).translate(0, 0.24, 0), '#a03a8a', { pat: PAT.FUNGUS, emis: 0.9 }),
-      part(cyl(0.3, 0.16, 0.05, 18).translate(0, 0.22, 0), '#e58bff', { emis: 0.6 }),
+      part(cyl(0.3, 0.16, 0.05, 18).translate(0, 0.22, 0), '#e58bff', {
+        emis: 0.6,
+      }),
     );
   } else if (L.v < 0) g.push(...under('full'));
   else if (L.v === 0) {
@@ -913,58 +963,38 @@ function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
     );
     if (L.rar) g.push(gem(oct(0.035).translate(0, 0.27, 0.19), L));
   } else if (L.v === 1) {
-    g.push(
-      ...under('cap'),
-      part(sph(0.178, 14, 9, 0, 1.7).scale(0.98, 1.1, 1.05).rotateX(-0.2).translate(0, 0.15, -0.012), L.metal, H),
-      part(ringY(0.177, 0.018, 0.0).rotateX(-0.12).translate(0, 0.19, 0), dark(L.metal), H),
-      part(box(0.03, 0.025, 0.36).translate(0, 0.345, -0.03).rotateX(-0.05), dark(L.metal), H),
-    );
-    for (const s of [-1, 1])
+    // boiled leather with an iron brow, and a neck cloth in the colour of the house
+    g.push(...under('cap'), paint(formHelm('open'), L.metal, H));
+    band();
+    for (const q of [-1, 1])
       g.push(
         part(
-          box(0.03, 0.17, 0.11)
-            .rotateZ(-s * 0.1)
-            .translate(s * 0.148, 0.1, -0.01),
-          L.metal,
-          H,
+          sph(0.015, 8, 6)
+            .scale(1, 1, 0.6)
+            .translate(q * 0.156, 0.165, 0.04),
+          L.trim,
+          M,
         ),
-        part(sph(0.018, 6, 4).translate(s * 0.165, 0.18, 0.04), L.trim, M),
       );
-    if (L.rar) g.push(gem(oct(0.035).translate(0, 0.22, 0.18), L));
+    g.push(gem(oct(0.026).translate(0, 0.246, 0.186), L));
   } else if (L.v === 2) {
     g.push(
-      ...under('none'),
-      part(sph(0.178, 16, 9, 0, 1.6).scale(0.98, 1.2, 1.05).translate(0, 0.17, 0), L.metal, M),
-      part(ringY(0.18, 0.02, 0.175), L.trim, M),
-      part(box(0.036, 0.15, 0.03).translate(0, 0.12, 0.185), L.trim, M),
-      part(cone(0.03, 0.08, 6).translate(0, 0.4, 0), L.trim, M),
-      part(
-        lathe(
-          [
-            [0.165, 0.17],
-            [0.17, 0.05],
-            [0.2, -0.05],
-          ],
-          14,
-          2.2,
-        ),
-        '#767e88',
-        { metal: 0.7, pat: PAT.HIDE },
-      ),
-      gem(oct(0.03).translate(0, 0.22, 0.195), L),
+      ...under('cap'),
+      paint(formHelm('open'), L.metal, M),
+      part(cone(0.02, 0.17, 6).rotateX(Math.PI).scale(1, 1, 0.6).translate(0, 0.152, 0.178), L.trim, M),
+      part(cone(0.026, 0.1, 8).translate(0, 0.415, -0.02), L.trim, M),
+      gem(oct(0.024).translate(0, 0.256, 0.186), L),
     );
+    band();
   } else if (L.v === 3) {
     base();
     eyes(g, eye);
     nose();
     band();
-    g.push(part(box(0.03, 0.08, 0.3).translate(0, 0.33, -0.02), L.trim, M), gem(oct(0.035).translate(0, 0.23, 0.18), L));
-    for (const s of [-1, 1])
-      for (let i = 0; i < 3; i++)
-        g.push(part(box(0.012, 0.03, 0.02).translate(s * (0.05 + i * 0.025), 0.05, 0.155 - i * 0.012), '#0a0c10'));
+    g.push(gem(oct(0.024).translate(0, 0.235, 0.198), L));
   } else if (L.v === 4) {
     // a wolf's head pulled over a dark helmet
-    base();
+    base(L.metal, M, 'beast');
     eyes(g, eye, 0.12);
     const F = '#8d8f98';
     g.push(
@@ -998,10 +1028,9 @@ function helm(L: Look, solo = false, cls: Cls = 'knight'): G[] {
         gem(sph(0.02, 6, 4).translate(s * 0.075, 0.33, 0.14), { ...L, rar: Math.max(1, L.rar), glow: eye }, 1.6),
       );
   } else if (L.v === 5) {
-    base();
+    base(L.metal, M, 'beast');
     eyes(g, eye);
     g.push(
-      part(cone(0.1, 0.24, 5).rotateX(1.35).translate(0, 0.07, 0.2), L.metal, M),
       ...[0, 1, 2, 3].map((i) =>
         part(
           cone(0.03, 0.14 - i * 0.015, 4)
@@ -1055,35 +1084,55 @@ function hat(L: Look, solo = false): G[] {
       if (!solo) g.push(...head('mage', h));
     };
   const pointy = (h: number, w: number, bend = 0.18, c = L.cloth) => {
-    const q = lathe(
-        [
-          [0.19, 0],
-          [0.185, 0.05],
-          [0.13, h * 0.4],
-          [0.07, h * 0.75],
-          [0.0, h],
-        ],
-        14,
+    // Felt that has been rained on: the crown slumps in rings and the brim has a will of its own
+    const n = 15,
+      q = lathe(
+        Array.from({ length: n }, (_, i): [number, number] => {
+          const t = i / (n - 1);
+          return [0.183 * (1 - t) ** 1.12 + 0.012 * Math.sin(t * 17) * t * (1 - t) * 3.2, h * t];
+        }),
+        18,
       ),
       p = q.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i) / h;
-      p.setZ(i, p.getZ(i) - t * t * bend * 1.6);
-      p.setY(i, p.getY(i) - t * t * bend * 0.5);
-      p.setX(i, p.getX(i) + Math.sin(t * 5) * 0.03 * t);
+      const y = p.getY(i),
+        t = Math.min(1, Math.max(0, y / h)),
+        fall = Math.max(0, t - 0.5) * 2;
+      p.setX(i, p.getX(i) + Math.sin(t * 5) * 0.035 * t + fall * fall * 0.05);
+      p.setZ(i, p.getZ(i) - t * t * bend * 1.5 - fall * fall * 0.09);
+      p.setY(i, y - t * t * bend * 0.5 - fall * fall * h * 0.24);
     }
     q.computeVertexNormals();
+    const rim = lathe(
+        [
+          [0.15, 0.03],
+          [w * 0.62, 0.018],
+          [w * 0.96, -0.004],
+          [w, -0.012],
+          [w * 0.95, -0.018],
+          [w * 0.6, 0.0],
+          [0.15, 0.008],
+        ],
+        40,
+      ),
+      e = rim.attributes.position;
+    for (let i = 0; i < e.count; i++) {
+      const x = e.getX(i),
+        z = e.getZ(i),
+        a = Math.atan2(x, z),
+        r = Math.max(0, Math.hypot(x, z) - 0.17) / (w - 0.17);
+      // up at the sides, down over the brow and the neck
+      e.setY(i, e.getY(i) + r * r * w * (-0.17 * Math.cos(a * 2) + 0.07 * Math.sin(a * 3 + 1) - 0.05));
+    }
+    rim.computeVertexNormals();
     g.push(
       part(q.translate(0, 0.2, -0.01), c, C),
-      part(
-        cyl(w, w * 1.04, 0.035, 20)
-          .rotateX(-0.08)
-          .translate(0, 0.205, 0),
-        c,
-        C,
-      ),
-      part(cyl(0.197, 0.2, 0.06, 14).translate(0, 0.245, 0), L.trim, { ...C, metal: 0.4 }),
-      gem(new THREE.OctahedronGeometry(0.045).translate(0, 0.25, 0.2), L),
+      part(rim.rotateX(-0.06).translate(0, 0.208, 0), c, C),
+      part(cyl(0.182, 0.19, 0.052, 18).translate(0, 0.238, 0), L.trim, {
+        ...C,
+        metal: 0.4,
+      }),
+      gem(oct(0.034).translate(0, 0.24, 0.197), L),
     );
   };
   if (L.uniq === 'crown') {
@@ -1097,7 +1146,9 @@ function hat(L: Look, solo = false): G[] {
     face();
     g.push(
       part(sph(0.4, 20, 8, 0, 1.6).scale(1, 0.85, 1).translate(0, 0.2, 0), '#a03a8a', { pat: PAT.FUNGUS, emis: 0.9 }),
-      part(cyl(0.39, 0.16, 0.06, 20).translate(0, 0.18, 0), '#e58bff', { emis: 0.6 }),
+      part(cyl(0.39, 0.16, 0.06, 20).translate(0, 0.18, 0), '#e58bff', {
+        emis: 0.6,
+      }),
     );
   } else if (L.uniq === 'berserk') {
     face();
@@ -1148,13 +1199,9 @@ function hat(L: Look, solo = false): G[] {
         ),
       );
   } else if (L.v === 1) {
-    face('none');
-    g.push(
-      part(sph(0.205, 14, 9, 0, 2.1).scale(1, 1.12, 1.08).rotateX(-0.45).translate(0, 0.14, -0.035), L.cloth, C),
-      part(cone(0.09, 0.2, 8).rotateX(-1.0).translate(0, 0.27, -0.19), L.cloth, C),
-      fur(0.13, 0.04, -0.03, dark(L.cloth, 0.7), 5),
-    );
-    if (L.rar) g.push(gem(oct(0.035).translate(0, 0.33, 0.12), L));
+    face('cap');
+    g.push(paint(formHood(0.2, 0.1), L.cloth, C));
+    if (L.rar) g.push(gem(oct(0.026).translate(0, 0.336, 0.115), L));
   } else if (L.v === 2) {
     face();
     pointy(0.36, 0.38, 0.32);
@@ -1174,13 +1221,13 @@ function hat(L: Look, solo = false): G[] {
         ),
       );
   } else if (L.v === 4) {
-    face('none');
+    face('cap');
     g.push(
-      part(sph(0.2, 14, 9, 0, 1.9).scale(1, 1.1, 1.06).rotateX(-0.5).translate(0, 0.14, -0.035), L.cloth, C),
+      paint(formHood(0.2, 0.06), L.cloth, C),
       part(
-        roughen(new THREE.TorusGeometry(0.165, 0.045, 6, 16), 0.5, 12, 3)
-          .rotateX(-0.25)
-          .translate(0, 0.15, 0.05),
+        roughen(new THREE.TorusGeometry(0.162, 0.04, 7, 22), 0.5, 12, 3)
+          .scale(0.95, 1.12, 1)
+          .translate(0, 0.158, 0.085),
         '#f0f4f8',
         H,
       ),
@@ -1200,10 +1247,10 @@ function hat(L: Look, solo = false): G[] {
     }
     g.push(gem(oct(0.045, 1.4).translate(0, 0.31, 0.12), L, 2));
   } else if (L.v === 5) {
-    face('none');
+    face('cap');
     g.push(
-      part(sph(0.205, 14, 9, 0, 2.1).scale(1, 1.14, 1.08).rotateX(-0.45).translate(0, 0.15, -0.035), L.cloth, C),
-      part(ringY(0.16, 0.022, 0.24), L.metal, M),
+      paint(formHood(0.5, 0.14), L.cloth, C),
+      part(ringY(0.183, 0.014, 0.262).scale(0.96, 1, 1.06), L.metal, M),
       gem(oct(0.045, 1.5).translate(0, 0.28, 0.17), L, 2),
     );
     for (const s of [-1, 1])
@@ -1280,52 +1327,38 @@ function chest(L: Look, cls: Cls): Piece {
   g.push(neck);
   if (cls === 'mage') {
     const sleeve = (w: number, col: string, trim: string, o: PartOpts = GC) => {
-      ua.push(part(cyl(0.072, 0.066, 0.3, 9).translate(0, -0.14, 0), col, C), part(sph(0.085, 9, 6), col, C));
+      ua.push(paint(formSleeve(false).clone().scale(0.94, 1, 0.94), col, C));
       fa.push(
         part(cyl(0.064, w, 0.24, 10).translate(0, -0.12, 0), col, C),
         part(cyl(w + 0.004, w + 0.006, 0.035, 10).translate(0, -0.24, 0), trim, o),
       );
     };
     const pat = v === 6 ? ({ pat: PAT.CLOTH, emis: 0.12 } as PartOpts) : C;
-    g.push(
-      part(
-        lathe(
-          [
-            [0.15, 0],
-            [0.165, 0.12],
-            [0.2, 0.26],
-            [0.215, 0.36],
-            [0.17, 0.46],
-            [0.08, 0.52],
-          ],
-          14,
-        ).scale(1, 1, 0.8),
-        c,
-        pat,
-      ),
-    );
-    const skirt = (len: number, w: number, gap: number, col = c, hem = L.trim, ho: PartOpts = GC) =>
-      h.push(
-        part(
-          folds(
-            lathe(
-              [
-                [0.17, 0.08],
-                [0.18, 0],
-                [0.18 + w * 0.36, -len * 0.3],
-                [0.18 + w * 0.75, -len * 0.64],
-                [0.18 + w, -len],
-              ],
-              64,
-              gap,
-            ),
-            9,
-            0.1,
-            len,
+    g.push(paint(formJerkin(cls), c, pat));
+    const skirt = (len: number, w: number, gap: number, col = c, hem = L.trim, ho: PartOpts = GC) => {
+      const q = part(
+        folds(
+          lathe(
+            [
+              [0.17, 0.08],
+              [0.18, 0],
+              [0.186 + w * 0.56, -len * 0.3],
+              [0.186 + w * 0.88, -len * 0.64],
+              [0.18 + w, -len],
+            ],
+            64,
+            gap,
           ),
-          col,
-          pat,
+          9,
+          0.1,
+          len,
         ),
+        col,
+        pat,
+      );
+      h.push(
+        q,
+        lining(q),
         part(
           folds(
             lathe(
@@ -1345,6 +1378,7 @@ function chest(L: Look, cls: Cls): Piece {
           ho,
         ),
       );
+    };
     const belt = (col = LE, buckle = L.trim) =>
       h.push(
         part(cyl(0.186, 0.19, 0.07, 14).scale(1, 1, 0.92).translate(0, 0.03, 0), col, H),
@@ -1383,12 +1417,10 @@ function chest(L: Look, cls: Cls): Piece {
       g.push(part(ringY(0.105, 0.028, 0.5), '#f0ece4', C));
     } else if (v === 1) {
       sleeve(0.085, c, dark(c, 0.7), C);
-      skirt(0.42, 0.13, 0.9, c, dark(c, 0.7), C);
+      skirt(0.6, 0.17, 0.85, c, HOUSE.mage, C);
       belt();
-      g.push(
-        part(ringY(0.115, 0.03, 0.49), dark(c, 0.7), C),
-        part(box(0.12, 0.13, 0.02).rotateZ(0.2).translate(-0.09, 0.2, 0.155), dark(c, 1.25), C),
-      );
+      stole(HOUSE.mage, C);
+      g.push(part(box(0.1, 0.11, 0.02).rotateZ(0.2).translate(-0.12, 0.15, 0.142), mix(c, '#e8d8b0', 0.4), C));
       h.push(part(cyl(0.05, 0.06, 0.12, 7).translate(0.21, -0.04, 0.05), LE, H));
       if (L.rar) g.push(gem(oct(0.035).translate(0, 0.42, 0.165), L));
     } else if (v === 2) {
@@ -1400,7 +1432,9 @@ function chest(L: Look, cls: Cls): Piece {
       h.push(
         part(cyl(0.05, 0.06, 0.14, 7).translate(0.21, -0.05, 0.05), LE, H),
         part(box(0.1, 0.13, 0.05).translate(-0.2, -0.05, 0.08), '#8a2f3a', H),
-        part(cyl(0.02, 0.02, 0.1, 6).translate(0.14, -0.05, 0.16), '#8fe0a0', { emis: 0.5 }),
+        part(cyl(0.02, 0.02, 0.1, 6).translate(0.14, -0.05, 0.16), '#8fe0a0', {
+          emis: 0.5,
+        }),
       );
     } else if (v === 3) {
       sleeve(0.125, c, L.trim);
@@ -1547,42 +1581,26 @@ function chest(L: Look, cls: Cls): Piece {
             M,
           ),
         );
-    const o: PartOpts = v === 0 ? C : v === 1 ? H : v === 2 ? { metal: 0.6, pat: PAT.HIDE } : M,
+    const o: PartOpts = v === 0 ? C : v === 1 ? H : M,
       main = v === 0 ? c : m,
       dk = dark(main, 0.7),
       k = v <= 1 ? 0.93 : v === 6 ? 1.05 : 1;
-    if (o === M) g.push(paint(formCuirass().clone().scale(k, 1, k), main, o));
+    if (v >= 2) g.push(paint(formCuirass().clone().scale(k, 1, k), main, o));
     else
       g.push(
-        part(
-          lathe(
-            [
-              [0.17 * k, 0],
-              [0.2 * k, 0.1],
-              [0.255 * k, 0.24],
-              [0.27 * k, 0.36],
-              [0.22 * k, 0.47],
-              [0.1, 0.53],
-            ],
-            16,
-          ).scale(1, 1, 0.8),
-          main,
-          o,
+        paint(
+          formJerkin(cls)
+            .clone()
+            .scale(k * 1.06, 1, k * 1.06),
+          v === 1 ? c : main,
+          v === 1 ? C : o,
         ),
       );
     // arms: bare for the poorest, sleeves above that
     if (v <= 1)
-      ua.push(
-        body(formUpper(cls), skin),
-        part(sph(0.1, 14, 9, 0, 1.75), v ? m : c, v ? H : C),
-        part(ringY(0.097, 0.012, -0.018), dark(v ? m : c, 0.7), v ? H : C),
-      );
-    else
-      ua.push(
-        part(cyl(0.078, 0.066, 0.3, 9).translate(0, -0.14, 0), v === 2 ? '#767e88' : v === 6 ? c : '#2a313d', v === 2 ? o : C),
-        part(sph(0.09, 9, 6), main, o),
-      );
-    if (v >= 2) fa.push(part(cyl(0.062, 0.056, 0.24, 8).translate(0, -0.12, 0), v === 6 ? c : '#2a313d', C));
+      ua.push(body(formUpper(cls), skin), paint(formPauldron('cloth', 1), c, C), part(ringY(0.094, 0.01, -0.055), dark(c, 0.7), C));
+    else ua.push(paint(formSleeve(false), v === 2 ? '#767e88' : v === 6 ? c : '#2a313d', v === 2 ? o : C));
+    if (v >= 2) fa.push(paint(formSleeve(true), v === 6 ? c : '#2a313d', C));
     if (v === 0) {
       g.push(
         part(box(0.12, 0.12, 0.02).rotateZ(0.2).translate(0.08, 0.16, 0.165), '#7a5a8a', C),
@@ -1607,45 +1625,76 @@ function chest(L: Look, cls: Cls): Piece {
       );
       if (L.rar) g.push(gem(oct(0.035).translate(0, 0.42, 0.19), L));
     } else if (v === 1) {
-      for (const s of [-1, 1])
-        g.push(
-          part(
-            box(0.045, 0.52, 0.4)
-              .rotateZ(s * 0.5)
-              .translate(0, 0.27, 0),
-            dark(m, 0.6),
-            H,
-          ),
-        );
-      g.push(part(ringY(0.115, 0.03, 0.5), dark(m, 0.7), H), gem(sph(0.042, 8, 6).scale(1, 1, 0.5).translate(0, 0.27, 0.205), L));
-      h.push(
+      // a quilted coat in the colour of the house under a leather harness
+      for (const q of [-1, 1])
+        for (const z of [1, -1])
+          g.push(
+            part(
+              box(0.05, 0.4, 0.016)
+                .rotateX(-z * 0.05)
+                .rotateZ(q * 0.2)
+                .translate(q * 0.125, 0.26, z * (z > 0 ? 0.176 : 0.172)),
+              m,
+              H,
+            ),
+          );
+      g.push(
         part(
           lathe(
             [
-              [0.168, 0.08],
-              [0.195, 0],
-              [0.23, -0.14],
+              [0.168, 0.02],
+              [0.172, 0.08],
+              [0.182, 0.15],
+              [0.176, 0.16],
             ],
-            14,
-            0.5,
-          ).scale(1.02, 1, 0.84),
+            26,
+          ).scale(1, 1, 0.84),
           m,
           H,
         ),
+        part(tor(0.226, 0.017, 26).rotateX(1.571).scale(1, 1.0, 0.8).translate(0, 0.265, 0), dark(m, 0.8), H),
+        part(sph(0.052, 14, 9).scale(1, 1, 0.4).translate(0, 0.27, 0.192), L.trim, M),
+        gem(sph(0.026, 10, 7).scale(1, 1, 0.6).translate(0, 0.27, 0.212), L),
+        part(roughen(tor(0.108, 0.034, 20).rotateX(1.571), 0.16, 8, 4).translate(0, 0.485, 0.0), mix(c, '#d8b070', 0.35), C),
       );
-      for (let i = 0; i < 4; i++) g.push(part(sph(0.014, 5, 4).translate(i % 2 ? 0.12 : -0.12, 0.14 + (i >> 1) * 0.25, 0.185), L.trim, M));
+      h.push(
+        part(
+          folds(
+            lathe(
+              [
+                [0.17, 0.08],
+                [0.2, -0.02],
+                [0.25, -0.22],
+              ],
+              48,
+              0.5,
+            ),
+            8,
+            0.07,
+            0.24,
+          ).scale(1.02, 1, 0.86),
+          c,
+          C,
+        ),
+        part(
+          folds(
+            lathe(
+              [
+                [0.247, -0.195],
+                [0.256, -0.225],
+              ],
+              48,
+              0.5,
+            ),
+            8,
+            0.07,
+            0.24,
+          ).scale(1.03, 1, 0.87),
+          L.trim,
+          GC,
+        ),
+      );
     } else if (v === 2) {
-      for (let i = 0; i < 5; i++)
-        g.push(
-          part(
-            tor(0.192 + [0, 0.032, 0.054, 0.062, 0.04][i], 0.011, 18)
-              .rotateX(1.571)
-              .scale(1, 1, 0.8)
-              .translate(0, 0.06 + i * 0.085, 0),
-            '#aeb6c0',
-            M,
-          ),
-        );
       g.push(
         part(box(0.22, 0.42, 0.03).rotateX(0.07).translate(0, 0.25, 0.185), c, C),
         part(box(0.22, 0.4, 0.03).translate(0, 0.25, -0.2), d, C),
@@ -1673,7 +1722,7 @@ function chest(L: Look, cls: Cls): Piece {
         part(box(0.045, 0.34, 0.03).rotateX(0.06).translate(0, 0.24, 0.205), L.trim, M),
         gem(oct(0.06).scale(1.2, 1, 0.8).translate(0, 0.36, 0.235), L),
         part(ringY(0.13, 0.036, 0.51), L.trim, M),
-        part(tor(0.2, 0.012, 18).rotateX(1.571).scale(1, 1, 0.8).translate(0, 0.1, 0), dk, M),
+        part(tor(0.17, 0.012, 22).rotateX(1.571).scale(1, 1, 0.92).translate(0, 0.1, 0), dk, M),
         ...[-1, 1].map((s) =>
           part(
             box(0.11, 0.02, 0.02)
@@ -1824,7 +1873,10 @@ function chest(L: Look, cls: Cls): Piece {
 function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
   const v = L.v,
     p: G[] = [],
-    m = L.metal;
+    m = L.metal,
+    // left, right
+    cop = (kind: 'plate' | 'hide' | 'cloth', q: number, col: string, o: PartOpts, w = 1) =>
+      paint(formPauldron(kind, q).clone().scale(w, w, w), col, o);
   if (v < 0) return { l: [], r: [] };
   if (L.uniq === 'thorn') {
     p.push(part(roughen(sph(0.17, 12, 7, 0, 1.8), 0.2, 8, 2), '#5a4630', H));
@@ -1883,25 +1935,26 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
       if (L.rar) s.push(gem(oct(0.03).translate(-0.12, 0.05, 0.19), L));
       return { l: s, r: [] };
     }
-    if (v === 1) p.push(part(sph(0.15, 11, 6, 0, 1.7).scale(1.05, 0.85, 1.15), L.cloth, C), part(ringY(0.155, 0.014, -0.02), L.trim, C));
-    else if (v === 2)
+    if (v === 1) {
+      const [l, r] = [1, -1].map((q) => [cop('cloth', q, dark(L.cloth, 0.9), C, 1.06), part(ringY(0.108, 0.011, -0.05), HOUSE.mage, C)]);
+      return { l, r };
+    } else if (v === 2)
       return {
         l: [
-          part(sph(0.13, 10, 6, 0, 1.8), LE, H),
+          cop('hide', 1, LE, H, 0.95),
           part(box(0.05, 0.5, 0.03).rotateZ(-0.62).translate(-0.17, -0.16, 0.165), LE, H),
-          part(ringY(0.13, 0.016, -0.02), L.trim, M),
           gem(sph(0.03, 6, 5).translate(-0.05, -0.04, 0.19), L),
         ],
-        r: [part(sph(0.12, 10, 6, 0, 1.8), L.cloth, C)],
+        r: [cop('cloth', -1, L.cloth, C, 1.06)],
       };
-    else if (v === 3)
-      p.push(
-        part(sph(0.145, 12, 6, 0, 1.7).scale(1.08, 0.85, 1.08), m, M),
-        part(ringY(0.155, 0.018, -0.015), L.trim, M),
-        gem(oct(0.05, 1.4).translate(0, 0.14, 0), L),
-        lit(box(0.03, 0.05, 0.02).translate(0, 0.04, 0.15), L, 1.4),
-      );
-    else if (v === 4) {
+    else if (v === 3) {
+      const [l, r] = [1, -1].map((q) => [
+        cop('plate', q, m, M, 0.98),
+        part(ringY(0.136, 0.01, -0.03).translate(q * 0.012, 0, 0), L.trim, M),
+        gem(oct(0.036, 1.4).translate(q * 0.05, 0.13, 0), L),
+      ]);
+      return { l, r };
+    } else if (v === 4) {
       p.push(part(roughen(sph(0.15, 11, 7, 0, 1.9), 0.35, 11, 3), '#f0f4f8', H));
       for (let i = 0; i < 4; i++)
         p.push(
@@ -1917,8 +1970,8 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
       p.push(gem(oct(0.035).translate(0, 0.05, 0.16), L));
     } else if (v === 5) {
       p.push(
-        part(sph(0.15, 12, 6, 0, 1.75), '#3a2226', M),
-        lit(ringY(0.15, 0.016, -0.02), L, 1.2),
+        paint(formPauldron('hide', 1), '#3a2226', M),
+        lit(ringY(0.142, 0.01, -0.03), L, 1.0),
         gem(oct(0.04).translate(0, 0.05, 0.15), L),
       );
       for (let i = 0; i < 3; i++)
@@ -1931,7 +1984,10 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
         );
     } else {
       p.push(
-        part(sph(0.13, 12, 6, 0, 1.7).scale(1.1, 0.8, 1.1), L.cloth, { pat: PAT.CLOTH, emis: 0.12 }),
+        part(sph(0.13, 12, 6, 0, 1.7).scale(1.1, 0.8, 1.1), L.cloth, {
+          pat: PAT.CLOTH,
+          emis: 0.12,
+        }),
         part(ringY(0.145, 0.014, -0.01), L.trim, M),
       );
       for (let i = 0; i < 3; i++) p.push(lit(oct(0.05 - i * 0.01, 1.7).translate((i - 1) * 0.12, 0.24 + (i === 1 ? 0.1 : 0), 0), L, 1.9));
@@ -1948,55 +2004,32 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
     if (L.rar) s.push(gem(oct(0.03).translate(-0.06, 0.03, 0.18), L));
     return { l: s, r: [] };
   }
-  const o = v === 1 ? H : M;
-  if (v === 1)
-    for (let i = 0; i < 3; i++)
-      p.push(part(sph(0.155 - i * 0.012, 11, 5, 0.3, 1.2).translate(0, -i * 0.06, 0), i % 2 ? dark(m, 0.75) : m, H));
-  else if (v === 2)
-    p.push(
-      part(sph(0.15, 12, 6, 0, 1.7), m, M),
-      part(ringY(0.155, 0.016, -0.02), L.trim, M),
-      part(sph(0.03, 6, 5).translate(0, 0.15, 0), L.trim, M),
-    );
-  else {
-    const s = v === 3 ? 1.02 : v === 6 ? 1.12 : 1.15;
-    p.push(
-      part(sph(0.165, 12, 6, 0, 1.75).scale(1.08 * s, 0.95 * s, 1.08 * s), m, o),
-      part(ringY(0.178 * s, 0.018, -0.02), v === 5 ? dark(m, 0.6) : L.trim, M),
-      part(sph(0.14 * s, 10, 5, 0.9, 1.1).translate(0, -0.08, 0), dark(m, 0.7), M),
-    );
-  }
-  if (v >= 2) {
-    const s = v === 2 ? 0.92 : v === 3 ? 1.02 : 1.13;
-    for (let i = 0; i < 2; i++)
-      p.push(
-        part(
-          sph(0.163 * s, 22, 8, 1.15, 0.5)
-            .scale(1 - i * 0.07, 1, 1 - i * 0.07)
-            .translate(0, -0.05 - i * 0.052, 0),
-          i ? dark(m, 0.72) : dark(m, 0.88),
-          M,
-        ),
-        part(
-          tor((0.156 - i * 0.012) * s, 0.0055, 24)
-            .rotateX(1.571)
-            .translate(0, -0.062 - i * 0.053, 0),
-          v === 5 ? dark(m, 0.5) : L.trim,
-          M,
-        ),
-      );
-    for (let i = 0; i < 9; i++)
-      p.push(
-        part(
-          sph(0.0085, 8, 5)
-            .translate(0, 0.012, 0.172 * s)
-            .rotateY(i * 0.698),
-          v === 5 ? BONE : L.trim,
-          M,
-        ),
-      );
-  }
-  if (v === 3) p.push(part(box(0.03, 0.1, 0.2).translate(0.03, 0.16, 0), L.trim, M));
+  const w = v === 1 ? 1 : v === 2 ? 1.03 : v === 3 ? 1.12 : 1.2,
+    sides = [1, -1].map((q) => {
+      const a = [cop(v === 1 ? 'hide' : 'plate', q, m, v === 1 ? H : M, w)];
+      // a gilded lip on the cop, and studs where the lames are riveted
+      if (v >= 2)
+        a.push(
+          part(
+            tor(0.139 * w, 0.0075, 30)
+              .rotateX(1.571)
+              .translate(q * 0.018 * w, -0.034 * w, 0),
+            v === 5 ? dark(m, 0.5) : L.trim,
+            M,
+          ),
+        );
+      for (let i = 0; i < 5; i++)
+        a.push(
+          part(
+            sph(0.0095, 8, 5)
+              .translate(0.137 * w, -0.004, 0)
+              .rotateY((i - 2) * 0.62 + (q < 0 ? Math.PI : 0)),
+            v === 5 ? BONE : L.trim,
+            M,
+          ),
+        );
+      return a;
+    });
   if (v === 4) {
     p.push(part(roughen(sph(0.19, 12, 7, 0, 1.5), 0.45, 10, 4).translate(0, 0.0, 0), '#8d8f98', H));
     for (let i = 0; i < 3; i++)
@@ -2022,8 +2055,8 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
         ),
       );
   if (v === 5) p.push(lit(ringY(0.2, 0.01, 0.03), L, 1.3));
-  if (v >= 2) p.push(gem(oct(0.042).translate(0, 0.04, v >= 4 ? 0.21 : 0.17), L));
-  if (v !== 6) return { l: p, r: p };
+  if (v >= 2) p.push(gem(oct(0.028).translate(0, 0.05, v >= 4 ? 0.19 : 0.155), L));
+  if (v !== 6) return { l: [...sides[0], ...p], r: [...sides[1], ...p] };
   // golden wings that sweep up and out
   const wing = (s: number) =>
     [0, 1, 2, 3].map((i) =>
@@ -2037,7 +2070,10 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
         M,
       ),
     );
-  return { l: [...p, ...wing(1)], r: [...p, ...wing(-1)] };
+  return {
+    l: [...sides[0], ...p, ...wing(1)],
+    r: [...sides[1], ...p, ...wing(-1)],
+  };
 }
 function gloves(L: Look, cls: Cls): { fa: G[]; hand: G[] } {
   const v = L.v,
@@ -2183,7 +2219,7 @@ function legs(L: Look, cls: Cls, robe: boolean): { hips: G[]; thigh: G[]; shin: 
         ? [c, dark(c, 1.1), '#5a4a3a', dark(c, 0.7), '#6a86a4', '#2a1c20', dark(c, 1.1)][v]
         : [c, m, '#4a3a2c', '#2f3644', '#2c333e', '#2a1a1e', c][v],
     o = own ? own.o : cls === 'knight' && v === 1 ? H : C,
-    w = v === 0 ? 1.12 : own ? 0.97 : 1;
+    w = v === 0 ? 1.12 : own ? 0.97 : cls === 'mage' ? 0.76 : 1;
   if (own) {
     h.push(...own.hips);
     t.push(...own.thigh);
@@ -2205,8 +2241,16 @@ function legs(L: Look, cls: Cls, robe: boolean): { hips: G[]; thigh: G[]; shin: 
       o,
     ),
   );
-  t.push(part(cyl(0.108 * w, 0.084 * w, 0.44, 9).translate(0, -0.2, 0), col, o));
-  s.push(part(cyl(0.082 * w, v === 0 ? 0.075 : 0.064, v === 0 ? 0.34 : 0.4, 9).translate(0, v === 0 ? -0.17 : -0.2, 0), col, o));
+  t.push(paint(formTrouser(false).clone().scale(w, 1, w), col, o));
+  s.push(
+    paint(
+      formTrouser(true)
+        .clone()
+        .scale(w, v === 0 ? 0.86 : 1, w),
+      col,
+      o,
+    ),
+  );
   if (v === 0) s.push(body(cyl(0.05 * k, 0.05 * k, 0.12, 8).translate(0, -0.35, 0), skin));
   if (!robe && !(cls === 'mage' && v === 0))
     h.push(
@@ -2465,7 +2509,11 @@ function boots(L: Look, cls: Cls): { shin: G[]; foot: G[] } {
       if (v === 3 || v === 6)
         f.push(
           part(cone(0.045, 0.16, 6).rotateX(0.7).translate(0, 0.1, 0.28), c, C),
-          gem(sph(0.024, 6, 5).translate(0, 0.17, 0.33), { ...L, rar: Math.max(1, L.rar), glow: L.rar ? L.glow : L.trim }),
+          gem(sph(0.024, 6, 5).translate(0, 0.17, 0.33), {
+            ...L,
+            rar: Math.max(1, L.rar),
+            glow: L.rar ? L.glow : L.trim,
+          }),
         );
       if (v === 4) s.push(fur(0.08, 0.04, -0.15, '#ffffff'));
       if (v === 5) f.push(lit(box(0.145, 0.026, 0.3).translate(0, 0.01, 0.05), L, 1.5));
@@ -2529,8 +2577,12 @@ function boots(L: Look, cls: Cls): { shin: G[]; foot: G[] } {
   if (L.rar) f.push(gem(oct(0.026).translate(0, 0.115, 0.13), L));
   if (L.uniq === 'ember')
     f.push(
-      part(box(0.145, 0.03, 0.3).translate(0, 0, 0.05), '#ff6a1a', { emis: 2.2 }),
-      part(box(0.05, 0.06, 0.24).translate(0, 0.1, 0.06), '#ff9a3a', { emis: 1.4 }),
+      part(box(0.145, 0.03, 0.3).translate(0, 0, 0.05), '#ff6a1a', {
+        emis: 2.2,
+      }),
+      part(box(0.05, 0.06, 0.24).translate(0, 0.1, 0.06), '#ff9a3a', {
+        emis: 1.4,
+      }),
     );
   if (L.uniq === 'wind')
     for (const q of [-1, 1])
@@ -2681,6 +2733,13 @@ export function buildGear(cls: Cls, g: Gear): Record<(typeof HERO_PARTS)[number]
     off: offhand(g.sword) ?? none,
     arrow: arrow(g.sword) ?? none,
   } as Record<(typeof HERO_PARTS)[number], G>;
+  // Both arms and both legs share their geometry, so each is painted once
+  const done = new Set<G>([none]);
+  for (const [n, q] of Object.entries(out))
+    if (!done.has(q)) {
+      done.add(q);
+      shadeIn(n, q);
+    }
   for (let i = 0; i < 6; i++)
     out[`pl${i as 0}`] = pl ? part(sph(0.075 - i * 0.007, 7, 5).scale(0.6, 1, 1), i % 2 ? g.helm.cloth : dark(g.helm.cloth, 0.75)) : none;
   return out;
@@ -2776,7 +2835,10 @@ export function pieceGeo(slot: string, L: Look, cls: Cls): G {
     ]);
   return merge([
     part(tor(0.17, 0.016, 18), L.v < 2 ? '#8a6a44' : L.trim, M),
-    gem(oct(0.1).scale(1, 1, 0.75).translate(0, -0.2, 0), { ...L, rar: L.rar || (L.v > 1 ? 1 : 0) }),
+    gem(oct(0.1).scale(1, 1, 0.75).translate(0, -0.2, 0), {
+      ...L,
+      rar: L.rar || (L.v > 1 ? 1 : 0),
+    }),
     part(tor(0.09, 0.018, 12).translate(0, -0.2, 0), L.v === 1 ? '#8a6a44' : L.metal, L.v === 1 ? P : M),
     ...(L.v === 4 && !L.uniq
       ? [-1, 1].map((s) =>

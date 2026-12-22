@@ -39,6 +39,8 @@ export const solidUniforms = () => ({
   uCut: { value: 0 },
   /** burn, freeze, shock, ghost */
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** How dark the outline of a hero is drawn. */
+  uInk: { value: 0 },
   /** Coloured light along the silhouette, for monsters. */
   uRim: { value: new THREE.Color(0, 0, 0) },
   /** Size of the warts on a toadstool cap. */

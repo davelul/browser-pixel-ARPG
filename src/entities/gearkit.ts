@@ -18,7 +18,12 @@ export const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a)
 export const LE = '#5a3823',
   BONE = '#d8ccae',
   FUR = '#b4a894';
-export const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6', rogue: '#c98d66', archer: '#e6b48e' };
+export const SKIN: Record<Cls, string> = {
+  knight: '#dc9f78',
+  mage: '#ecc4a6',
+  rogue: '#c98d66',
+  archer: '#e6b48e',
+};
 export const flesh = new WeakSet<G>();
 /** A piece of bare body. */
 export const body = (g: G, col: string) => {
@@ -27,7 +32,14 @@ export const body = (g: G, col: string) => {
   return q;
 };
 /** Glowing gem that every rarity above common gets. */
-export const gem = (g: G, L: Look, e = 1.5) => part(g, L.rar ? L.glow : dark(L.trim), L.rar ? { emis: e } : M);
+export const gem = (g: G, L: Look, e = 1.5) => part(g, L.rar ? deepen(L.glow) : dark(L.trim), L.rar ? { emis: e * 0.62 } : M);
+/** Fuller colour, so that a small light reads as a stone and not as a white speck. */
+const deepen = (c: string) => {
+  const q = new THREE.Color(c),
+    h = { h: 0, s: 0, l: 0 };
+  q.getHSL(h);
+  return '#' + q.setHSL(h.h, Math.min(1, h.s * 1.15), Math.min(0.52, h.l)).getHexString();
+};
 /** Glow from the family itself: rune thread, embers, starlight. */
 export const lit = (g: G, L: Look, e = 1.3) => part(g, L.ember ?? L.glow, { emis: e });
 export const spikes = (n: number, r: number, h: number, w: number, y: number, col: string, o = M, tilt = 0.25) =>
