@@ -174,7 +174,8 @@ export class Control {
     g.save.mats.herb -= 3;
     if (g.run) g.run.sips--;
     this.potionCd = 6;
-    g.healMe(h.max * 0.5);
+    // the Rage lives on wounds, and takes them badly when they close
+    g.healMe(h.max * (h.sheet.uniq.has('berserk') ? 0.25 : 0.5));
     g.fx.parts.burst(16, h.pos, 0.9, 3, { life: 0.9, s0: 0.12, s1: 0.03, r: 0.6, g: 2.8, b: 1.1 });
   }
 
