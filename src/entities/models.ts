@@ -1,3 +1,4 @@
+import { isvette, jotun, nest_frost, rimling, yeti } from './monsters/frost';
 import { maw, stalker, watcher } from './monsters/abyss';
 import type { Model } from './monsters/base';
 import { bell, eye, mother, smith } from './monsters/bosses';
@@ -32,9 +33,9 @@ export const MODELS: Record<string, Model> = {
 export const BOSSES: Record<string, Model> = { mother, bell, smith, eye };
 // Stand-ins until the new ones are sculpted
 Object.assign(MODELS, {
-  rimling: imp,
-  yeti: golem,
-  isvette: ghost,
+  rimling,
+  yeti,
+  isvette,
   krabbe: maw,
   manet: watcher,
   dypling: bones,
@@ -50,14 +51,14 @@ Object.assign(MODELS, {
   arm: maw,
   ekko: stalker,
   ekte: bones,
-  nest_frost: nest_grav,
+  nest_frost,
   nest_hav: nest_sopp,
   nest_sand: nest_gloed,
   nest_storm: nest_grav,
   nest_krone: nest_avgrunn,
 });
 Object.assign(BOSSES, {
-  jotun: smith,
+  jotun,
   kraken: eye,
   orm: mother,
   drage: eye,

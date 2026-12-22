@@ -29,7 +29,7 @@ import { shroom } from './moor';
 import { clay } from './sculpt';
 
 /** Nests stand still, breathe, and heave when something is born. */
-const heave: Model['pose'] = (b, m) => {
+export const heave: Model['pose'] = (b, m) => {
   const h = m.hurt ?? 0,
     q = S(m.t * 2.2 + m.seed);
   b.body.rotation.z = S(m.t * 38) * 0.05 * h;
@@ -38,7 +38,7 @@ const heave: Model['pose'] = (b, m) => {
   const s = 1 + q * 0.035 + m.wind * 0.16 - m.hit * 0.14 + h * 0.08;
   b.heart.scale.set(s, 1 + q * 0.05 - m.wind * 0.18 + m.hit * 0.35, s);
 };
-const ringed = (n: number, f: (a: number, i: number) => G | G[]) => range(n, (i) => f((i / n) * TAU, i));
+export const ringed = (n: number, f: (a: number, i: number) => G | G[]) => range(n, (i) => f((i / n) * TAU, i));
 
 /** Solskogen: a slime hive of amber gel cells, held in a stump. */
 export const nest_sol: Model = {
