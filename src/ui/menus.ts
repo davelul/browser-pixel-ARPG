@@ -1366,7 +1366,7 @@ export class Menus {
         .map((n, j) => {
           const r = t[n.id] ?? 0,
             lock = r ? '' : talentLock(b, n, t);
-          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(TALENT_ICON[n.id] ?? n.id)}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
+          return `<button data-do="talent:${i}:${j}" style="grid-area:${n.r + 1}/${n.c + 1}" class="${lock ? '' : 'o'} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${n.key ? 'key' : ''} ${n.alt ? 'alt' : ''} ${!lock && !r && P > 0 ? 'can' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}, ${r} av ${n.max}">${img(n.id === 'edge' ? CLASS[g.save.cls].hit : (TALENT_ICON[n.id] ?? n.id))}<small>${r}/${n.max}</small><span>${n.name}</span></button>`;
         })
         .join('')}</div></section>`;
     };
