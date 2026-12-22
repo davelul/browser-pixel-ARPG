@@ -26,6 +26,7 @@ export class BoneMesh {
     parts: [string, THREE.BufferGeometry][],
     public u: SolidU = solidUniforms(),
     private shared?: THREE.BufferGeometry,
+    coarse?: THREE.BufferGeometry,
   ) {
     this.names = parts.map((p) => p[0]);
     this.geos = parts.map((p) => p[1]);
@@ -40,7 +41,16 @@ export class BoneMesh {
     m.userData.depth = dep;
     m.frustumCulled = false;
     m.layers.set(LAYER.REFLECT);
-    m.layers.enable(LAYER.SHADOW);
+    if (coarse) {
+      // A rough stand-in is enough for the shadow
+      const s = new THREE.Mesh(coarse, mat);
+      s.castShadow = true;
+      s.userData.depth = dep;
+      s.frustumCulled = false;
+      s.layers.set(LAYER.SHADOW);
+      m.castShadow = false;
+      m.add(s);
+    } else m.layers.enable(LAYER.SHADOW);
   }
   /** Swap the geometry of some parts, for new equipment. */
   dress(parts: Record<string, THREE.BufferGeometry>) {
@@ -66,10 +76,60 @@ for (const [n, k] of [
 ] as const)
   EMPTY.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k));
 
+/** Snap a mesh to a grid and drop what collapses. Points of different bones never merge. */
+function coarsen(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const p = g.attributes.position,
+    b = g.attributes.aBone,
+    idx = g.index!,
+    ids = new Map<string, number>(),
+    sum: number[] = [],
+    bone: number[] = [],
+    to = new Uint32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      k = `${b.getX(i)},${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)}`;
+    let j = ids.get(k);
+    if (j === undefined) {
+      ids.set(k, (j = bone.length));
+      bone.push(b.getX(i));
+      sum.push(0, 0, 0, 0);
+    }
+    sum[j * 4] += x;
+    sum[j * 4 + 1] += y;
+    sum[j * 4 + 2] += z;
+    sum[j * 4 + 3]++;
+    to[i] = j;
+  }
+  const tris: number[] = [],
+    seen = new Set<string>();
+  for (let i = 0; i < idx.count; i += 3) {
+    const t = [to[idx.getX(i)], to[idx.getX(i + 1)], to[idx.getX(i + 2)]];
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue;
+    const k = [...t].sort((q, r) => q - r).join();
+    if (!seen.has(k)) tris.push(...t);
+    seen.add(k);
+  }
+  const o = new THREE.BufferGeometry();
+  o.setAttribute('position', new THREE.Float32BufferAttribute(bone.flatMap((_, j) => [0, 1, 2].map((a) => sum[j * 4 + a] / sum[j * 4 + 3])), 3));
+  o.setAttribute('aBone', new THREE.Float32BufferAttribute(bone, 1));
+  o.setIndex(tris);
+  return o;
+}
+const shadowMesh = (g: THREE.BufferGeometry) => {
+  let cell = 0.08,
+    o = coarsen(g, cell);
+  while (o.index!.count / 3 > 1300 && cell < 0.3) o = coarsen(g, (cell *= 1.3));
+  return o;
+};
+
 export interface Mould {
   bones: Bone[];
   geos: [string, THREE.BufferGeometry][];
   mesh: THREE.BufferGeometry;
+  /** Few triangles, for the shadow pass. */
+  coarse: THREE.BufferGeometry;
   /** The same parts centred on themselves, biggest first, for when the monster falls apart. */
   shards: { i: number; g: THREE.BufferGeometry; c: THREE.Vector3; r: number }[];
 }
@@ -81,7 +141,8 @@ export function mould(make: () => Bone[]): Mould {
   if (!m) {
     const bones = make(),
       geos = partsOf(bones),
-      mesh = mergeVertices(bake(geos.map((g) => g[1])), 1e-4);
+      mesh = mergeVertices(bake(geos.map((g) => g[1])), 1e-4),
+      coarse = shadowMesh(mesh);
     const shards = geos
       .map(([, g], i) => {
         g.computeBoundingSphere();
@@ -90,7 +151,7 @@ export function mould(make: () => Bone[]): Mould {
       })
       .filter((o) => o.g.attributes.position.count > 30)
       .sort((p, q) => q.r - p.r);
-    moulds.set(make, (m = { bones, geos, mesh, shards }));
+    moulds.set(make, (m = { bones, geos, mesh, coarse, shards }));
   }
   return m;
 }
@@ -103,9 +164,9 @@ export class Rig extends BoneMesh {
   shards: Mould['shards'];
   /** A function is modelled once and shared by everything made from it. A plain list belongs to this rig alone. */
   constructor(make: (() => Bone[]) | Bone[], u?: SolidU) {
-    const { bones, geos, mesh, shards }: Omit<Mould, 'mesh'> & { mesh?: Mould['mesh'] } =
+    const { bones, geos, mesh, coarse, shards }: Omit<Mould, 'mesh' | 'coarse'> & Partial<Pick<Mould, 'mesh' | 'coarse'>> =
       typeof make === 'function' ? mould(make) : { bones: make, geos: partsOf(make), shards: [] };
-    super(geos, u, mesh);
+    super(geos, u, mesh, coarse);
     this.shards = shards;
     for (const [n, p, x, y, z] of bones) {
       const o = new THREE.Object3D();

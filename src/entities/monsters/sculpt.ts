@@ -9,6 +9,8 @@ interface Prim {
   cut: boolean;
   /** Paint only: tints the surface it covers and leaves the shape alone. */
   dye: boolean;
+  /** Thinnest radius. */
+  thin: number;
   col: THREE.Color;
   m: [number, number, number, number];
   lo: V3;
@@ -47,12 +49,13 @@ export class Sculpt {
   private ps: Prim[] = [];
   constructor(private cell = 0.035) {}
 
-  private add(f: Field, col: string, o: Clay, lo: V3, hi: V3, cut = false, dye = false) {
+  private add(f: Field, col: string, o: Clay, lo: V3, hi: V3, thin: number, cut = false, dye = false) {
     this.ps.push({
       f,
       k: o.k ?? 0.05,
       cut,
       dye,
+      thin,
       col: new THREE.Color(col),
       m: [o.metal ?? 0, o.emis ?? 0, o.pat ?? 0, o.wind ?? 0],
       lo,
@@ -60,7 +63,7 @@ export class Sculpt {
     });
     return this;
   }
-  private oval(p: V3, r: number | V3, rot?: V3): [Field, V3, V3] {
+  private oval(p: V3, r: number | V3, rot?: V3): [Field, V3, V3, number] {
     const [a, b, c] = typeof r === 'number' ? [r, r, r] : r,
       e = spin(rot),
       m = Math.max(a, b, c);
@@ -88,22 +91,23 @@ export class Sculpt {
       },
       [p[0] - m, p[1] - m, p[2] - m],
       [p[0] + m, p[1] + m, p[2] + m],
+      Math.min(a, b, c),
     ];
   }
   /** Ellipsoid. */
   ball(p: V3, r: number | V3, col: string, o: Clay = {}) {
-    const [f, lo, hi] = this.oval(p, r, o.rot);
-    return this.add(f, col, o, lo, hi);
+    const [f, lo, hi, thin] = this.oval(p, r, o.rot);
+    return this.add(f, col, o, lo, hi, thin);
   }
   /** Scoop an ellipsoid out. The colour becomes the inside of the hole. */
   dig(p: V3, r: number | V3, col: string, o: Clay = {}) {
-    const [f, lo, hi] = this.oval(p, r, o.rot);
-    return this.add(f, col, { k: 0.03, ...o }, lo, hi, true);
+    const [f, lo, hi, thin] = this.oval(p, r, o.rot);
+    return this.add(f, col, { k: 0.03, ...o }, lo, hi, thin, true);
   }
   /** Colour an area without changing its shape. */
   dye(p: V3, r: number | V3, col: string, o: Clay = {}) {
-    const [f, lo, hi] = this.oval(p, r, o.rot);
-    return this.add(f, col, o, lo, hi, false, true);
+    const [f, lo, hi, thin] = this.oval(p, r, o.rot);
+    return this.add(f, col, o, lo, hi, thin, false, true);
   }
   /** Tapered limb through any number of points: [x, y, z, radius]. */
   limb(pts: [number, number, number, number][], col: string, o: Clay = {}) {
@@ -130,6 +134,7 @@ export class Sculpt {
         o,
         [Math.min(ax, bx) - m, Math.min(ay, by) - m, Math.min(az, bz) - m],
         [Math.max(ax, bx) + m, Math.max(ay, by) + m, Math.max(az, bz) + m],
+        Math.min(ra, rb),
       );
     }
     return this;
@@ -159,6 +164,7 @@ export class Sculpt {
       o,
       [p[0] - m, p[1] - m, p[2] - m],
       [p[0] + m, p[1] + m, p[2] + m],
+      Math.min(...h),
     );
   }
   /** Do the same thing on both sides. */
@@ -173,8 +179,13 @@ export class Sculpt {
   }
 
   bake(o: Finish = {}): THREE.BufferGeometry {
-    const S = this.cell,
-      ps = this.ps,
+    // As coarse as the thinnest piece allows. Finer triangles than that would be smaller than a pixel.
+    // Hollow shells need a finer grid, or they would tear.
+    const ps = this.ps,
+      thin = Math.min(...ps.filter((p) => !p.dye && !p.cut).map((p) => p.thin)),
+      bulk = Math.max(...ps.filter((p) => !p.dye && !p.cut).map((p) => p.thin)),
+      shell = ps.some((p) => p.cut && p.thin > bulk * 0.6),
+      S = shell ? this.cell * 1.45 : clamp(thin * 1.35, this.cell * 1.5, this.cell * 2.3),
       [ba, bf, bs] = o.bump ?? [0, 1, 0],
       lo: V3 = [1e9, 1e9, 1e9],
       hi: V3 = [-1e9, -1e9, -1e9];
