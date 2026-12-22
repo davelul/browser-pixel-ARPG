@@ -25,10 +25,21 @@ Tastene på PC kan byttes under Innstillinger, Styring.
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
 
+## De fire heltene
+
+| Helt | Våpen | Særpreg |
+| --- | --- | --- |
+| Ridderen | Sverd, øks, hammer | Tyngde, balanse og rustning |
+| Magikeren | Stav, ljå | Elementer og store områder |
+| Snikmorderen | Dolker, klør | Hvert treff gir et kutt, opptil fem. Tungt slag bruker dem opp og blir 22 % sterkere for hvert. Stikk i ryggen gjør mer skade, og første treff ut av skjul er alltid kritisk |
+| Bueskytteren | Bue, armbrøst | Mer skade jo lenger unna fienden er. Feller, en falk og piler med ild, is og lyn |
+
+Hver helt har eget nivå, utstyr, talenter og evner i samme lagring.
+
 ## Kamp
 
 - **Tunge slag** har tre ladetrinn. Slipp idet våpenet blinker siste gang for et perfekt slag. Trykk tungt midt i en kombo for et annet angrep: kast opp, knus eller kvern for nærkamp, og stråle, søyle eller kule for staven.
-- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav og ljå.
+- **Våpentypen** bestemmer komboen, tempoet og tyngden: sverd, øks, hammer, stav, ljå, dolker, klør, bue og armbrøst.
 - **Balanse:** nok tyngde får fienden til å vakle, og neste tunge slag knuser den. Fiender kan kastes i lufta, inn i vegger og inn i hverandre.
 - **Byks, så slå** gir et eget angrep.
 
@@ -102,6 +113,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
 - `src/combat/spells.ts` er evnene man lærer av bosser og på høyere nivåer. `fuse.ts` er formlene, altså det som skjer når to evner med ulikt element brukes rett etter hverandre. Reglene for begge (låser, former, bruk på lager, formelboken) ligger i `src/game/spells.ts`, tallene i `src/game/data.ts`, og skjermen hos runemesteren i `src/ui/runes.ts`.
   - Ny evne: en rad i `ABILITIES` (med `boss` når en boss lærer den bort, ellers `lvl`), to former i `FORMS`, en `Move` i `combat/spells.ts` og et ikon i `ui/spellicons.ts`.
+- `src/combat/rogue.ts` og `archer.ts` er alt snikmorderen og bueskytteren gjør. `classes.ts` er reglene som gjelder dem i hver kamp: kutt, skjul, stikk i ryggen, merker, lange skudd og talentene som bygger på det. En ny helt trenger en rad i `CLASSES` og `KINDS` i `entities/gear.ts`, evner og talenter i `game/data.ts`, `START` i `game/items.ts` og en fil med `MOVES` her.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
