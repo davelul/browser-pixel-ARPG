@@ -1205,7 +1205,7 @@ export class Game {
     this.pity++;
     const it = rollItem(
       Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
-      0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.02 + (this.heroes.size - 1) * 0.15,
+      0.1 + luck + st * 0.12 + this.tier * 0.5 + this.pity * 0.012 + (this.heroes.size - 1) * 0.15,
       { cls: Math.random() < 0.92 ? c : c === 'mage' ? 'knight' : 'mage', slots: this.wanted(), ...o },
     );
     if (it.rar >= 4) this.pity = 0;
@@ -1228,7 +1228,7 @@ export class Game {
       l.drop('coin', p, Math.ceil(rnd(1, 2.6) * (1 + w * 0.16)), undefined, c, up);
     if (Math.random() < 0.36 * L) l.drop('gel', p, L > 5 ? 3 : 1);
     if (Math.random() < 0.07 * L) l.drop('core', p, boss ? 3 : 1);
-    if (Math.random() < 0.1 * L) l.drop('herb', p, boss ? 3 : 1);
+    if (Math.random() < 0.05 * L) l.drop('herb', p, boss ? 3 : 1);
     if (Math.random() < (this.me.hp < this.me.max * 0.45 ? 0.18 : 0.045) * Math.min(L, 4)) l.drop('heart', p);
     if (boss) {
       const id = this.map.def.id;
@@ -1238,7 +1238,7 @@ export class Game {
       // the first things to wear come at fixed kills, one at a time
       const first = FIRST_FINDS[this.save.kills],
         gift = first && !this.char.eq[first] ? first : null;
-      if (gift || e.affix || e.kind === 'gold' || Math.random() < 0.034 * L)
+      if (gift || e.kind === 'gold' || Math.random() < (e.affix ? 0.45 : 0.018 * L))
         l.drop(
           'item',
           p,

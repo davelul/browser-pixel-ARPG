@@ -181,7 +181,9 @@ export class Enemy {
     if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7, d.h);
   }
   get dmg() {
-    return this.def.dmg * (1.15 + (this.lvl - 1) * 0.15) * (this.affix ? 1.3 : 1);
+    // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
+    const n = this.lvl - 1;
+    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * (this.affix ? 1.3 : 1);
   }
   get fast() {
     return this.affix === 'rask' ? 1.5 : 1;

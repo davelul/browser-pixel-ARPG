@@ -8,8 +8,8 @@ export const RARITY = [
   { name: 'Vanlig', col: '#c9d0d4', w: 50 },
   { name: 'Magisk', col: '#5aa2ff', w: 30 },
   { name: 'Sjelden', col: '#ffd84a', w: 14 },
-  { name: 'Episk', col: '#c66bff', w: 4.6 },
-  { name: 'Legendarisk', col: '#ff8a2a', w: 1.2 },
+  { name: 'Episk', col: '#c66bff', w: 4.2 },
+  { name: 'Legendarisk', col: '#ff8a2a', w: 0.7 },
 ] as const;
 export type Stat = 'dmg' | 'hp' | 'armor' | 'crit' | 'critDmg' | 'speed' | 'move' | 'leech' | 'gold' | 'power' | 'cdr' | 'syn';
 export const STAT_NAME: Record<Stat, string> = {
@@ -423,4 +423,5 @@ export function store(s: Save) {
     /* private mode: play without saving */
   }
 }
-export const xpNeed = (lvl: number) => Math.round(50 + 34 * Math.pow(lvl - 1, 1.5) + 16 * (lvl - 1));
+/** One trip is worth about seven levels at first and two or three later on, so a hero stays a little ahead of the next map. */
+export const xpNeed = (lvl: number) => Math.round(50 + 40 * (lvl - 1) + 22 * (lvl - 1) ** 2);

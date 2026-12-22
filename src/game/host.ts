@@ -10,6 +10,8 @@ import type { Ev, HitEv } from './events';
 import type { Game } from './game';
 
 export type Phase = 'off' | 'intro' | 'roam' | 'fight' | 'breath' | 'rest' | 'boss' | 'won' | 'lost';
+/** Nests and lanterns draw monsters without end. After this many (more in a team) the rest carry nothing, so waiting there never pays. */
+const RICH = { nests: 45, hold: 90 };
 /** Bigger than any ordinary monster, so everyone can see who leads. */
 const CHAMP = 1.75;
 const AFFIXES: Affix[] = ['rask', 'splitt', 'vern'],
@@ -47,6 +49,8 @@ export class Host implements Arena {
   private sprung = new Set<number>();
   private sides: { s: number; ids: number[] }[] = [];
   private nestT = 0;
+  /** Monsters that came without being part of a counted wave, in this place. */
+  private extra = 0;
   private strayT = 0;
   private stray = new Map<number, number>();
   constructor(private g: Game) {}
@@ -385,6 +389,7 @@ export class Host implements Arena {
     const z = this.zones[this.zi],
       d = this.map.def;
     this.wave = 0;
+    this.extra = 0;
     this.prog = this.sent = 0;
     this.clean = true;
     this.g.emit({ t: 'zone', i: this.zi, s: 'do' });
@@ -612,6 +617,7 @@ export class Host implements Arena {
             scale: rnd(0.8, 0.95),
             fx: e.pos.x + Math.sin(b) * 3,
             fz: e.pos.z + Math.cos(b) * 3,
+            drop: this.extra++ < RICH.nests * this.crowd,
           });
         }
         this.sound('summon', 0.35, 1.3);
@@ -626,7 +632,7 @@ export class Host implements Arena {
   /** Slime leaps in from the trees. Everything else rises from the ground, near enough to matter. */
   private arrive(q: { k: string; a: Affix; s: number }, z: Zone) {
     const h: { pos: { x: number; z: number } } = this.heroes.length ? pick(this.heroes) : { pos: z },
-      o: SpawnOpts = { affix: q.a, scale: q.s };
+      o: SpawnOpts = { affix: q.a, scale: q.s, drop: z.goal !== 'hold' || this.extra++ < RICH.hold * this.crowd };
     if (ENEMIES[q.k].jelly) {
       let x = 0,
         y = 0,

@@ -1326,7 +1326,7 @@ const doom: Move = function* (h, g, a) {
   m.scale.set(11, 6.5, 11);
   m.rotation.set(Math.PI, 0.78, 0);
   m.position.set(p.x, 26, p.z);
-  g.scene.add(m);
+  g.fx.loose(m);
   yield* until(h, 0.62, () => {
     if (Math.random() < h.dt * 60) {
       const b = rnd(6.28),
@@ -1382,7 +1382,7 @@ const doom: Move = function* (h, g, a) {
     if (t > 0.15) h.open = h.loose = true;
   });
   g.combat.later(0.5, () => {
-    g.scene.remove(m);
+    m.removeFromParent();
     m.geometry.dispose();
     mat.dispose();
   });
@@ -1717,7 +1717,7 @@ const spirit: Move = function* (h, g, a) {
   u.uFlash.value = 0.5;
   m.scale.setScalar(1.5);
   m.rotation.order = 'YXZ';
-  g.scene.add(m);
+  g.fx.loose(m);
   g.snd.play('whirl', 1, 1.2);
   let t = 0,
     back = false,
@@ -1741,7 +1741,7 @@ const spirit: Move = function* (h, g, a) {
     }
     g.combat.blast(h, p.x, p.z, R, pow(h, 'spirit', { kb: back ? -5 : 5, cut: 'h', po: 1.6, stop: 0.03, shake: 4 }), set);
     if ((back && L < 1) || t > 1.7) {
-      g.scene.remove(m);
+      m.removeFromParent();
       m.geometry.dispose();
       mat.dispose();
       return false;

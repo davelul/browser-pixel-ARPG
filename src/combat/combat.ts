@@ -685,7 +685,8 @@ export class Combat {
           }
       if (!end)
         for (const p of this.g.props)
-          if (p.hit && Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < s.r + p.r) {
+          // A lantern that is lit already is done, and lets the shot through to the one behind.
+          if (p.hit && p.s !== 1 && Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < s.r + p.r) {
             this.prop(s.h, p.id);
             end = true;
           }
