@@ -14,6 +14,8 @@ export const NEST: Record<string, string> = {
   krone: 'nest_krone',
 };
 export const isNest = (kind: string) => kind.startsWith('nest_');
+/** Things that stand where they stand: no blow moves them. */
+export const rooted = (kind: string) => isNest(kind) || kind === 'arm' || kind === 'ekko' || kind === 'ekte';
 /** The referee decides when something crawls out. The nest itself only stands there. */
 function* still(): Brain {
   yield 1;

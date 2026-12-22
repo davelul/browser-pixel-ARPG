@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Enemy } from '../entities/enemy';
-import { isNest } from '../entities/nests';
+import { rooted } from '../entities/nests';
 import { DISC, SHAPE } from '../fx/fx';
 import type { Ev, HitEv } from '../game/events';
 import type { Game } from '../game/game';
@@ -23,7 +23,7 @@ export function struck(w: Host, e: Enemy, v: HitEv, d: number) {
     e.by.bleed = v.p;
   }
   // A nest has roots. It can bleed, but nothing tips it over or throws it.
-  if (isNest(e.kind)) return;
+  if (rooted(e.kind)) return;
   if (v.po && e.broken <= 0) {
     e.poise += v.po;
     e.poiseT = 1.4;
@@ -104,7 +104,7 @@ export function crashes(w: Host, dt: number) {
         o.flung <= 0 &&
         Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < (o.r + e.r) * 0.95
       ) {
-        const k = isNest(o.kind) ? 0 : Math.min(1, heavy(e) / heavy(o));
+        const k = rooted(o.kind) ? 0 : Math.min(1, heavy(e) / heavy(o));
         o.vel.x += e.vel.x * 0.75 * k;
         o.vel.z += e.vel.z * 0.75 * k;
         o.stun = Math.max(o.stun, 0.45);

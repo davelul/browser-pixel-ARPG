@@ -109,8 +109,8 @@ export function buildHav(k: Kit) {
   // --- the coral garden
   q = from(Z1);
   for (const [r, u, s] of [
-    [-8.6, 7, 2.4],
-    [-3.6, 10.4, 2.9],
+    [-11.4, 4.2, 2.4],
+    [-4, 10.8, 2.9],
     [3, 11, 2.6],
     [9, 7.4, 2.4],
     [-11.4, 0.6, 1.9],
@@ -132,10 +132,10 @@ export function buildHav(k: Kit) {
     k.pillar(...q(r, u), h, k.rnd(-0.05, 0.05), W);
   // --- the well of pearls
   q = from(Z3);
-  F.clam(k, ...q(0, 7), 0.785, 1.35);
-  S.temple(k, ...q(0, 12.4), 0.785, '#7affe0', TEAL, W);
-  F.clam(k, ...q(-9.6, 2.4), 1.2, 0.7);
-  F.clam(k, ...q(9.8, 1.6), 0.4, 0.7);
+  F.clam(k, ...q(-6.4, 6.8), 0.785, 1.35);
+  S.temple(k, ...q(7.4, 9.4), 0.785, '#7affe0', TEAL, W);
+  F.clam(k, ...q(-11, 0.6), 1.2, 0.7);
+  F.clam(k, ...q(11, 0.4), 0.4, 0.7);
   // --- the skipper's cabin
   q = from(J.sides[0]);
   S.hoard(k, ...q(0, 3.6), TEAL);
@@ -242,8 +242,8 @@ export function buildStorm(k: Kit) {
   // --- the windmills
   q = from(Z1);
   F.windVane(k, ...q(-7.4, 7.4), 5);
-  F.windVane(k, ...q(1, 10.8), 6.2);
-  F.windVane(k, ...q(8.8, 6.4), 4.6);
+  F.windVane(k, ...q(5.4, 11.4), 6.2);
+  F.windVane(k, ...q(10.6, 5), 4.6);
   F.flags(k, q(-11.8, 2), q(-9.8, -5));
   F.flags(k, q(11.8, 1), q(10, -5.6));
   // --- the dragon's nest
@@ -258,7 +258,7 @@ export function buildStorm(k: Kit) {
   F.stormRod(k, ...q(9.4, 6), 5);
   k.pillar(...q(-11.6, -1), 3.2, 0.04, C);
   k.pillar(...q(11.6, -1), 1.3, 0.05, C);
-  drum(k, ...q(-9, -7.4), 0.3, C);
+  drum(k, ...q(10.6, -5.6), 0.3, C);
   // --- the bell ringer's ledge
   q = from(J.sides[0]);
   S.hoard(k, ...q(0, 3.6), BOLT);
@@ -298,8 +298,8 @@ export function buildKrone(k: Kit) {
   q = from(Z1);
   F.feast(k, ...q(-5.4, 7.2), 0.785);
   F.feast(k, ...q(4.6, 8.6), 0.785);
-  F.feast(k, ...q(10.4, -1.4), 2.356, 5.4);
-  F.chandelier(k, ...q(-9.6, -4), 1);
+  F.feast(k, ...q(11.2, 2.6), 2.356, 5);
+  F.chandelier(k, ...q(-10.2, 2.2), 1);
   F.candelabra(k, ...q(-0.4, 6.6));
   // --- the gallery of mirrors
   q = from(Z2);
@@ -308,7 +308,7 @@ export function buildKrone(k: Kit) {
     [-5.4, 8.8],
     [0, 10],
     [5.4, 8.8],
-    [9.6, 5.4],
+    [10.4, -4.4],
     [-11.6, 0],
     [11.6, 0],
   ])
@@ -318,10 +318,10 @@ export function buildKrone(k: Kit) {
   F.throne(k, ...q(0, 9), 0.785, 1.25);
   for (const r of [-1, 1]) {
     S.banner(k, ...q(r * 5.6, 9.6), '#8a1f2a', 4.4, 0.785);
-    F.candelabra(k, ...q(r * 4.4, 6.4));
+    F.candelabra(k, ...(r > 0 ? q(4.4, 6.4) : q(-10.4, 3.8)));
     F.kingsPillar(k, ...q(r * 9.4, 7), 5.2);
     F.kingsPillar(k, ...q(r * 12.4, 0.6), 4.8);
-    F.armour(k, ...q(r * 7.2, 7.6), 0.785);
+    F.armour(k, ...q(r * 7.4, 5), 0.785);
   }
   // --- the treasury
   q = from(J.sides[0]);

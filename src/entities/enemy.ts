@@ -81,7 +81,7 @@ export interface EnemyDef {
 const GRAV = 14,
   GATES = [0.75, 0.5, 0.25];
 let nextId = 1;
-export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive'];
+export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive', 'slam', 'sweep', 'fly', 'sleep', 'spin', 'thrust'];
 
 /** How much an affix makes a monster grow. */
 const BIG = 1.32;
@@ -269,6 +269,10 @@ export class Enemy {
     if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'TÅKE'];
     if (this.kind === 'golem' && !this.combat && this.an !== 'stun' && dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35)
       return [0.35 * k, 'PANSER'];
+    const front = dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35;
+    if (this.kind === 'krabbe' && !this.combat && this.an !== 'stun' && front) return [0.35 * k, 'SKALL'];
+    if (this.kind === 'vindridder' && !this.combat && this.attacking <= 0 && front) return [0.25 * k, 'SKJOLD'];
+    if (this.kind === 'gargoyle' && this.an === 'sleep' && !this.combat) return [0.2 * k, 'STEIN'];
     if (this.kind === 'smith' && this.vuln <= 0) k *= 0.6;
     return [k, ''];
   }
@@ -309,6 +313,7 @@ export class Enemy {
         wd: this.wd,
         seed: this.seed,
         air: this.airK,
+        x: this.x,
       };
     const M = this.body.mesh;
     M.position.copy(p);
@@ -384,7 +389,7 @@ export class Enemy {
     const wx = p.x,
       wz = p.z;
     if (this.born > 1.2) {
-      if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw' && this.kind !== 'arm') w.map.collide(p, this.r * 0.8, this.r);
       else if (!this.def.boss) w.map.keep(p, this.r * 0.5);
       else {
         const L = Math.hypot(p.x, p.z),
@@ -1037,5 +1042,5 @@ export const ENEMIES: Record<string, EnemyDef> = {
     }
   }),
 };
-export { chase, hover, aim, air, lob, fw, D };
+export { chase, hover, aim, air, lob, fw, turn, D };
 export const gy = (x: number, z: number) => Math.max(heightAt(x, z), WATER_Y);

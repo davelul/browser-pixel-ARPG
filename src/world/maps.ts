@@ -491,7 +491,7 @@ export const MAPS: Record<MapId, MapDef> = {
       ['gold', 0.2, 2],
     ],
     journey: ROAD.frost,
-    gate: { col: '#9fcbe4', glow: '#7fe4ff', pat: PAT.ICE },
+    gate: { col: '#9fcbe4', glow: '#7fe4ff', pat: PAT.GLACIER },
     terrain: wild(ROAD.frost, {
       seed: 163,
       arena: 18.5,
