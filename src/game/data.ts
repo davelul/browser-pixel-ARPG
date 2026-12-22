@@ -1500,6 +1500,6 @@ export function mendTalents(c: Cls, t: Ranks): Ranks {
   return out;
 }
 export const talentText = (n: TalentDef, rank: number) => n.text.replace('#', `${Math.round(n.per * Math.max(1, rank) * 10) / 10}`);
-/** How far a hero may outgrow a map before its monsters follow. */
-export const AHEAD = 8;
+/** How far a hero may outgrow a map that is already won before its monsters follow. */
+export const AHEAD = 6;
 export const TIERS = ['Normal', 'Nightmare', 'Torment', 'Abyss', 'Abyss II', 'Abyss III'];

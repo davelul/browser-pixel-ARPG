@@ -1272,7 +1272,7 @@ export class Menus {
       top = s.tiers[this.map] ?? 0,
       tiers = Math.min(TIERS.length, top + 1),
       b = s.best[`${this.map}${this.tier}`],
-      lv = Math.max(d.lvl + this.tier * 8, this.g.char.lvl - AHEAD),
+      lv = Math.max(d.lvl + this.tier * 8, top ? this.g.char.lvl - AHEAD : 0),
       hard = lv - this.g.char.lvl;
     return `<div class="quest"><ol>${MISSIONS.map((id, i) => {
       const m = MAPS[id],

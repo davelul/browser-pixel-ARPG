@@ -51,7 +51,7 @@ export const ROAD = {
       ['The Last Step', 60, 44, 15, 'waves', 4, 1],
       ['Garden of Eyes', 350, 43, 17, 'nests', 5, 0.5],
       ['Bridge of Bones', 282, 44, 16, 'hunt', 2, 1],
-      ['The Silence', 212, 43, 17, 'hold', 54, 1],
+      ['The Silence', 212, 43, 17, 'hold', 44, 1],
     ],
     [['What Was Left Behind', 136, 42, 9, 0]],
     -7,

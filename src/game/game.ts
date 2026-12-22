@@ -839,10 +839,10 @@ export class Game {
   }
   travel(id: MapId, tier = 0) {
     if (!this.isHost || this.busy) return;
-    // Falling, learning and coming back stronger is the way through, so only heroes far above a map are met halfway
+    // Falling, learning and coming back stronger is the way through a new map, so only the ones already won keep up with the hero
     const lvls = [...this.heroes.values()].map((h) => h.lvl),
       mean = lvls.reduce((a, b) => a + b, 0) / Math.max(1, lvls.length),
-      up = id === 'town' ? 0 : Math.max(0, Math.round(mean) - AHEAD - MAPS[id].lvl - tier * 8);
+      up = !this.save.tiers[id] ? 0 : Math.max(0, Math.round(mean) - AHEAD - MAPS[id].lvl - tier * 8);
     this.emit({ t: 'map', id, tier, trip: this.trip + 1, up });
   }
   /** On the way to another place. */
