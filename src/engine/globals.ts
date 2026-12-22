@@ -42,7 +42,8 @@ const plain = (r: number, g: number, b: number, a: number) => {
 };
 export const NO_BOUNCE = plain(0, 0, 0, 1),
   NO_SHADE = plain(1, 1, 1, 1),
-  NO_SOFT = plain(0, 0, 0, 1);
+  /** Less than nothing covered: use the sharp shadow map alone. */
+  NO_SOFT = plain(-1, 0, 0, 1);
 
 export const G = {
   uTime: { value: 0 },
