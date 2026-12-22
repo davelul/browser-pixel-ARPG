@@ -1,0 +1,1019 @@
+import type { Cls } from '../entities/gear';
+import {
+  ABILITIES,
+  abilitiesOf,
+  branchSpent,
+  nodeOpen,
+  rankCost,
+  RANK_MAX,
+  spent,
+  SYNERGY,
+  TALENTS,
+  TIERS,
+  ULT,
+  type AbilityDef,
+} from '../game/data';
+import type { Game, Run } from '../game/game';
+import {
+  BAG,
+  gearOf,
+  kindOf,
+  MAT_NAME,
+  price,
+  RARITY,
+  rollItem,
+  salvage,
+  score,
+  SLOT_NAME,
+  SLOTS,
+  statOf,
+  STAT_NAME,
+  store,
+  UNIQUE,
+  upCost,
+  xpNeed,
+  type Item,
+  type Mat,
+  type Slot,
+  type Stat,
+} from '../game/items';
+import { cooldown, rankMul, sheet, STYLE } from '../game/stats';
+import type { Net } from '../net';
+import { MAPS, MISSIONS, type MapId } from '../world/maps';
+import type { SpotId } from '../world/town';
+import { $, esc, type Hud } from './hud';
+import { icon, img, itemIcon, portrait } from './icons';
+
+type Panel =
+  | ''
+  | 'title'
+  | 'pick'
+  | 'coop'
+  | 'options'
+  | 'help'
+  | 'pause'
+  | 'portal'
+  | 'smith'
+  | 'runes'
+  | 'mentor'
+  | 'tavern'
+  | 'mirror'
+  | 'bag'
+  | 'results'
+  | 'lost'
+  | 'reset';
+const TITLES: Partial<Record<Panel, string>> = {
+  coop: 'Spill sammen',
+  tavern: 'Kroa Den siste lykt',
+  options: 'Innstillinger',
+  help: 'Slik spiller du',
+  pause: 'Pause',
+  portal: 'Oppdragsporten',
+  smith: 'Smeden Brage',
+  runes: 'Runemester Ylva',
+  mentor: 'Læremester Tor',
+  mirror: 'Speilet',
+  bag: 'Utstyr',
+  results: 'Oppdraget er over',
+  lost: 'Mørket vant denne gangen',
+  reset: 'Slette alt?',
+};
+const TALENT_ICON: Record<string, string> = {
+  edge: 'attack',
+  eye: 'star',
+  blood: 'heart',
+  cleave: 'slam',
+  exec: 'skull',
+  tough: 'heart',
+  iron: 'chest',
+  dance: 'dash',
+  riposte: 'charge',
+  stand: 'bubble',
+  might: 'wave',
+  quick: 'clock',
+  synergy: 'people',
+  gale: 'whirl',
+  zeal: 'doom',
+  pyro: 'fireball',
+  linger: 'runeblade',
+  blast: 'meteor',
+  wildfire: 'fireball',
+  rain: 'meteor',
+  chill: 'nova',
+  ward: 'chest',
+  deep: 'blizzard',
+  echo: 'nova',
+  refuge: 'bubble',
+  fingers: 'gloves',
+  flow: 'clock',
+  spark: 'blink',
+};
+const CLASS: Record<Cls, { n: string; t: string; d: string }> = {
+  knight: { n: 'Ridderen', t: 'Nærkamp, tåler mye', d: 'Slår komboer, samler fiender og knuser alt magikeren har frosset eller tent på.' },
+  mage: {
+    n: 'Magikeren',
+    t: 'Avstand, stor skade',
+    d: 'Legger ild, is og lyn på hele skjermen. Tåler lite, men lader fiendene for ridderen.',
+  },
+};
+const num = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ','),
+  time = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const btn = (d: string, t: string, o: { off?: boolean; c?: string } = {}) =>
+  `<button data-do="${d}"${o.off ? ' disabled' : ''} class="${o.c ?? ''}">${t}</button>`;
+const cost = (c: Partial<Record<'gold' | Mat, number>>) =>
+  (Object.entries(c) as [string, number][])
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<span class="cost">${img(k === 'gold' ? 'coin' : k)}${v}</span>`)
+    .join('');
+
+export class Menus {
+  cur: Panel = '';
+  private back: Panel[] = [];
+  private sel: number | string | null = null;
+  private tab = 'buy';
+  private tier = 0;
+  private map: MapId = 'sol';
+  private res: { r: Run; g: string } | null = null;
+  private shown = 0;
+  private copied = false;
+  private navT = 0;
+  private padWas = 0;
+  private el = $('#screen');
+  private codeIn = '';
+  private wait: 'host' | 'join' | '' = '';
+  constructor(
+    private g: Game,
+    private hud: Hud,
+    private net: Net,
+  ) {
+    this.el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do]');
+      if (b && !(b as HTMLButtonElement).disabled) {
+        g.snd.unlock();
+        this.run(b.dataset.do!);
+      }
+    });
+    this.el.addEventListener('pointerdown', (e) => {
+      g.snd.unlock();
+      if ((e.target as HTMLElement).classList.contains('back') && this.closable) this.close();
+    });
+    this.el.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement,
+        o = g.save.opts,
+        k = t.dataset.opt;
+      if (k) {
+        (o as unknown as Record<string, number>)[k] = +t.value;
+        g.settings();
+        const u = t.nextElementSibling;
+        if (u) u.textContent = `${Math.round(+t.value * 100)} %`;
+      }
+      if (t.id === 'name') {
+        g.save.name = t.value.trim().slice(0, 12) || 'Eventyrer';
+        g.me.name = g.save.name;
+        store(g.save);
+      }
+      if (t.id === 'code') {
+        t.value = this.codeIn = t.value
+          .toUpperCase()
+          .replace(/[^A-Z]/g, '')
+          .slice(0, 4);
+      }
+    });
+    this.el.addEventListener('change', (e) => {
+      if ((e.target as HTMLElement).id === 'name') g.link?.send(g.lookEv());
+    });
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.target as HTMLElement).id === 'code') this.run('join');
+    });
+    g.input.onMenu = (k) => this.key(k);
+    net.onState = () => {
+      if (this.wait && (net.state === 'open' || net.state === 'joined')) {
+        this.wait = '';
+        if (g.mode === 'title') this.enter();
+        if (net.state === 'joined') {
+          this.close(true);
+          return;
+        }
+      }
+      if (net.state === 'error') this.wait = '';
+      if (this.cur === 'coop' || this.cur === 'tavern') this.draw();
+    };
+  }
+  private get closable() {
+    return !['title', 'pick', 'lost'].includes(this.cur);
+  }
+  private get host() {
+    return this.g.isHost;
+  }
+
+  // ---- opening and closing
+  open(p: Panel, push = false) {
+    if (push && this.cur) this.back.push(this.cur);
+    else if (!push) this.back = [];
+    this.cur = p;
+    this.sel = null;
+    this.sync();
+    this.draw();
+    this.focus();
+  }
+  close(all = false) {
+    const p = all ? undefined : this.back.pop();
+    if (this.cur) this.g.snd.play('ui', 0.7, 0.8);
+    if (p) {
+      this.cur = p;
+      this.sync();
+      this.draw();
+      this.focus();
+      return;
+    }
+    this.cur = this.g.mode === 'title' ? 'title' : '';
+    this.back = [];
+    this.sync();
+    this.draw();
+  }
+  private sync() {
+    const g = this.g,
+      on = !!this.cur;
+    g.input.menu = on;
+    g.locked = on;
+    g.paused = on && g.mode === 'run';
+    $('#hud').classList.toggle('hide', g.mode === 'title');
+    document.body.classList.toggle('menu', on);
+  }
+  private key(k: string) {
+    const g = this.g;
+    if (!this.cur) {
+      if (g.cine.on) {
+        g.input.any++;
+        return;
+      }
+      if (k === 'esc') this.open('pause');
+      else if (k === 'bag') {
+        $('#bagBtn').classList.remove('new');
+        this.open('bag');
+      } else if (k === 'emote') this.hud.toggleEmotes();
+      return;
+    }
+    if (k === 'esc' || (k === 'bag' && this.cur === 'bag') || (k === 'a1' && g.input.mode === 'pad')) {
+      if (this.closable) this.close();
+    } else if (k === 'dash') {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && this.el.contains(a)) a.click();
+    }
+  }
+  private focus() {
+    if (this.g.input.mode === 'touch') return;
+    const b =
+      this.el.querySelector<HTMLElement>('.main:not(:disabled)') ?? this.el.querySelector<HTMLElement>('.bd [data-do]:not(:disabled)');
+    b?.focus({ preventScroll: true });
+  }
+  /** Move the focus with a gamepad or the arrow keys: nearest button in the pushed direction. */
+  update(dt: number) {
+    if (!this.cur || this.g.input.mode === 'touch') return;
+    this.navT -= dt;
+    const p = navigator.getGamepads?.().find((q) => q?.connected),
+      i = this.g.input,
+      b = (n: number) => (p?.buttons[n]?.pressed ? 1 : 0),
+      x = b(15) - b(14) || (Math.abs(i.mx) > 0.5 ? Math.sign(i.mx) : 0),
+      y = b(13) - b(12) || (Math.abs(i.my) > 0.5 ? -Math.sign(i.my) : 0),
+      d = x * 3 + y;
+    if (!d) {
+      this.padWas = 0;
+      return;
+    }
+    if (d === this.padWas && this.navT > 0) return;
+    this.navT = d === this.padWas ? 0.13 : 0.32;
+    this.padWas = d;
+    const all = [...this.el.querySelectorAll<HTMLElement>('button:not(:disabled),input')],
+      a = document.activeElement as HTMLElement;
+    if (!all.includes(a)) {
+      all[0]?.focus();
+      return;
+    }
+    if (a instanceof HTMLInputElement && a.type === 'range' && x) {
+      a.value = `${+a.value + x * 0.1}`;
+      a.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    const r = a.getBoundingClientRect(),
+      cx = r.x + r.width / 2,
+      cy = r.y + r.height / 2;
+    let best = 1e9,
+      to: HTMLElement | null = null;
+    for (const o of all) {
+      if (o === a) continue;
+      const q = o.getBoundingClientRect(),
+        dx = q.x + q.width / 2 - cx,
+        dy = q.y + q.height / 2 - cy,
+        f = dx * x + dy * y,
+        s = Math.abs(dx * y) + Math.abs(dy * x);
+      if (f < 4) continue;
+      const c = f + s * 2.2;
+      if (c < best) {
+        best = c;
+        to = o;
+      }
+    }
+    if (to) {
+      to.focus();
+      to.scrollIntoView({ block: 'nearest' });
+      this.g.snd.play('tick', 0.4);
+    }
+  }
+  spot(id: SpotId) {
+    if (id === 'portal') {
+      const u = this.g.save.unlocked;
+      this.map = MISSIONS[Math.min(u, MISSIONS.length - 1)];
+      this.tier = Math.min(this.g.save.tiers[this.map] ?? 0, 0);
+    }
+    if (id === 'smith') this.tab = 'buy';
+    this.open(id);
+  }
+  results(d: { r: Run; g: string }) {
+    this.res = d;
+  }
+  /** The town has loaded after a mission. */
+  arrived(id: MapId) {
+    if (this.cur) this.close(true);
+    if (id === 'town' && this.res && this.g.mode === 'town') {
+      this.shown = 0;
+      const seen = this.res;
+      setTimeout(() => {
+        if (this.res === seen && this.g.mode === 'town') {
+          this.open('results');
+          this.reveal();
+        }
+      }, 650);
+    } else if (id !== 'town') this.res = null;
+  }
+  private reveal() {
+    const n = this.res?.r.found.length ?? 0;
+    if (this.cur !== 'results' || this.shown >= n) return;
+    const it = this.res!.r.found[this.shown++];
+    this.g.snd.play(it.rar >= 4 ? 'legend' : it.rar >= 3 ? 'epic' : 'item', 0.8, 0.9 + it.rar * 0.1);
+    this.el.querySelector(`[data-n="${this.shown - 1}"]`)?.classList.add('open');
+    setTimeout(() => this.reveal(), it.rar >= 3 ? 650 : 260);
+  }
+  lost() {
+    setTimeout(() => {
+      if (this.g.mode === 'run' && this.g.allDown()) this.open('lost');
+    }, 1700);
+  }
+  private enter() {
+    const g = this.g;
+    g.enterTown();
+    this.close(true);
+    this.hud.keys();
+    $('#hud').classList.remove('hide');
+    g.snd.play('summon', 0.7, 1.2);
+    this.hud.card({ t: 'Lyktheim', s: 'Den siste lysende byen', k: 'map', c: '#ffcf7a', n: 'Velkommen' });
+    if (!g.save.unlocked)
+      setTimeout(() => {
+        if (g.mode === 'town') this.hud.say('Følg pilen til Oppdragsporten, så er vi i gang.', '#ffe08a');
+      }, 3600);
+  }
+
+  /** Opened through a friend's link: go straight to the room. */
+  invite(code: string) {
+    this.codeIn = code
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 4);
+    this.open('coop', true);
+    if (!this.g.save.seen.hero) this.open('pick', true);
+  }
+
+  // ---- actions
+  private run(s: string) {
+    const [c, a, b] = s.split(':'),
+      g = this.g,
+      v = g.save,
+      n = this.net,
+      ok = (snd = 'ui') => {
+        g.snd.play(snd);
+        store(v);
+      },
+      item = (id: string) => [...v.bag, ...Object.values(g.char.eq)].find((i) => i && i.id === +id)!;
+    switch (c) {
+      case 'close':
+        this.close();
+        return;
+      case 'open':
+        ok();
+        if (a === 'pick' && this.wait) this.wait = '';
+        this.open(a as Panel, true);
+        return;
+      case 'sel':
+        this.sel = this.sel === a ? null : /^\d+$/.test(a) ? +a : a;
+        ok('tick');
+        break;
+      case 'tab':
+        this.tab = a;
+        this.sel = null;
+        ok('tick');
+        break;
+      case 'play':
+        ok();
+        if (!v.seen.hero) {
+          this.open('pick', true);
+          return;
+        }
+        this.enter();
+        return;
+      case 'hero': {
+        v.seen.hero = true;
+        ok();
+        g.swap(a as Cls);
+        this.hud.keys();
+        if (this.cur === 'pick') {
+          if (this.back.includes('coop')) {
+            this.back = [];
+            this.open('coop', true);
+            this.back = ['title'];
+          } else this.enter();
+          return;
+        }
+        if (this.cur === 'mirror') {
+          this.close();
+          return;
+        }
+        break;
+      }
+      case 'mission':
+        this.map = a as MapId;
+        this.tier = Math.min(this.tier, v.tiers[this.map] ?? 0);
+        ok('tick');
+        break;
+      case 'tier':
+        this.tier = +a;
+        ok('tick');
+        break;
+      case 'go':
+        ok('horn');
+        this.close(true);
+        g.travel(this.map, this.tier);
+        return;
+      case 'retry':
+        if (g.run) {
+          const r = g.run;
+          this.close(true);
+          g.travel(r.map, r.tier);
+        }
+        return;
+      case 'home':
+        this.close(true);
+        g.travel('town');
+        return;
+      case 'leave':
+        n.close();
+        this.close(true);
+        g.lostHost();
+        return;
+      case 'title':
+        n.close();
+        g.toTitle();
+        this.close(true);
+        this.open('title');
+        return;
+      // co-op
+      case 'host':
+        this.wait = 'host';
+        void n.open();
+        break;
+      case 'join': {
+        const i = this.el.querySelector<HTMLInputElement>('#code');
+        this.wait = 'join';
+        void n.join(i?.value || this.codeIn);
+        break;
+      }
+      case 'quitroom':
+        n.close();
+        break;
+      case 'share': {
+        const u = `${location.origin}${location.pathname}?rom=${n.code}`;
+        if (navigator.share && g.input.mode === 'touch')
+          void navigator.share({ title: 'Slimskogen', text: `Bli med i Slimskogen! Kode ${n.code}`, url: u }).catch(() => {});
+        else
+          void navigator.clipboard
+            ?.writeText(u)
+            .then(() => {
+              this.copied = true;
+              this.draw();
+              setTimeout(() => {
+                this.copied = false;
+                if (this.cur === 'tavern' || this.cur === 'coop') this.draw();
+              }, 1600);
+            })
+            .catch(() => {});
+        return;
+      }
+      // options
+      case 'opt': {
+        const o = v.opts as unknown as Record<string, number | boolean>;
+        o[a] = b === 'x' ? !o[a] : +b;
+        if (a === 'quality') v.seen.quality = true;
+        g.settings();
+        g.snd.play('tick');
+        break;
+      }
+      case 'wipe':
+        try {
+          localStorage.removeItem('slimskogen.v2');
+          localStorage.removeItem('slimskogen.v1');
+        } catch {
+          /* nothing saved */
+        }
+        location.reload();
+        return;
+      // gear
+      case 'equip': {
+        const it = item(a),
+          old = g.char.eq[it.slot];
+        if (g.mode === 'run') return;
+        v.bag.splice(v.bag.indexOf(it), 1);
+        if (old) v.bag.push(old);
+        g.char.eq[it.slot] = it;
+        it.isNew = false;
+        g.refit();
+        this.sel = it.id;
+        ok('equip');
+        break;
+      }
+      case 'unequip': {
+        const it = item(a);
+        if (v.bag.length >= BAG || g.mode === 'run') return;
+        delete g.char.eq[it.slot];
+        v.bag.push(it);
+        g.refit();
+        ok('equip');
+        break;
+      }
+      case 'best': {
+        let n0 = 0;
+        for (const s0 of SLOTS) {
+          const cand = v.bag.filter((i) => i.slot === s0 && (!i.cls || i.cls === v.cls)).sort((x, y) => score(y) - score(x))[0],
+            now = g.char.eq[s0];
+          if (cand && (!now || score(cand) > score(now))) {
+            v.bag.splice(v.bag.indexOf(cand), 1);
+            if (now) v.bag.push(now);
+            g.char.eq[s0] = cand;
+            n0++;
+          }
+        }
+        if (n0) {
+          g.refit();
+          ok('equip');
+        } else ok('wrong');
+        break;
+      }
+      case 'melt': {
+        const it = item(a),
+          r = salvage(it);
+        v.bag.splice(v.bag.indexOf(it), 1);
+        v.gold += r.gold;
+        v.mats.gel += r.gel;
+        v.mats.core += r.core;
+        this.sel = null;
+        ok('melt');
+        break;
+      }
+      case 'meltall': {
+        for (const it of v.bag.filter((i) => i.rar <= +a && !this.better(i))) {
+          const r = salvage(it);
+          v.gold += r.gold;
+          v.mats.gel += r.gel;
+          v.mats.core += r.core;
+          v.bag.splice(v.bag.indexOf(it), 1);
+        }
+        this.sel = null;
+        ok('melt');
+        break;
+      }
+      case 'up': {
+        const it = item(a),
+          q = upCost(it);
+        if (it.up >= 10 || !this.can(q)) {
+          ok('wrong');
+          return;
+        }
+        this.pay(q);
+        it.up++;
+        if (Object.values(g.char.eq).includes(it)) g.refit();
+        ok('forge');
+        break;
+      }
+      case 'buy': {
+        const it = v.shop.items.find((i) => i?.id === +a)!,
+          p = price(it);
+        if (v.gold < p || v.bag.length >= BAG) {
+          ok('wrong');
+          return;
+        }
+        v.gold -= p;
+        v.shop.items = v.shop.items.map((i) => (i === it ? null! : i));
+        it.isNew = true;
+        v.bag.push(it);
+        this.tab = 'buy';
+        this.sel = it.id;
+        ok('buy');
+        break;
+      }
+      case 'restock': {
+        const p = this.restock;
+        if (v.gold < p) {
+          ok('wrong');
+          return;
+        }
+        v.gold -= p;
+        v.shop.items = [];
+        this.sel = null;
+        ok('buy');
+        break;
+      }
+      // skills
+      case 'rank': {
+        const d = ABILITIES[a],
+          r = g.char.ranks[a] ?? 0,
+          p = rankCost(d, r);
+        if (v.gold < p || r >= RANK_MAX || g.char.lvl < d.lvl) {
+          ok('wrong');
+          return;
+        }
+        v.gold -= p;
+        g.char.ranks[a] = r + 1;
+        if (!r) {
+          const e = g.char.slots.indexOf('');
+          if (e >= 0) g.char.slots[e] = a;
+        }
+        g.recalc();
+        this.hud.keys();
+        ok(r ? 'forge' : 'level');
+        break;
+      }
+      case 'slot': {
+        const i = +b,
+          sl = g.char.slots,
+          w = sl.indexOf(a);
+        if (w >= 0) sl[w] = sl[i];
+        sl[i] = a;
+        this.hud.keys();
+        ok('equip');
+        break;
+      }
+      case 'talent': {
+        const [bi, ni] = [+a, +b],
+          br = TALENTS[v.cls][bi],
+          nd = br.nodes[ni],
+          t = g.char.talents;
+        this.sel = `${bi}.${ni}`;
+        if (this.points > 0 && nodeOpen(br, ni, t) && (t[nd.id] ?? 0) < nd.max) {
+          t[nd.id] = (t[nd.id] ?? 0) + 1;
+          g.recalc();
+          ok('level');
+        } else ok('wrong');
+        break;
+      }
+      case 'reset':
+        g.char.talents = {};
+        g.recalc();
+        ok('melt');
+        break;
+    }
+    this.draw();
+  }
+  private can(q: Record<string, number>) {
+    const v = this.g.save;
+    return v.gold >= q.gold && v.mats.gel >= q.gel && v.mats.core >= q.core;
+  }
+  private pay(q: Record<string, number>) {
+    const v = this.g.save;
+    v.gold -= q.gold;
+    v.mats.gel -= q.gel;
+    v.mats.core -= q.core;
+  }
+  private better(it: Item) {
+    const e = this.g.char.eq[it.slot];
+    return (!it.cls || it.cls === this.g.save.cls) && (!e || score(it) > score(e) * 1.01);
+  }
+  get points() {
+    const c = this.g.char;
+    return c.lvl - 1 - spent(this.g.save.cls, c.talents);
+  }
+  private get restock() {
+    return 30 + this.g.char.lvl * 12;
+  }
+  private stock() {
+    const v = this.g.save;
+    if (!v.shop.items.some(Boolean)) {
+      const kinds: Slot[] = ['sword', 'chest', 'helm', 'gloves', 'boots', 'amulet'];
+      v.shop.items = kinds.map((slot, i) =>
+        rollItem(this.g.char.lvl + (i < 2 ? 1 : 0), 0.5, { cls: v.cls, slot, minRar: i === v.shop.seed % 6 ? 2 : 1 }),
+      );
+      v.shop.seed++;
+      store(v);
+    }
+    return v.shop.items;
+  }
+
+  // ---- drawing
+  draw() {
+    const e = this.el,
+      p = this.cur;
+    e.classList.toggle('hide', !p);
+    if (!p) {
+      e.innerHTML = '';
+      return;
+    }
+    const old = e.querySelector('.bd')?.scrollTop ?? 0,
+      was = e.dataset.p === p,
+      act = (document.activeElement as HTMLElement | null)?.dataset?.do,
+      head = this.closable;
+    e.dataset.p = p;
+    const v = this.g.save;
+    if (p === 'title') e.innerHTML = this.title();
+    else
+      e.innerHTML = `<div class="back"><section class="pan p-${p}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'Dere kom dere hjem' : 'Du kom deg hjem') : (TITLES[p] ?? 'Velg helten din')}</h2>${['smith', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(['gel', 'core', 'herb'] as Mat[]).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
+    const bd = e.querySelector('.bd');
+    if (bd && was) {
+      bd.scrollTop = old;
+      if (act)
+        (bd.querySelector<HTMLElement>(`[data-do="${act}"]`) ?? e.querySelector<HTMLElement>(`[data-do="${act}"]`))?.focus({
+          preventScroll: true,
+        });
+    }
+  }
+  private body(p: Panel): string {
+    switch (p) {
+      case 'pick':
+      case 'mirror':
+        return this.heroes();
+      case 'coop':
+      case 'tavern':
+        return this.room();
+      case 'options':
+        return this.options();
+      case 'help':
+        return this.help();
+      case 'pause':
+        return this.pause();
+      case 'portal':
+        return this.quests();
+      case 'smith':
+        return this.smith();
+      case 'runes':
+        return this.runes();
+      case 'mentor':
+        return this.mentor();
+      case 'bag':
+        return this.bag();
+      case 'results':
+        return this.result();
+      case 'lost':
+        return this.lostBody();
+      case 'reset':
+        return `<p>Begge heltene, alt utstyr og alle fremskritt på denne enheten blir borte. Det kan ikke angres.</p><div class="row">${btn('wipe', 'Ja, slett alt', { c: 'bad' })}${btn('close', 'Behold spillet mitt', { c: 'main' })}</div>`;
+      default:
+        return '';
+    }
+  }
+  private title() {
+    const s = this.g.save,
+      c = s.chars[s.cls];
+    return `<div class="title"><h1><small>Lyktene i</small>Slimskogen</h1><nav>${btn('play', s.seen.hero ? `Fortsett<small>${CLASS[s.cls].n}, nivå ${c.lvl}</small>` : 'Spill', { c: 'main' })}${btn('open:coop', 'Spill sammen')}${btn('open:options', 'Innstillinger')}${btn('open:help', 'Slik spiller du')}</nav><footer>Fem mørke kart. Fem bosser. Én til fire spillere.</footer></div>`;
+  }
+  private heroes() {
+    const g = this.g;
+    return `<div class="heroes">${(['knight', 'mage'] as Cls[])
+      .map((c) => {
+        const ch = g.save.chars[c],
+          on = this.cur === 'mirror' && c === g.save.cls;
+        return `<button data-do="hero:${c}" class="hero ${on ? 'on' : ''}"><img src="${this.pic(c)}" alt=""><b>${CLASS[c].n}</b><em>${ch.lvl > 1 ? `Nivå ${ch.lvl}` : CLASS[c].t}</em><p>${CLASS[c].d}</p><span class="abs">${ch.slots.map((a) => (a ? img(a) : '')).join('')}${img(ULT[c])}</span></button>`;
+      })
+      .join(
+        '',
+      )}</div><p class="dim">${this.cur === 'mirror' ? 'Gull, materialer og sekk deles mellom heltene. Nivå, evner og talenter har de hver for seg.' : 'Du kan bytte helt når som helst ved Speilet i byen.'}</p>`;
+  }
+  private pic(c: Cls) {
+    const g = this.g,
+      eq = g.save.chars[c].eq;
+    return portrait(g.pipe, c, gearOf(eq, c), `p${c}${SLOTS.map((s) => eq[s]?.id ?? 0).join()}`);
+  }
+  private room() {
+    const n = this.net,
+      g = this.g,
+      s = n.state,
+      name = `<label class="fld">Navnet ditt<input id="name" value="${esc(g.save.name)}" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false"></label>`,
+      err = n.error ? `<p class="err">${n.error}</p>` : '';
+    if (s === 'open' || s === 'joined')
+      return `${name}<div class="code"><small>${s === 'open' ? 'Romkoden din' : 'Du er med i rommet'}</small><b>${n.code}</b>${s === 'open' ? btn('share', this.copied ? 'Lenken er kopiert' : g.input.mode === 'touch' ? 'Del lenken' : 'Kopier lenken', { c: 'main' }) : ''}</div><ul class="mates">${[...g.heroes.values()].map((h) => `<li>${img(h.cls === 'mage' ? 'staff' : 'attack')}<b>${esc(h.name)}</b><span>${CLASS[h.cls].n}, nivå ${h.lvl}</span></li>`).join('')}</ul><p class="dim">${s === 'open' ? 'Vennen din åpner lenken eller skriver koden. Fiender og bosser tilpasser seg antall spillere, og alle får sin egen loot.' : `Verten velger oppdrag i porten.${n.ping ? ` Forsinkelse ${n.ping} ms.` : ''}`}</p>${btn('quitroom', s === 'open' ? 'Lukk rommet' : 'Forlat rommet')}`;
+    if (s === 'opening' || s === 'joining') return `<p class="wait">${s === 'opening' ? 'Åpner et rom' : `Kobler til ${n.code}`} …</p>`;
+    return `${err}${name}<div class="two"><div><h3>Lag et rom</h3><p class="dim">Du får en kode på fire bokstaver som du deler med opptil tre venner.</p>${btn('host', 'Åpne rom', { c: 'main' })}</div><div><h3>Bli med en venn</h3><label class="fld">Romkode<input id="code" value="${esc(this.codeIn)}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>${btn('join', 'Bli med')}</div></div><button class="mini" data-do="open:${g.mode === 'title' ? 'pick' : 'mirror'}">${img(g.save.cls === 'mage' ? 'staff' : 'attack')}Du spiller ${CLASS[g.save.cls].n.toLowerCase()}. Bytt helt</button><p class="dim">Best sammen: magikeren fryser, tenner og lader fiendene. Ridderen slår til og utløser alt på én gang.</p>`;
+  }
+  private options() {
+    const o = this.g.save.opts,
+      sl = (k: 'music' | 'sfx' | 'shake', t: string) =>
+        `<label class="opt">${t}<span><input type="range" min="0" max="1" step="0.05" value="${o[k]}" data-opt="${k}"><u>${Math.round(o[k] * 100)} %</u></span></label>`,
+      seg = (k: 'quality' | 'lines', t: string, l: string[]) =>
+        `<div class="opt">${t}<span class="seg">${l.map((q, i) => btn(`opt:${k}:${i}`, q, { c: o[k] === i ? 'on' : '' })).join('')}</span></div>`,
+      tg = (k: 'numbers' | 'buzz' | 'auto', t: string) =>
+        `<div class="opt">${t}<span class="seg">${btn(`opt:${k}:x`, o[k] ? 'På' : 'Av', { c: o[k] ? 'on' : '' })}</span></div>`;
+    return `${sl('music', 'Musikk')}${sl('sfx', 'Lydeffekter')}${seg('lines', 'Pikselstørrelse', ['Grov', 'Middels', 'Fin', 'Finest'])}${seg('quality', 'Lys og skygger', ['Enkel', 'God', 'Full'])}<p class="dim">Hakker spillet, velg grovere piksler først.</p>${sl('shake', 'Kameraristing')}${tg('numbers', 'Skadetall')}${tg('auto', 'Slå automatisk når du står nær (mobil)')}${tg('buzz', 'Vibrasjon')}<div class="row">${btn('open:reset', 'Slett lagret spill')}</div>`;
+  }
+  private help() {
+    const m = this.g.input.mode,
+      K =
+        m === 'touch'
+          ? [
+              ['Venstre tommel', 'Gå'],
+              ['Stor knapp', 'Slå. Hold inne for kombo'],
+              ['Pilen', 'Byks. Du kan ikke skades midt i bykset'],
+              ['Evneknappene', 'Trykk for å sikte selv, eller dra for å velge retning'],
+              ['Flasken', 'Drikk. Bruker tre månegress'],
+            ]
+          : m === 'pad'
+            ? [
+                ['Venstre spak', 'Gå'],
+                ['X eller LT', 'Slå'],
+                ['A', 'Byks'],
+                ['RB, B, Y', 'Evner. Høyre spak sikter'],
+                ['RT', 'Den store evnen'],
+                ['LB', 'Drikk'],
+                ['Opp på krysset', 'Bruk'],
+              ]
+            : [
+                ['WASD', 'Gå'],
+                ['Venstre musknapp', 'Slå. Hold inne for kombo'],
+                ['Mellomrom eller høyreklikk', 'Byks. Du kan ikke skades midt i bykset'],
+                ['Q, E, R', 'Evner'],
+                ['F', 'Den store evnen'],
+                ['C', 'Drikk. Bruker tre månegress'],
+                ['G', 'Bruk'],
+                ['I', 'Utstyr'],
+                ['T', 'Si noe til laget'],
+              ];
+    return `<dl class="keys">${K.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><h3>Samspill</h3><p>Magi legger en tilstand på fienden. Et slag med stål utløser den. Det virker alene også, men gjør 50 % mer når to spillere samarbeider.</p><ul class="syn">${Object.values(
+      SYNERGY,
+    )
+      .map((s) => `<li><b style="color:${s.col}">${s.name.replace('!', '')}</b> ${s.text}</li>`)
+      .join(
+        '',
+      )}</ul><h3>For deg som vil bli god</h3><ul class="tips"><li>Byks i siste øyeblikk for <b>Perfekt</b>. Tiden bremser, og bykset kommer tilbake.</li><li>Trykk slag på nytt idet forrige slag treffer. Fem på rad gir full flyt og raskere angrep.</li><li>Varier angrepene. Høyere stil gir mer gull og bedre loot.</li><li>Klar en bølge uten å bli truffet, så dukker det opp en kiste.</li><li>De røde altrene gjør neste bølge farligere, med mer loot.</li><li>Fiender kan treffe hverandre inn i lava, vann og egne bomber.</li></ul>`;
+  }
+  private pause() {
+    const g = this.g,
+      run = g.mode === 'run',
+      guest = !g.isHost;
+    return `<nav class="col">${btn('close', 'Fortsett', { c: 'main' })}${run ? '' : btn('open:bag', 'Utstyr')}${btn('open:options', 'Innstillinger')}${btn('open:help', 'Slik spiller du')}${run ? (guest ? btn('leave', 'Forlat laget') : btn('home', 'Avbryt og dra hjem')) : btn('title', 'Hovedmeny')}</nav>${run && g.coop ? '<p class="dim">Kampen går videre mens du ser på dette.</p>' : ''}`;
+  }
+  private quests() {
+    const s = this.g.save,
+      d = MAPS[this.map],
+      open = (i: number) => i <= s.unlocked,
+      top = s.tiers[this.map] ?? 0,
+      tiers = Math.min(TIERS.length, top + 1),
+      b = s.best[`${this.map}${this.tier}`],
+      lv = d.lvl + this.tier * 8,
+      hard = lv - this.g.char.lvl;
+    return `<div class="quest"><ol>${MISSIONS.map((id, i) => {
+      const m = MAPS[id],
+        t = s.tiers[id] ?? 0;
+      return `<li><button data-do="mission:${id}" class="${id === this.map ? 'on' : ''}" ${open(i) ? '' : 'disabled'} style="--c:${m.colour}"><i>${open(i) ? i + 1 : img('lock')}</i><b>${open(i) ? m.name : '???'}</b><small>${open(i) ? (t ? `${'★'.repeat(Math.min(5, t))} Klart` : 'Nytt') : 'Klar kartet før'}</small></button></li>`;
+    }).join(
+      '',
+    )}</ol><div class="info" style="--c:${d.colour}"><div class="view v-${this.map}"><h3>${d.name}</h3><span>${d.sub}</span></div><p>${d.story}</p><p class="stat"><span>${img('skull')}${d.bossName}</span><span>${img('attack')}${d.waves} bølger</span><span class="${hard > 4 ? 'dn' : ''}">Nivå ${lv}</span>${b ? `<span>${img('clock')}${time(b.t)}, karakter ${b.g}</span>` : ''}</p>${tiers > 1 ? `<div class="seg tiers">${Array.from({ length: tiers }, (_, i) => btn(`tier:${i}`, TIERS[i], { c: this.tier === i ? 'on' : '' })).join('')}</div>` : ''}${hard > 4 ? '<p class="err">Dette blir tøft. Smeden og læremesteren kan hjelpe deg først.</p>' : ''}${this.host ? btn('go', this.g.coop ? `Dra sammen (${this.g.heroes.size})` : 'Dra ut', { c: 'main' }) : '<p class="dim">Verten velger oppdraget.</p>'}</div></div>`;
+  }
+
+  // ---- items
+  private cell(it: Item | undefined, slot: Slot | null, o: { hide?: boolean; act?: string } = {}) {
+    if (!it) return `<div class="sl e">${slot ? `<img src="${icon(slot)}" alt="">` : ''}</div>`;
+    const g = this.g,
+      c = RARITY[it.rar].col;
+    return `<button class="sl r${it.rar} ${this.sel === it.id ? 'sel' : ''} ${o.hide ? 'mys' : ''}" style="--c:${c}" data-do="${o.act ?? 'sel'}:${it.id}" aria-label="${o.hide ? 'Ukjent' : esc(it.name)}"><img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="">${o.hide ? '' : `${it.up ? `<s>+${it.up}</s>` : ''}${it.isNew ? '<em></em>' : ''}${!Object.values(g.char.eq).includes(it) && this.better(it) ? '<u></u>' : ''}`}</button>`;
+  }
+  private detail(it: Item, acts: string, vs = true) {
+    const g = this.g,
+      e = g.char.eq[it.slot],
+      cmp = vs && e && e !== it,
+      keys = [...new Set([...Object.keys(it.stats), ...(cmp ? Object.keys(e.stats) : [])])] as Stat[],
+      other = it.cls && it.cls !== g.save.cls;
+    return `<div class="det" style="--c:${RARITY[it.rar].col}"><img src="${itemIcon(g.pipe, it, g.save.cls)}" alt=""><div><h3>${esc(it.name)}${it.up ? ` +${it.up}` : ''}</h3><small>${kindOf(it)}, nivå ${it.lvl}${other ? `. Bare for ${CLASS[it.cls!].n.toLowerCase()}` : ''}</small><ul>${keys
+      .map((k) => {
+        const a = statOf(it, k),
+          d = cmp ? a - statOf(e, k) : 0;
+        return `<li>${a ? `+${num(a)} ${STAT_NAME[k]}` : `<s>${STAT_NAME[k].replace('% ', '')}</s>`}${Math.abs(d) > 0.05 ? ` <i class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${num(Math.abs(d))}</i>` : ''}</li>`;
+      })
+      .join(
+        '',
+      )}</ul>${it.uniq ? `<p class="uniq">${UNIQUE[it.uniq].text}</p>` : ''}${cmp ? `<p class="dim">Sammenlignet med ${esc(e.name)}${e.up ? ` +${e.up}` : ''}${e.uniq ? `. ${UNIQUE[e.uniq].text}` : ''}</p>` : ''}<div class="row">${acts}</div></div></div>`;
+  }
+  private bag() {
+    const g = this.g,
+      s = g.save,
+      run = g.mode === 'run',
+      it = [...s.bag, ...Object.values(g.char.eq)].find((i) => i && i.id === this.sel),
+      worn = it && Object.values(g.char.eq).includes(it),
+      S = sheet(g.char, s.cls),
+      hide = (i: Item) => run && !!g.run?.found.includes(i),
+      a = S.s;
+    const act = !it
+      ? ''
+      : run
+        ? '<p class="dim">Du kan bytte utstyr når du er tilbake i byen.</p>'
+        : worn
+          ? btn(`unequip:${it.id}`, 'Ta av')
+          : `${btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !!it.cls && it.cls !== s.cls })}${btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`)}`;
+    for (const i of s.bag) if (i.isNew && !run && i.id === this.sel) i.isNew = false;
+    return `<div class="gear"><div class="doll"><div>${SLOTS.slice(0, 3)
+      .map((q) => this.cell(g.char.eq[q], q))
+      .join('')}</div><img src="${this.pic(s.cls)}" alt=""><div>${SLOTS.slice(3)
+      .map((q) => this.cell(g.char.eq[q], q))
+      .join(
+        '',
+      )}</div></div><dl class="sheet"><dt>Liv</dt><dd>${S.hp}</dd><dt>Skade</dt><dd>${num(a.dmg)}</dd><dt>Rustning</dt><dd>${Math.round(a.armor)}</dd><dt>Kritisk</dt><dd>${Math.round(a.crit)} %</dd><dt>Evneskade</dt><dd>+${Math.round(a.power)} %</dd><dt>Synergi</dt><dd>+${Math.round(a.syn)} %</dd><dt>Angrepsfart</dt><dd>+${Math.round(a.speed)} %</dd><dt>Nedkjøling</dt><dd>${a.cdr >= 0.5 ? '−' : ''}${Math.round(a.cdr)} %</dd></dl></div>${it ? (hide(it) ? '<div class="det"><p>Mørket skjuler hva dette er. Bær det hjem til byen for å se det skikkelig.</p></div>' : this.detail(it, act)) : ''}<div class="bar2"><b>Sekk</b><span>${s.bag.length} av ${BAG}</span>${run ? '' : btn('best', 'Ta på det beste')}${run ? '' : btn('meltall:1', 'Smelt vanlig og magisk')}</div><div class="grid">${[
+      ...s.bag,
+    ]
+      .sort((x, y) => y.rar - x.rar || score(y) - score(x))
+      .map((i) => this.cell(i, null, { hide: hide(i) }))
+      .join('')}${Array.from({ length: Math.max(0, 14 - s.bag.length) }, () => '<div class="sl e"></div>').join('')}</div>`;
+  }
+  private smith() {
+    const g = this.g,
+      s = g.save,
+      T = this.tab,
+      tabs = `<div class="tabs">${[
+        ['buy', 'Kjøp'],
+        ['up', 'Forbedre'],
+        ['melt', 'Smelt om'],
+      ]
+        .map(([k, t]) => btn(`tab:${k}`, t, { c: T === k ? 'on' : '' }))
+        .join('')}</div>`,
+      all = [...Object.values(g.char.eq), ...s.bag].filter(Boolean) as Item[],
+      it = [...all, ...(T === 'buy' ? this.stock() : [])].find((i) => i && i.id === this.sel);
+    if (T === 'buy') {
+      const st = this.stock();
+      return `${tabs}<div class="shop">${st.map((i) => (i ? `<button data-do="sel:${i.id}" class="ware ${this.sel === i.id ? 'on' : ''}" style="--c:${RARITY[i.rar].col}"><img src="${itemIcon(g.pipe, i, s.cls)}" alt=""><b>${esc(i.name)}</b><small>${SLOT_NAME[i.slot]}${this.better(i) ? ' <i class="up">bedre</i>' : ''}</small><span class="cost ${s.gold < price(i) ? 'dn' : ''}">${img('coin')}${price(i)}</span></button>` : '<div class="ware sold">Solgt</div>')).join('')}</div>${it ? this.detail(it, st.includes(it) ? btn(`buy:${it.id}`, `Kjøp ${cost({ gold: price(it) })}`, { c: 'main', off: s.gold < price(it) || s.bag.length >= BAG }) : Object.values(g.char.eq).includes(it) ? '<p class="up">Du har den på.</p>' : btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !!it.cls && it.cls !== s.cls })) : '<p class="dim">Trykk på en vare for å se den nærmere. Nye varer kommer når du klarer et oppdrag.</p>'}<div class="row">${btn('restock', `Hent nye varer ${cost({ gold: this.restock })}`, { off: s.gold < this.restock })}</div>`;
+    }
+    const up = T === 'up',
+      list = up ? all : s.bag,
+      q = it && upCost(it);
+    return `${tabs}<p class="dim">${up ? 'Hvert steg gir 12 % mer av alt på gjenstanden. Opptil +10.' : 'Få igjen gull, gelé og kjerner for det du ikke trenger.'}</p>${it ? this.detail(it, up ? (it.up >= 10 ? '<p class="up">Den kan ikke bli bedre.</p>' : btn(`up:${it.id}`, `Forbedre til +${it.up + 1} ${cost(q!)}`, { c: 'main', off: !this.can(q!) })) : btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`, { c: 'main' }), !up) : ''}<div class="grid">${list.map((i) => this.cell(i, null)).join('') || '<p class="dim">Sekken er tom.</p>'}</div>${up ? '' : `<div class="row">${btn('meltall:0', 'Smelt alt vanlig')}${btn('meltall:1', 'Smelt vanlig og magisk')}</div>`}<p class="dim">${Object.values(MAT_NAME).slice(0, 2).join(' og ').toLowerCase()} finner du på fiendene.</p>`;
+  }
+  private runes() {
+    const g = this.g,
+      c = g.char,
+      s = g.save,
+      S = sheet(c, s.cls),
+      row = (a: AbilityDef) => {
+        const r = c.ranks[a.id] ?? 0,
+          on = c.slots.indexOf(a.id),
+          p = rankCost(a, r),
+          low = c.lvl < a.lvl,
+          ult = a.cd === 0;
+        return `<li class="${on >= 0 || ult ? 'on' : ''} ${r || ult ? '' : 'no'}">${img(a.id)}<div><b>${a.name}</b>${ult ? '<small>Den store evnen</small>' : `<small>${num(cooldown(a.id, Math.max(1, r), S.s.cdr))} s nedkjøling${r ? `, ${Math.round(a.mul * rankMul(r) * 100)} % skade` : ''}</small>`}<p>${a.text}${a.combo ? ` <em>${a.combo}</em>` : ''}</p><span class="pips">${ult ? '' : Array.from({ length: RANK_MAX }, (_, i) => `<i class="${i < r ? 'f' : ''}"></i>`).join('')}</span></div><div class="act">${ult ? '' : `${r >= RANK_MAX ? '<small>Mestret</small>' : low ? `<small>Fra nivå ${a.lvl}</small>` : btn(`rank:${a.id}`, `${r ? 'Styrk' : 'Lær'} ${cost({ gold: p })}`, { off: s.gold < p, c: r ? '' : 'main' })}${r ? `<span class="slots">${[0, 1, 2].map((i) => btn(`slot:${a.id}:${i}`, `${i + 1}`, { c: on === i ? 'on' : '' })).join('')}</span>` : ''}`}</div></li>`;
+      };
+    return `<p class="dim">Velg hvilke tre evner du tar med ved å sette dem i plass 1, 2 og 3.</p><ul class="abil">${abilitiesOf(s.cls).map(row).join('')}${row(ABILITIES[ULT[s.cls]])}</ul>`;
+  }
+  private mentor() {
+    const g = this.g,
+      t = g.char.talents,
+      P = this.points,
+      B = TALENTS[g.save.cls],
+      [bi, ni] = typeof this.sel === 'string' ? this.sel.split('.').map(Number) : [-1, -1],
+      nd = B[bi]?.nodes[ni],
+      c = g.char;
+    return `<div class="bar2"><b class="${P > 0 ? 'up' : ''}">${P > 0 ? `${P} poeng å bruke` : 'Ingen ledige poeng'}</b><span>Nivå ${c.lvl}, ${Math.round((c.xp / xpNeed(c.lvl)) * 100)} % til neste</span>${btn('reset', 'Start treet på nytt (gratis)', { off: !spent(g.save.cls, t) })}</div><div class="tree">${B.map(
+      (b, i) =>
+        `<div style="--c:${b.col}"><h3>${b.name}<small>${branchSpent(b, t)}</small></h3>${b.nodes
+          .map((n, j) => {
+            const r = t[n.id] ?? 0,
+              o = nodeOpen(b, j, t);
+            return `<button data-do="talent:${i}:${j}" class="${o ? 'o' : ''} ${r ? 'h' : ''} ${r >= n.max ? 'm' : ''} ${bi === i && ni === j ? 'sel' : ''}" aria-label="${n.name}">${img(TALENT_ICON[n.id] ?? 'star')}<span>${n.name}</span><small>${r}/${n.max}</small></button>`;
+          })
+          .join('')}</div>`,
+    ).join(
+      '',
+    )}</div><div class="det thin">${nd ? `<div><h3>${nd.name}</h3><p>${nd.text}.</p>${nodeOpen(B[bi], ni, t) ? '' : `<p class="dim">Bruk ${ni * 2} poeng i ${B[bi].name} først.</p>`}</div>` : '<p class="dim">Du får ett poeng for hvert nivå. Trykk på et talent for å lære det. Nederst i hver gren ligger de som endrer hvordan du spiller.</p>'}</div>`;
+  }
+  private result() {
+    const { r, g } = this.res!,
+      it = r.found.find((i) => i.id === this.sel),
+      own = it && this.g.save.bag.includes(it),
+      S = this.g.save,
+      d = MAPS[r.map],
+      rows: [string, string][] = [
+        ['Tid', time(r.t)],
+        ['Beseiret', `${r.kills}`],
+        ['Samspill', `${r.syn}`],
+        ['Perfekte byks', `${r.perfect}`],
+        ['Treff tatt', `${r.hurt}`],
+        ['Beste stil', STYLE[r.style] || 'Ingen'],
+        ['Gull', `+${r.gold}`],
+        ['Erfaring', `+${r.xp}${this.g.char.lvl > r.lvl0 ? `, nivå ${this.g.char.lvl}!` : ''}`],
+      ];
+    return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${r.found.length ? `<div class="bar2"><b>Dette fant du</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !!it.cls && it.cls !== S.cls }) + btn(`melt:${it.id}`, `Smelt om ${cost(salvage(it))}`)) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
+  }
+  private lostBody() {
+    const g = this.g;
+    return `<p>Bølge ${Math.max(1, g.wave)} av ${g.waveMax || g.map.def.waves}. Du beholder gull, erfaring og alt du fant.</p>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? btn('retry', 'Prøv igjen', { c: 'main' }) + btn('home', 'Til Lyktheim') : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
+  }
+}

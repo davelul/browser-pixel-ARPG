@@ -1,0 +1,1014 @@
+import * as THREE from 'three';
+import { WATER_Y } from '../engine/globals';
+import { angDiff, clamp, damp, rnd, smooth } from '../engine/util';
+import type { Haz } from '../combat/hazards';
+import type { Fx } from '../fx/fx';
+import { heightAt, waterDepth } from '../world/terrain';
+import type { GameMap } from '../world/world';
+import { Jelly, Jointed, type Body } from './bodies';
+import { BOSSES, MODELS, type Motion } from './models';
+
+export interface HeroRef {
+  id: number;
+  pos: THREE.Vector3;
+  alive: boolean;
+  aggro: number;
+  vel: THREE.Vector3;
+}
+export interface PropRef {
+  id: number;
+  kind: string;
+  pos: THREE.Vector3;
+  s: number;
+  r: number;
+  hits: number;
+}
+export type Affix = 'rask' | 'splitt' | 'vern' | '';
+export const AFFIX: Record<Exclude<Affix, ''>, { name: string; col: string }> = {
+  rask: { name: 'Rask', col: '#7fe6ff' },
+  splitt: { name: 'Eksplosiv', col: '#ff9a4a' },
+  vern: { name: 'Beskyttet', col: '#c8a8ff' },
+};
+export interface SpawnOpts {
+  scale?: number;
+  affix?: Affix;
+  fx?: number;
+  fz?: number;
+  drop?: boolean;
+  lvl?: number;
+}
+/** What monsters may ask of the world. Only the host runs their brains. */
+export interface Arena {
+  n: number;
+  tier: number;
+  heroes: HeroRef[];
+  enemies: Enemy[];
+  map: GameMap;
+  fx: Fx;
+  props: PropRef[];
+  cast(h: Haz): void;
+  cancel(src: number): void;
+  spawn(kind: string, x: number, z: number, o?: SpawnOpts): Enemy;
+  sound(n: string, v?: number, p?: number): void;
+  token(e: Enemy): boolean;
+  addProp(kind: string, x: number, z: number, s?: number): PropRef;
+  setProp(id: number, s: number): void;
+  dropProps(kind?: string): void;
+  say(t: string, c?: string): void;
+  seed: number;
+  stagger(e: Enemy, t: number): void;
+}
+export type Brain = Generator<number | void, void, void>;
+export type Gore = 'goo' | 'bone' | 'magma' | 'void' | 'spore' | 'mist';
+export interface EnemyDef {
+  name: string;
+  hp: number;
+  dmg: number;
+  speed: number;
+  xp: number;
+  loot: number;
+  r: number;
+  h: number;
+  goo: string;
+  gore: Gore;
+  jelly?: [string, string, string];
+  fly?: boolean;
+  boss?: boolean;
+  brain: (e: Enemy, w: Arena) => Brain;
+}
+
+const GRAV = 14,
+  GATES = [0.75, 0.5, 0.25];
+let nextId = 1;
+export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive'];
+
+export class Enemy {
+  id = nextId++;
+  body: Body;
+  def: EnemyDef;
+  hp: number;
+  max: number;
+  pos = new THREE.Vector3();
+  vel = new THREE.Vector3();
+  want = new THREE.Vector2();
+  r: number;
+  scale: number;
+  face = 0;
+  y = 0;
+  vy = 0;
+  air = false;
+  dead = false;
+  host = true;
+  an = '';
+  at = 9;
+  wd = 0.01;
+  ac = 0;
+  private brain: Brain | null = null;
+  private sleep = 0;
+  dt = 0;
+  private walk = rnd(1);
+  private mv = 0;
+  private seed = rnd(9);
+  private last = new THREE.Vector3();
+  private time = rnd(9);
+  private airK = 0;
+  // status: seconds left, plus who caused it for team combos
+  burn = 0;
+  burnDps = 0;
+  chill = 0;
+  frozen = 0;
+  shock = 0;
+  sunder = 0;
+  stun = 0;
+  slow = 0;
+  vuln = 0;
+  shield = 0;
+  solid = 0;
+  by: Record<string, number> = {};
+  comboCd = 0;
+  hidden = false;
+  ghost = 0;
+  attacking = 0;
+  cd = rnd(0.2, 1.1);
+  taunt = -1;
+  tauntT = 0;
+  ailT = 0;
+  /** Extra numbers a boss shares with every screen, such as the angle of a beam. */
+  x: number[] = [];
+  phase = 0;
+  born = 0;
+  hold = 0;
+  nodrop = false;
+  private threat: Record<number, number> = {};
+  private snaps: { t: number; x: number; y: number; z: number; f: number }[] = [];
+
+  constructor(
+    public kind: string,
+    x: number,
+    z: number,
+    public lvl: number,
+    n: number,
+    scale = 1,
+    public affix: Affix = '',
+  ) {
+    const d = (this.def = ENEMIES[kind]),
+      el = affix ? 1.32 : 1;
+    this.scale = scale * el;
+    this.r = d.r * this.scale;
+    this.max = this.hp =
+      d.hp *
+      Math.pow(1.135, lvl - 1) *
+      (d.boss ? 1.3 * (1 + 0.75 * (n - 1)) : 1.2 * (1 + 0.3 * (n - 1)) * scale * scale) *
+      (affix ? 3.4 : 1);
+    this.pos.set(x, heightAt(x, z), z);
+    this.last.copy(this.pos);
+    this.body = d.jelly ? new Jelly(...d.jelly, !!d.boss) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
+    this.body.mesh.position.copy(this.pos);
+  }
+  get dmg() {
+    return this.def.dmg * (1.15 + (this.lvl - 1) * 0.15) * (this.affix ? 1.3 : 1);
+  }
+  get fast() {
+    return this.affix === 'rask' ? 1.5 : 1;
+  }
+  get top() {
+    return this.pos.y + this.def.h * this.scale;
+  }
+  /** Off the board: burrowed, falling in, or not yet arrived. */
+  get away() {
+    return this.hidden || this.dead;
+  }
+  get combat() {
+    return (this.frozen > 0 && !this.def.boss) || this.stun > 0;
+  }
+  /** A boss cannot be burned past a phase until its riddle is solved. */
+  get floor() {
+    return this.def.boss && this.phase < 3 ? GATES[this.phase] * this.max : 0;
+  }
+  get due() {
+    return !!this.def.boss && this.phase < 3 && this.hp <= this.floor + 0.5;
+  }
+
+  aggroBy(p: number, d: number) {
+    this.threat[p] = (this.threat[p] ?? 0) + d;
+  }
+
+  // ---- verbs used by brains
+  act(an: string, wind = 0.01) {
+    this.an = an;
+    this.at = 0;
+    this.wd = wind;
+    this.ac = (this.ac + 1) % 200;
+  }
+  go(a: number, sp = 1) {
+    const s = this.def.speed * sp * this.fast;
+    this.want.set(Math.sin(a) * s, Math.cos(a) * s);
+  }
+  halt() {
+    this.want.set(0, 0);
+  }
+  look(x: number, z: number, k = 9) {
+    this.face += angDiff(Math.atan2(x - this.pos.x, z - this.pos.z), this.face) * damp(k, this.dt);
+  }
+  leap(x: number, z: number, T: number) {
+    this.vel.set((x - this.pos.x) / T, 0, (z - this.pos.z) / T);
+    this.vy = (GRAV * T) / 2;
+    this.air = true;
+    this.y = Math.max(this.y, 0.02);
+  }
+  dist(p: { x: number; z: number }) {
+    return Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+  }
+  ang(p: { x: number; z: number }) {
+    return Math.atan2(p.x - this.pos.x, p.z - this.pos.z);
+  }
+  target(w: Arena): HeroRef | null {
+    if (this.tauntT > 0) {
+      const t = w.heroes.find((h) => h.id === this.taunt);
+      if (t) return t;
+    }
+    let b: HeroRef | null = null,
+      s = 1e9;
+    for (const h of w.heroes) {
+      const d = this.dist(h.pos) - h.aggro - Math.min(3, ((this.threat[h.id] ?? 0) / this.max) * 5);
+      if (d < s) {
+        s = d;
+        b = h;
+      }
+    }
+    return b;
+  }
+
+  /** How much of a hit gets through. Colour tells the player why. */
+  resist(el: string, dx: number, dz: number): [number, string] {
+    if (this.shield > 0) return [0.08, 'BESKYTTET'];
+    let k = this.vuln > 0 ? 2 : 1;
+    if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'TÅKE'];
+    if (this.kind === 'golem' && !this.combat && this.an !== 'stun' && dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35)
+      return [0.35 * k, 'PANSER'];
+    if (this.kind === 'smith' && this.vuln <= 0) k *= 0.6;
+    return [k, ''];
+  }
+
+  update(dt: number, w: Arena, now: number) {
+    this.dt = dt;
+    this.born += dt;
+    this.time += dt;
+    if (this.host) this.simulate(dt, w);
+    else this.follow(dt, now);
+    // ---- shared presentation
+    this.at += this.combat ? 0 : dt;
+    const p = this.pos,
+      dx = p.x - this.last.x,
+      dz = p.z - this.last.z,
+      sp = Math.hypot(dx, dz) / Math.max(dt, 1e-3);
+    this.last.copy(p);
+    this.mv += (clamp(sp / Math.max(1, this.def.speed), 0, 1.2) - this.mv) * damp(10, dt);
+    this.walk += Math.min(sp, 9) * dt * (0.62 / Math.max(0.35, this.def.h * this.scale * 0.55));
+    this.airK += ((this.y > 0.05 ? 1 : 0) - this.airK) * damp(18, dt);
+    const wind = this.at < this.wd ? smooth(0, this.wd, this.at) : 0,
+      hit = this.at >= this.wd && this.wd > 0.02 ? Math.exp(-(this.at - this.wd) * 5.5) : 0,
+      m: Motion = {
+        t: this.combat ? this.seed : this.time,
+        walk: this.walk,
+        mv: this.combat ? 0 : Math.min(1, this.mv),
+        wind,
+        hit,
+        an: this.stun > 0 && this.def.boss ? 'stun' : this.an,
+        at: this.at,
+        seed: this.seed,
+        air: this.airK,
+      };
+    const M = this.body.mesh;
+    M.position.copy(p);
+    M.rotation.y = this.face;
+    const f = this.body.fx,
+      near = damp(9, dt);
+    f.x += ((this.burn > 0 ? 1 : 0) - f.x) * near;
+    f.y += ((this.frozen > 0 ? 1 : Math.min(0.55, this.chill * 0.55)) - f.y) * near;
+    f.z += ((this.shock > 0 ? 0.7 : 0) - f.z) * near;
+    f.w += (this.ghost - f.w) * damp(7, dt);
+    this.body.shield(this.shield > 0 ? 1 : 0);
+    this.body.update(dt, m, this.vy, this.def.jelly ? this.r : this.scale, this.attacking > 0 ? 1 : 0);
+    M.visible = !(this.hidden && this.ghost > 0.98);
+  }
+
+  private simulate(dt: number, w: Arena) {
+    const k = this.slow > 0 ? 0.42 : 1,
+      d = dt * k;
+    for (const s of ['burn', 'frozen', 'shock', 'sunder', 'stun', 'slow', 'vuln', 'solid', 'comboCd', 'attacking', 'tauntT'] as const)
+      if (this[s] > 0) this[s] -= dt;
+    if (this.chill > 0 && this.frozen <= 0) this.chill = Math.max(0, this.chill - dt * 0.12);
+    this.cd -= d * 1.3;
+    if (this.hold > 0) {
+      this.hold -= dt;
+      this.shield = this.hold;
+      const h = w.heroes[0];
+      if (h) this.look(h.pos.x, h.pos.z, 3);
+    } else if (this.combat) this.want.set(0, 0);
+    else {
+      this.dt = d;
+      if (this.sleep > 0) this.sleep -= d;
+      else {
+        this.brain ??= this.def.brain(this, w);
+        const r = this.brain.next();
+        if (r.done) this.brain = null;
+        else if (r.value) this.sleep = r.value;
+      }
+      this.dt = dt;
+    }
+    const p = this.pos;
+    if (this.air) {
+      this.vy -= GRAV * d;
+      this.y += this.vy * d;
+      p.x += this.vel.x * d;
+      p.z += this.vel.z * d;
+      if (this.y <= 0) {
+        this.y = 0;
+        this.air = false;
+        this.vel.multiplyScalar(0.12);
+        this.land(w);
+      }
+    } else {
+      const f = Math.exp(-7 * dt);
+      p.x += (this.vel.x + this.want.x * k) * dt;
+      p.z += (this.vel.z + this.want.y * k) * dt;
+      this.vel.x *= f;
+      this.vel.z *= f;
+    }
+    if (!this.def.boss || this.kind === 'king')
+      for (const o of w.enemies) {
+        if (o === this || o.hidden) continue;
+        const ax = p.x - o.pos.x,
+          az = p.z - o.pos.z,
+          m = Math.hypot(ax, az) || 0.01,
+          q = (this.r + o.r) * 0.86 - m;
+        if (q > 0) {
+          const s = (q / m) * Math.min(1, 9 * dt) * (o.r / (this.r + o.r));
+          p.x += ax * s;
+          p.z += az * s;
+        }
+      }
+    if (this.born > 1.2) {
+      if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      else {
+        const L = Math.hypot(p.x, p.z),
+          R = w.map.R - this.r * 0.5;
+        if (L > R) {
+          p.x *= R / L;
+          p.z *= R / L;
+        }
+      }
+    }
+    p.y = heightAt(p.x, p.z) + this.y;
+  }
+  private land(w: Arena) {
+    const p = this.pos;
+    if (this.def.gore === 'goo' && waterDepth(p.x, p.z) < 0.03) w.fx.splat.add(p.x, p.z, this.r * 0.85, new THREE.Color(this.def.goo));
+  }
+
+  /** Forget whatever it was about to do. */
+  reset() {
+    this.brain = null;
+    this.sleep = 0;
+    this.attacking = 0;
+    this.want.set(0, 0);
+    if (this.hidden) {
+      this.hidden = false;
+      this.ghost = 0;
+    }
+  }
+
+  // ---- network
+  pack(): number[] {
+    const fl =
+        (this.frozen > 0 ? 1 : 0) |
+        (this.burn > 0 ? 2 : 0) |
+        (this.shock > 0 ? 4 : 0) |
+        (this.sunder > 0 ? 8 : 0) |
+        (this.stun > 0 ? 16 : 0) |
+        (this.shield > 0 ? 32 : 0) |
+        (this.hidden ? 64 : 0) |
+        (this.vuln > 0 ? 128 : 0) |
+        (this.solid > 0 ? 256 : 0) |
+        (this.attacking > 0 ? 512 : 0) |
+        (this.slow > 0 ? 1024 : 0),
+      q = (v: number) => Math.round(v * 50) / 50;
+    return [
+      this.id,
+      q(this.pos.x),
+      q(this.pos.z),
+      q(this.y),
+      Math.round(this.face * 50) / 50,
+      Math.round((this.hp / this.max) * 1000) / 1000,
+      ANIMS.indexOf(this.an),
+      this.ac,
+      Math.round(this.wd * 100) / 100,
+      fl,
+      Math.round(this.ghost * 10) / 10,
+      Math.round(this.chill * 10) / 10,
+      ...this.x.map((v) => Math.round(v * 100) / 100),
+    ];
+  }
+  unpack(a: number[], now: number) {
+    this.snaps.push({ t: now, x: a[1], z: a[2], y: a[3], f: a[4] });
+    if (this.snaps.length > 12) this.snaps.shift();
+    this.hp = a[5] * this.max;
+    if (a[7] !== this.ac) {
+      this.ac = a[7];
+      this.an = ANIMS[a[6]];
+      this.wd = a[8];
+      this.at = 0;
+    }
+    const f = a[9],
+      t = 0.5;
+    this.frozen = f & 1 ? t : 0;
+    this.burn = f & 2 ? t : 0;
+    this.shock = f & 4 ? t : 0;
+    this.sunder = f & 8 ? t : 0;
+    this.stun = f & 16 ? t : 0;
+    this.shield = f & 32 ? t : 0;
+    this.hidden = !!(f & 64);
+    this.vuln = f & 128 ? t : 0;
+    this.solid = f & 256 ? t : 0;
+    this.attacking = f & 512 ? t : 0;
+    this.slow = f & 1024 ? t : 0;
+    this.ghost = a[10];
+    this.chill = a[11];
+    this.x = a.slice(12);
+  }
+  private follow(dt: number, now: number) {
+    const s = this.snaps,
+      t = now - 0.13;
+    if (!s.length) return;
+    let i = s.length - 1;
+    while (i > 0 && s[i].t > t) i--;
+    const a = s[i],
+      b = s[Math.min(s.length - 1, i + 1)],
+      k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1,
+      px = a.x + (b.x - a.x) * k,
+      pz = a.z + (b.z - a.z) * k,
+      y0 = this.y;
+    // Local knockback fades out as the host's truth arrives
+    this.vel.multiplyScalar(Math.exp(-9 * dt));
+    this.pos.x = px + this.vel.x * 0.06;
+    this.pos.z = pz + this.vel.z * 0.06;
+    this.y = a.y + (b.y - a.y) * k;
+    this.vy = (this.y - y0) / Math.max(dt, 1e-3);
+    this.pos.y = heightAt(px, pz) + this.y;
+    this.face += angDiff(b.f, this.face) * damp(16, dt);
+  }
+  dispose() {
+    this.body.dispose();
+  }
+}
+
+// ------------------------------------------------------------------ shared behaviours
+const fw = (w: Arena) => 1 - Math.min(0.24, w.tier * 0.07);
+/** Walk until close enough, circling a little so a horde does not stand in one line. */
+function* chase(e: Enemy, w: Arena, range: number, maxT = 9, sp = 1): Brain {
+  let t = 0;
+  const side = rnd(-0.55, 0.55);
+  while (t < maxT) {
+    const h = e.target(w);
+    if (!h) {
+      e.halt();
+      yield 0.3;
+      return;
+    }
+    const d = e.dist(h.pos);
+    if (d < range + e.r) break;
+    e.look(h.pos.x, h.pos.z);
+    e.go(e.ang(h.pos) + side * Math.min(1, d / 5), sp);
+    t += e.dt;
+    yield;
+  }
+  e.halt();
+}
+/** Hold a distance band while waiting for the next shot. */
+function* hover(e: Enemy, w: Arena, near: number, far: number, T: number): Brain {
+  let t = 0;
+  const s = Math.random() < 0.5 ? 1 : -1;
+  while (t < T) {
+    const h = e.target(w);
+    if (!h) {
+      e.halt();
+      yield 0.3;
+      return;
+    }
+    const d = e.dist(h.pos),
+      a = e.ang(h.pos);
+    e.look(h.pos.x, h.pos.z);
+    if (d < near) e.go(a + Math.PI + s * 0.5, 0.95);
+    else if (d > far) e.go(a, 1);
+    else e.go(a + s * 1.57, 0.55);
+    t += e.dt;
+    yield;
+  }
+  e.halt();
+}
+function* aim(e: Enemy, w: Arena, T: number): Brain {
+  let t = 0;
+  while (t < T) {
+    const h = e.target(w);
+    if (h) e.look(h.pos.x, h.pos.z, 12);
+    t += e.dt;
+    yield;
+  }
+}
+const air = function* (e: Enemy): Brain {
+  while (e.air) yield;
+};
+/** Wait for a free attack slot, so a crowd still leaves room to breathe. */
+function* turn(e: Enemy, w: Arena, T: number): Brain {
+  while (e.cd > 0 || !w.token(e)) {
+    yield* hover(e, w, 1.6 + e.r, 3.6 + e.r, 0.35);
+  }
+  e.attacking = T;
+}
+
+function slime(opt: { reach: number; shy?: boolean; spit?: boolean; run?: boolean }) {
+  return function* (e: Enemy, w: Arena): Brain {
+    const sp = e.def.speed * e.fast;
+    yield rnd(0.05, 0.4) / sp;
+    const h = e.target(w);
+    if (!h) {
+      yield 0.4;
+      return;
+    }
+    yield* aim(e, w, 0.12);
+    const d = e.dist(h.pos),
+      a = e.ang(h.pos);
+    if (opt.spit && e.cd <= 0 && d < 8.5 && w.token(e)) {
+      e.attacking = 0.7;
+      e.act('squash', 0.5);
+      yield* aim(e, w, 0.5);
+      const T = clamp(d / 7, 0.55, 1.1);
+      w.cast({
+        k: 'mortar',
+        src: e.id,
+        x: e.pos.x,
+        y: e.pos.y + e.r,
+        z: e.pos.z,
+        tx: h.pos.x + h.vel.x * T * 0.5,
+        tz: h.pos.z + h.vel.z * T * 0.5,
+        T,
+        r: 1.15,
+        dmg: e.dmg,
+        c: 'soul',
+      });
+      w.sound('spit');
+      e.cd = rnd(2.2, 3.4);
+      yield 0.7;
+      return;
+    }
+    if (!opt.run && e.cd <= 0 && d < opt.reach + e.r && w.token(e)) {
+      e.attacking = 1;
+      e.act('squash', 0.42 * fw(w));
+      yield* aim(e, w, 0.42 * fw(w));
+      const L = Math.min(d + 0.6, 3.6),
+        x = e.pos.x + Math.sin(a) * L,
+        z = e.pos.z + Math.cos(a) * L;
+      w.cast({ k: 'circle', src: e.id, x, z, r: 0.75 + e.r * 0.8, d: 0.46, dmg: e.dmg, c: 'goo', hush: true });
+      e.leap(x, z, 0.46);
+      w.sound('hop', 0.3, 1.2 / (e.r + 0.5));
+      yield* air(e);
+      w.sound('land', 0.18 + e.r * 0.2, 1 / (e.r + 0.5));
+      e.cd = rnd(1.4, 2.7) / e.fast;
+      yield 0.25;
+      return;
+    }
+    e.act('squash', 0.15 / sp);
+    yield 0.15 / sp;
+    let b = a + rnd(-0.45, 0.45),
+      L = Math.min(1.35 * (0.8 + sp * 0.3), Math.max(0.5, d - 0.7 - e.r));
+    if (opt.run) {
+      b = a + Math.PI + rnd(-0.7, 0.7);
+      L = 1.8;
+    }
+    if (opt.shy && d < 4) {
+      b = a + 2.4;
+      L = 1.6;
+    }
+    e.leap(e.pos.x + Math.sin(b) * L, e.pos.z + Math.cos(b) * L, 0.38 / Math.sqrt(sp));
+    w.sound('hop', 0.12, 1.2 / (e.r + 0.5));
+    yield* air(e);
+  };
+}
+/** Crawls towards the Slime King to be eaten. */
+function* coreBrain(e: Enemy, w: Arena): Brain {
+  const k = w.enemies.find((o) => o.kind === 'king');
+  if (!k) {
+    yield 1;
+    return;
+  }
+  e.act('squash', 0.28);
+  yield 0.34;
+  const a = e.ang(k.pos),
+    L = Math.min(1.05, e.dist(k.pos));
+  e.face = a;
+  e.leap(e.pos.x + Math.sin(a) * L, e.pos.z + Math.cos(a) * L, 0.42);
+  w.sound('hop', 0.2, 1.6);
+  yield* air(e);
+}
+
+const lob = (
+  e: Enemy,
+  w: Arena,
+  x: number,
+  z: number,
+  T: number,
+  r: number,
+  o: Partial<Haz> & { pool?: 'poison' | 'lava'; pd?: number } = {},
+  m = 1,
+) => w.cast({ k: 'mortar', src: e.id, x: e.pos.x, y: e.top - 0.2, z: e.pos.z, tx: x, tz: z, T, r, dmg: e.dmg * m, ...o } as Haz);
+
+const D = (
+  name: string,
+  hp: number,
+  dmg: number,
+  speed: number,
+  xp: number,
+  loot: number,
+  r: number,
+  h: number,
+  goo: string,
+  gore: Gore,
+  brain: EnemyDef['brain'],
+  o: Partial<EnemyDef> = {},
+): EnemyDef => ({ name, hp, dmg, speed, xp, loot, r, h, goo, gore, brain, ...o });
+export const ENEMIES: Record<string, EnemyDef> = {
+  green: D('Skogslim', 26, 8, 1, 6, 1, 0.52, 1.0, '#6fe02c', 'goo', slime({ reach: 2.5 }), { jelly: ['#6fe02c', '#10a832', '#06b04a'] }),
+  pink: D('Bærslim', 14, 6, 1.45, 5, 0.8, 0.38, 0.8, '#ff4fa0', 'goo', slime({ reach: 2.6 }), { jelly: ['#ff4fa0', '#8c1468', '#5a0b52'] }),
+  blue: D('Tåkeslim', 30, 9, 0.8, 9, 1.3, 0.56, 1.1, '#38b4ff', 'goo', slime({ reach: 2.2, spit: true, shy: true }), {
+    jelly: ['#38b4ff', '#1240a8', '#e9fbff'],
+  }),
+  gold: D('Gullslim', 40, 5, 1.6, 25, 9, 0.46, 0.9, '#ffc93a', 'goo', slime({ reach: 0, run: true }), {
+    jelly: ['#ffc93a', '#b8680c', '#fff3b0'],
+  }),
+  core: D('Kjerneslim', 52, 0, 1, 4, 0.4, 0.44, 0.9, '#ffb84a', 'goo', coreBrain, { jelly: ['#ffb84a', '#c84a14', '#fff6c0'] }),
+  sporeling: D('Sporling', 26, 9, 2.7, 7, 1, 0.34, 0.95, '#b05ad8', 'spore', function* (e, w) {
+    yield* chase(e, w, 1.4);
+    yield* turn(e, w, 0.9);
+    const h = e.target(w);
+    if (!h || e.dist(h.pos) > 3) return;
+    const T = 0.48 * fw(w);
+    e.act('atk', T);
+    yield* aim(e, w, T * 0.6);
+    w.cast({
+      k: 'cone',
+      src: e.id,
+      x: e.pos.x,
+      z: e.pos.z,
+      a: e.face,
+      arc: 0.7,
+      r: 1.75 * e.scale,
+      d: T * 0.4,
+      dmg: e.dmg,
+      c: 'poison',
+      hush: true,
+    });
+    yield T * 0.4;
+    e.vel.set(Math.sin(e.face) * 5, 0, Math.cos(e.face) * 5);
+    e.cd = rnd(1.1, 2.0) / e.fast;
+    yield 0.4;
+  }),
+  frog: D('Myrfrosk', 44, 11, 1.8, 11, 1.4, 0.5, 0.85, '#8fc84a', 'goo', function* (e, w) {
+    const h = e.target(w);
+    if (!h) {
+      yield 0.4;
+      return;
+    }
+    const d = e.dist(h.pos),
+      a = e.ang(h.pos);
+    if (e.cd <= 0 && d < 5.6 && w.token(e)) {
+      const T = 0.62 * fw(w);
+      e.attacking = T + 0.3;
+      e.act('atk', T);
+      yield* aim(e, w, T * 0.45);
+      w.cast({
+        k: 'strip',
+        src: e.id,
+        x: e.pos.x,
+        z: e.pos.z,
+        a: e.face,
+        len: 5.4,
+        w: 0.34,
+        d: T * 0.55,
+        dmg: e.dmg,
+        c: 'goo',
+        pull: true,
+        laser: 0.16,
+      });
+      yield T * 0.55 + 0.5;
+      e.cd = rnd(2.4, 3.6) / e.fast;
+      return;
+    }
+    yield rnd(0.2, 0.6) / e.fast;
+    yield* aim(e, w, 0.1);
+    const b = d < 2.6 ? a + Math.PI + rnd(-0.6, 0.6) : a + rnd(-0.5, 0.5),
+      L = Math.min(2.8, Math.max(1, Math.abs(d - 3.6)));
+    e.leap(e.pos.x + Math.sin(b) * L, e.pos.z + Math.cos(b) * L, 0.55);
+    w.sound('hop', 0.2, 0.7);
+    yield* air(e);
+  }),
+  caster: D('Soppkaster', 38, 12, 0.7, 12, 1.5, 0.55, 1.7, '#8a6ae0', 'spore', function* (e, w) {
+    yield* hover(e, w, 4, 7.5, rnd(0.8, 1.6));
+    if (!w.token(e)) return;
+    const h = e.target(w);
+    if (!h) return;
+    e.attacking = 1.2;
+    e.act('cast', 0.7);
+    yield* aim(e, w, 0.7);
+    for (let i = 0; i < 3; i++) {
+      const T = 1.0 + i * 0.16;
+      lob(e, w, h.pos.x + h.vel.x * T * 0.55 * i + rnd(-0.6, 0.6) * i, h.pos.z + h.vel.z * T * 0.55 * i + rnd(-0.6, 0.6) * i, T, 1.15, {
+        c: 'poison',
+        pool: 'poison',
+        pd: 3.2,
+      });
+      w.sound('spit', 0.8, 0.7);
+      yield 0.16;
+    }
+    yield rnd(1.4, 2.2) / e.fast;
+  }),
+  bones: D('Beinkriger', 40, 13, 2.1, 10, 1.1, 0.38, 1.75, '#d8ceb2', 'bone', function* (e, w) {
+    yield* chase(e, w, 1.5);
+    yield* turn(e, w, 1.1);
+    const h = e.target(w);
+    if (!h || e.dist(h.pos) > 3.2) return;
+    const n = Math.random() < 0.35 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const T = (i ? 0.36 : 0.58) * fw(w);
+      e.act('atk', T);
+      w.cast({ k: 'cone', src: e.id, x: e.pos.x, z: e.pos.z, a: e.face, arc: 0.95, r: 2.15 * e.scale, d: T, dmg: e.dmg });
+      yield T;
+      e.vel.set(Math.sin(e.face) * 3, 0, Math.cos(e.face) * 3);
+      yield 0.22;
+      if (n > 1) yield* aim(e, w, 0.08);
+    }
+    e.cd = rnd(1.2, 2.2) / e.fast;
+    yield 0.3;
+  }),
+  ghost: D(
+    'Gjenferd',
+    34,
+    12,
+    2.0,
+    12,
+    1.4,
+    0.4,
+    2.0,
+    '#9ab4dc',
+    'mist',
+    function* (e, w) {
+      e.ghost = 0.5;
+      yield* chase(e, w, 2.6, 5);
+      yield* turn(e, w, 1.4);
+      const h = e.target(w);
+      if (!h || e.dist(h.pos) > 4.5) return;
+      e.ghost = 0;
+      e.solid = 2.6;
+      const T = 0.8 * fw(w);
+      e.act('atk', T);
+      w.sound('ghost', 0.5);
+      yield* aim(e, w, T * 0.45);
+      w.cast({
+        k: 'cone',
+        src: e.id,
+        x: e.pos.x,
+        z: e.pos.z,
+        a: e.face,
+        arc: 0.6,
+        r: 3.6 * e.scale,
+        d: T * 0.55,
+        dmg: e.dmg,
+        c: 'soul',
+        slow: 1.6,
+      });
+      yield T * 0.55 + 1.1;
+      e.cd = rnd(1.6, 2.6) / e.fast;
+      e.ghost = 0.5;
+      const a = e.ang(h.pos) + rnd(2, 4);
+      for (let t = 0; t < 0.9; t += e.dt) {
+        e.go(a, 1.2);
+        yield;
+      }
+      e.halt();
+    },
+    { fly: true },
+  ),
+  hound: D('Gravhund', 28, 12, 4.3, 9, 1, 0.42, 0.95, '#6a7ab0', 'bone', function* (e, w) {
+    yield* hover(e, w, 3.2, 5.2, rnd(0.6, 1.4));
+    if (e.cd > 0 || !w.token(e)) return;
+    const h = e.target(w);
+    if (!h) return;
+    const T = 0.46 * fw(w);
+    e.attacking = 1;
+    e.act('atk', T);
+    w.sound('growl', 0.5);
+    yield* aim(e, w, T * 0.4);
+    const L = Math.min(6.4, e.dist(h.pos) + 1.8),
+      a = e.face;
+    w.cast({ k: 'strip', src: e.id, x: e.pos.x, z: e.pos.z, a, len: L, w: 0.5, d: T * 0.6 + 0.22, dmg: e.dmg, hush: true });
+    yield T * 0.6;
+    e.leap(e.pos.x + Math.sin(a) * L, e.pos.z + Math.cos(a) * L, 0.36);
+    yield* air(e);
+    e.cd = rnd(1.5, 2.6) / e.fast;
+    yield 0.35;
+  }),
+  imp: D('Gloimp', 28, 12, 3.0, 10, 1.1, 0.32, 1.1, '#ff7a2a', 'magma', function* (e, w) {
+    yield* hover(e, w, 3.4, 6.5, rnd(0.7, 1.5));
+    if (!w.token(e)) return;
+    const h = e.target(w);
+    if (!h) return;
+    e.attacking = 0.8;
+    e.act('cast', 0.42);
+    yield* aim(e, w, 0.42);
+    const n = e.affix ? 5 : Math.random() < 0.3 ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = e.face + (i - (n - 1) / 2) * 0.26;
+      w.cast({
+        k: 'shot',
+        src: e.id,
+        x: e.pos.x,
+        y: e.pos.y + 0.9,
+        z: e.pos.z,
+        vx: Math.sin(a) * 7.2,
+        vz: Math.cos(a) * 7.2,
+        r: 0.2,
+        life: 2,
+        dmg: e.dmg,
+        c: 'fire',
+      });
+    }
+    w.sound('fire', 0.4, 1.3);
+    e.cd = rnd(1.4, 2.4) / e.fast;
+    yield 0.35;
+    if (e.dist(h.pos) < 2.6) {
+      const b = e.ang(h.pos) + Math.PI + rnd(-0.6, 0.6);
+      e.leap(e.pos.x + Math.sin(b) * 3, e.pos.z + Math.cos(b) * 3, 0.45);
+      yield* air(e);
+    }
+  }),
+  golem: D('Magmagolem', 130, 21, 1.15, 26, 3, 0.85, 2.3, '#ff6a1a', 'magma', function* (e, w) {
+    yield* chase(e, w, 1.9);
+    yield* turn(e, w, 1.6);
+    const h = e.target(w);
+    if (!h || e.dist(h.pos) > 4.5) return;
+    const T = 1.0 * fw(w);
+    e.act('atk', T);
+    w.sound('growl', 0.6, 0.5);
+    yield* aim(e, w, T * 0.4);
+    const x = e.pos.x + Math.sin(e.face) * 1.6,
+      z = e.pos.z + Math.cos(e.face) * 1.6;
+    w.cast({ k: 'circle', src: e.id, x, z, r: 2.1 * e.scale, d: T * 0.6, dmg: e.dmg, c: 'fire', pool: 'lava', pd: 4, kb: 11 });
+    yield T * 0.6 + 1.0;
+    e.cd = rnd(1.4, 2.4) / e.fast;
+  }),
+  bat: D(
+    'Askebat',
+    22,
+    11,
+    3.8,
+    9,
+    1,
+    0.34,
+    1.7,
+    '#ff8a3a',
+    'magma',
+    function* (e, w) {
+      yield* hover(e, w, 2.6, 4.6, rnd(0.6, 1.5));
+      if (e.cd > 0 || !w.token(e)) return;
+      const h = e.target(w);
+      if (!h) return;
+      const T = 0.52 * fw(w);
+      e.attacking = 0.9;
+      e.act('dive', T);
+      w.sound('screech', 0.35);
+      yield* aim(e, w, T * 0.5);
+      const L = e.dist(h.pos) + 2.2,
+        a = e.face;
+      w.cast({ k: 'strip', src: e.id, x: e.pos.x, z: e.pos.z, a, len: L, w: 0.42, d: T * 0.5 + 0.2, dmg: e.dmg, c: 'fire', hush: true });
+      yield T * 0.5;
+      e.vel.set(Math.sin(a) * L * 6.4, 0, Math.cos(a) * L * 6.4);
+      yield 0.5;
+      e.cd = rnd(1.3, 2.2) / e.fast;
+    },
+    { fly: true },
+  ),
+  stalker: D('Skyggevandrer', 40, 16, 3.1, 13, 1.4, 0.38, 1.95, '#a04aff', 'void', function* (e, w) {
+    yield* chase(e, w, 4.2, 5);
+    if (e.cd > 0 || !w.token(e)) {
+      yield* hover(e, w, 3, 5, 0.5);
+      return;
+    }
+    const h = e.target(w);
+    if (!h) return;
+    e.ghost = 1;
+    w.sound('vanish', 0.5);
+    yield 0.45;
+    e.hidden = true;
+    const a = Math.atan2(h.vel.x, h.vel.z) + Math.PI * (Math.hypot(h.vel.x, h.vel.z) > 1 ? 0 : 1) + rnd(-0.5, 0.5);
+    yield 0.35;
+    e.pos.x = h.pos.x + Math.sin(a) * 1.7;
+    e.pos.z = h.pos.z + Math.cos(a) * 1.7;
+    e.face = e.ang(h.pos);
+    e.hidden = false;
+    e.ghost = 0;
+    e.attacking = 1;
+    const T = 0.55 * fw(w);
+    e.act('atk', T);
+    w.cast({ k: 'cone', src: e.id, x: e.pos.x, z: e.pos.z, a: e.face, arc: 1.1, r: 2.5 * e.scale, d: T, dmg: e.dmg, c: 'void' });
+    yield T + 0.9;
+    e.cd = rnd(1.6, 2.8) / e.fast;
+  }),
+  watcher: D(
+    'Vaktøye',
+    36,
+    15,
+    1.6,
+    14,
+    1.5,
+    0.42,
+    1.9,
+    '#ff4a8a',
+    'void',
+    function* (e, w) {
+      yield* hover(e, w, 4, 7, rnd(0.8, 1.6));
+      if (e.cd > 0 || !w.token(e)) return;
+      const T = 1.05 * fw(w);
+      e.attacking = T + 0.6;
+      e.act('cast', T);
+      w.sound('charge', 0.4);
+      yield* aim(e, w, T * 0.4);
+      w.cast({
+        k: 'strip',
+        src: e.id,
+        x: e.pos.x,
+        z: e.pos.z,
+        a: e.face,
+        len: 10,
+        w: 0.36,
+        d: T * 0.6,
+        dmg: e.dmg,
+        c: 'void',
+        laser: 0.55,
+      });
+      yield T * 0.6 + 0.8;
+      e.cd = rnd(1.8, 3) / e.fast;
+    },
+    { fly: true },
+  ),
+  maw: D('Gapet', 74, 19, 2.8, 18, 2, 0.6, 1.5, '#c03a6a', 'void', function* (e, w) {
+    e.act('down');
+    e.hidden = true;
+    e.ghost = 1;
+    const T0 = rnd(1, 2);
+    for (let t = 0; t < T0; t += e.dt) {
+      const h = e.target(w);
+      if (!h) {
+        yield 0.3;
+        return;
+      }
+      if (e.dist(h.pos) > 0.4) e.go(e.ang(h.pos), 1);
+      else e.halt();
+      yield;
+    }
+    e.halt();
+    while (!w.token(e)) yield 0.3;
+    const T = 0.75 * fw(w);
+    e.attacking = 1;
+    w.cast({ k: 'circle', src: e.id, x: e.pos.x, z: e.pos.z, r: 1.7 * e.scale, d: T, dmg: e.dmg, c: 'void', kb: 9 });
+    w.sound('rumble', 0.6);
+    yield T;
+    e.hidden = false;
+    e.ghost = 0;
+    e.act('up');
+    yield 1.1;
+    for (let i = 0; i < 2; i++) {
+      const h = e.target(w);
+      if (!h || e.dist(h.pos) > 3.2) {
+        yield 0.5;
+        continue;
+      }
+      e.act('atk', 0.6);
+      yield* aim(e, w, 0.2);
+      w.cast({
+        k: 'cone',
+        src: e.id,
+        x: e.pos.x,
+        z: e.pos.z,
+        a: e.ang(h.pos),
+        arc: 0.6,
+        r: 2.6 * e.scale,
+        d: 0.4,
+        dmg: e.dmg * 0.8,
+        c: 'void',
+      });
+      yield 0.9;
+    }
+  }),
+};
+export { chase, hover, aim, air, lob, fw, D };
+export const gy = (x: number, z: number) => Math.max(heightAt(x, z), WATER_Y);

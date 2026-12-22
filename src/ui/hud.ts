@@ -1,0 +1,490 @@
+import { AFFIX } from '../entities/enemy';
+import { spent, ULT } from '../game/data';
+import type { Game } from '../game/game';
+import type { Hero } from '../game/hero';
+import { kindOf, RARITY, xpNeed, type Item, type Mat } from '../game/items';
+import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
+import type { MapDef } from '../world/maps';
+import { SPOTS } from '../world/town';
+import { img, itemIcon } from './icons';
+
+export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
+const FONT = '"Jersey 15", monospace';
+
+/** Everything drawn on top of the fight. */
+export class Hud {
+  private x: CanvasRenderingContext2D;
+  private last: Record<string, unknown> = {};
+  private tmp = { x: 0, y: 0 };
+  private sT = 0;
+  private sayT = 0;
+  private flowT = 0;
+  private flow = 0;
+  private bubbles = new Map<Hero, { t: number; txt: string }>();
+  private rdy: Record<string, number> = {};
+  constructor(private g: Game) {
+    this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
+    $('#menuBtn').innerHTML = img('gear');
+    $('#bagBtn').innerHTML = img('bag');
+    $('#chatBtn').innerHTML = img('chat');
+    $('#emotes').innerHTML = EMOTES.map((t, i) => `<button data-e="${i}">${t}</button>`).join('');
+    $('#emotes').addEventListener('pointerdown', (e) => {
+      const n = (e.target as HTMLElement).dataset.e;
+      if (n) this.emote(+n);
+    });
+    $('#near').addEventListener('click', (e) => e.preventDefault());
+    this.resize();
+    this.keys();
+  }
+  resize() {
+    const o = $<HTMLCanvasElement>('#over'),
+      r = Math.min(devicePixelRatio || 1, 2);
+    o.width = innerWidth * r;
+    o.height = innerHeight * r;
+    this.x.setTransform(r, 0, 0, r, 0, 0);
+  }
+  emote(n: number) {
+    $('#emotes').classList.add('hide');
+    this.g.emit({ t: 'emote', p: this.g.me.id, n });
+  }
+  toggleEmotes() {
+    if (this.g.coop) $('#emotes').classList.toggle('hide');
+  }
+  /** Rebuild the ability bar after a change of hero, loadout or controller. */
+  keys() {
+    const g = this.g,
+      pad = g.input.mode === 'pad',
+      mage = g.save.cls === 'mage',
+      K: Record<string, string> = pad
+        ? { dash: 'A', a0: 'RB', a1: 'B', a2: 'Y', ult: 'RT', potion: 'LB' }
+        : { dash: 'Rom', a0: 'Q', a1: 'E', a2: 'R', ult: 'F', potion: 'C' },
+      ic: Record<string, string> = {
+        dash: mage ? 'blink' : 'dash',
+        a0: g.char.slots[0],
+        a1: g.char.slots[1],
+        a2: g.char.slots[2],
+        ult: ULT[g.save.cls],
+        potion: 'potion',
+        attack: mage ? 'staff' : 'attack',
+      };
+    for (const a in ic) {
+      const b = $(`#acts [data-act=${a}]`),
+        arrow = b.querySelector('.aim');
+      b.innerHTML = `${ic[a] ? img(ic[a]) : ''}<span class="cd" style="transform:scaleY(0)"></span><span class="n"></span>${K[a] ? `<span class="k">${K[a]}</span>` : ''}`;
+      if (arrow) b.append(arrow);
+      b.classList.toggle('empty', !ic[a]);
+    }
+    this.last = {};
+  }
+  private set(k: string, v: unknown, f: () => void) {
+    if (this.last[k] !== v) {
+      this.last[k] = v;
+      f();
+    }
+  }
+
+  // ---- messages
+  banner(t: string, s = '', c = '') {
+    const b = $('#banner');
+    b.innerHTML = `<b${c ? ` style="color:${c}"` : ''}>${t}</b><small>${s}</small>`;
+    b.classList.remove('go');
+    void b.offsetWidth;
+    b.classList.add('go');
+  }
+  say(t: string, c = '#fff') {
+    const e = $('#say');
+    e.textContent = t;
+    e.style.color = c;
+    e.classList.remove('on');
+    void e.offsetWidth;
+    e.classList.add('on');
+    this.sayT = 3.2 + t.length * 0.045;
+  }
+  feed(h: string) {
+    const f = $('#feed'),
+      e = document.createElement('div');
+    e.innerHTML = h;
+    f.append(e);
+    while (f.children.length > 5) f.firstElementChild!.remove();
+    setTimeout(() => e.classList.add('out'), 2800);
+    setTimeout(() => e.remove(), 3250);
+  }
+  /** Big title for a new place, a boss or a victory. */
+  card(d: { t: string; s: string; k: string; c: string; n?: string }) {
+    const e = $('#card');
+    e.className = d.k;
+    e.style.setProperty('--c', d.c);
+    e.innerHTML = `<em>${d.n || (d.k === 'boss' ? 'En skygge våkner' : d.k === 'win' ? 'Lyktene brenner igjen' : 'Oppdrag')}</em><b>${[...d.t].map((ch, i) => `<i style="animation-delay:${i * 0.035}s">${ch === ' ' ? '&nbsp;' : ch}</i>`).join('')}</b><span>${d.s}</span>`;
+    void e.offsetWidth;
+    e.classList.add('go');
+  }
+  event(e: string, d: unknown) {
+    const g = this.g;
+    if (e === 'wave') {
+      const w = d as { n: number; of: number; cursed: boolean };
+      this.banner(
+        w.cursed ? 'Forbannet bølge' : `Bølge ${w.n} av ${w.of}`,
+        w.cursed ? 'De er mange, og de er sinte' : '',
+        w.cursed ? '#ff8a8a' : '',
+      );
+    } else if (e === 'clear') this.banner('Stille igjen', g.wave >= g.waveMax ? 'Noe stort rører på seg' : 'Pust ut et øyeblikk');
+    else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
+    else if (e === 'streak') {
+      const n = d as number;
+      if (n >= 4) {
+        $('#streak').innerHTML = `<b>${n}</b> på rad`;
+        $('#streak').classList.add('on');
+        this.sT = 1.5;
+      }
+    } else if (e === 'say') {
+      const s = d as { t: string; c: string };
+      this.say(s.t, s.c);
+    } else if (e === 'toast') {
+      const t = d as { t: string; c: string };
+      this.feed(`<span style="color:${t.c}">${t.t}</span>`);
+    } else if (e === 'loot') {
+      const it = d as Item;
+      this.feed(
+        `<img src="${itemIcon(g.pipe, it, g.save.cls)}" alt="" style="filter:brightness(0) opacity(.75) drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${kindOf(it)}</span>`,
+      );
+      $('#bagBtn').classList.add('new');
+    } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
+    else if (e === 'near') {
+      const n = d as { txt: string } | null,
+        b = $('#near');
+      b.classList.toggle('hide', !n);
+      if (n) b.innerHTML = `<kbd>${g.input.mode === 'pad' ? '▲' : 'G'}</kbd>${n.txt}`;
+    } else if (e === 'emote') {
+      const v = d as { h: Hero; n: number };
+      this.bubbles.set(v.h, { t: 3.4, txt: EMOTES[v.n] ?? '' });
+      g.snd.play('tick', 0.8);
+    } else if (e === 'flow') {
+      this.flow = d as number;
+      this.flowT = 0.8;
+    } else if (e === 'nope') {
+      g.snd.play('wrong', 0.25);
+      const i = g.char.slots.indexOf(d as string),
+        b = $(`#acts [data-act=${i >= 0 ? 'a' + i : 'ult'}]`);
+      b.classList.remove('nope');
+      void b.offsetWidth;
+      b.classList.add('nope');
+    } else if (e === 'boss') {
+      $('#boss span').textContent = (d as MapDef).bossName;
+      $('#boss').style.setProperty('--c', (d as MapDef).colour);
+    } else if (e === 'win') this.say('Plukk opp det du vil ha. Porten hjem er åpen.', '#ffe08a');
+    else if (e === 'party') this.last.pt = null;
+    else if (e === 'map') {
+      $('#say').classList.remove('on');
+      $('#feed').innerHTML = '';
+    }
+  }
+
+  update(dt: number) {
+    const g = this.g,
+      s = g.save,
+      c = g.char,
+      h = g.me,
+      p = Math.max(0, h.hp / h.max).toFixed(3);
+    this.set('hp', `${p}|${h.max}|${Math.ceil(h.shield)}`, () => {
+      document.querySelectorAll<HTMLElement>('.hp .val,.hp .lag').forEach((i) => (i.style.transform = `scaleX(${p})`));
+      $('.hp .sh').style.transform = `scaleX(${Math.min(1, h.shield / h.max)})`;
+      $('.hp b').textContent = `${Math.ceil(h.hp)} / ${h.max}`;
+    });
+    this.set('xp', `${c.xp}/${c.lvl}`, () => {
+      $('.xp .val').style.transform = `scaleX(${c.xp / xpNeed(c.lvl)})`;
+      $('#lvl').textContent = `${c.lvl}`;
+    });
+    this.set(
+      'pu',
+      `${s.gold},${s.mats.gel},${s.mats.core}`,
+      () =>
+        ($('#purse').innerHTML =
+          `<span>${img('coin')}${s.gold}</span>` +
+          (['gel', 'core'] as Mat[])
+            .filter((m) => s.mats[m])
+            .map((m) => `<span>${img(m)}${s.mats[m]}</span>`)
+            .join('')),
+    );
+    this.set('mode', g.mode + g.coop, () => {
+      document.body.dataset.mode = g.mode;
+      $('#chatBtn').classList.toggle('hide', !g.coop);
+    });
+    this.set(
+      'wv',
+      `${g.mode}|${g.wave}|${g.left}|${!!g.bossE}|${g.won}`,
+      () =>
+        ($('#wave').innerHTML =
+          g.mode === 'town'
+            ? 'Lyktheim'
+            : g.mode === 'run' && g.wave && !g.bossE && !g.won
+              ? `Bølge ${g.wave} av ${g.waveMax}<small>${g.left ? `${g.left} igjen` : 'neste bølge samler seg'}</small>`
+              : ''),
+    );
+    const b = g.bossE;
+    this.set('bs', b ? (b.hp / b.max).toFixed(3) + (b.shield > 0) + (b.vuln > 0) + g.cine.on : '', () => {
+      const e = $('#boss');
+      e.classList.toggle('on', !!b && !g.cine.on);
+      e.classList.toggle('shield', !!b && b.shield > 0);
+      e.classList.toggle('vuln', !!b && b.vuln > 0);
+      if (b) document.querySelectorAll<HTMLElement>('#boss i').forEach((i) => (i.style.transform = `scaleX(${Math.max(0, b.hp / b.max)})`));
+    });
+    // ability bar
+    const slot = (a: string, left: number, total: number, n: string) => {
+      const e = $(`#acts [data-act=${a}]`),
+        k = total ? Math.min(1, left / total) : 0;
+      this.set('cd' + a, `${k.toFixed(2)}|${n}`, () => {
+        (e.querySelector('.cd') as HTMLElement).style.transform = `scaleY(${k})`;
+        e.querySelector('.n')!.textContent = n;
+      });
+      if (left <= 0 && (this.rdy[a] ?? 0) > 0) {
+        e.classList.remove('rdy');
+        void e.offsetWidth;
+        e.classList.add('rdy');
+      }
+      this.rdy[a] = left;
+    };
+    slot('dash', h.dashes > 0 ? 0 : h.dashT, 1.05, h.dashes > 1 ? `${h.dashes}` : '');
+    c.slots.forEach((id, i) => {
+      if (!id) return;
+      const l = h.cd[id] ?? 0;
+      slot('a' + i, l, cooldown(id, h.sheet.rank(id), h.sheet.s.cdr), l > 0.95 ? `${Math.ceil(l)}` : '');
+    });
+    const herbs = Math.floor(s.mats.herb / 3);
+    slot('potion', Math.max(0, g.control.potionCd), 6, `${herbs}`);
+    this.set('po', herbs > 0, () => $('#potion').classList.toggle('none', herbs <= 0));
+    this.set('ul', Math.floor(h.ult), () => {
+      const e = $('#acts .ult');
+      e.style.setProperty('--u', `${h.ult}%`);
+      e.classList.toggle('full', h.ult >= 100);
+    });
+    // style meter
+    const q = styleOf(h.style);
+    this.set('st', q, () => {
+      const e = $('#style');
+      e.classList.toggle('on', q > 0);
+      e.dataset.r = `${q}`;
+      if (q) {
+        $('#style b').textContent = STYLE[q];
+        $('#style span').textContent = STYLE_TXT[q];
+        e.classList.remove('bump');
+        void e.offsetWidth;
+        e.classList.add('bump');
+      }
+    });
+    this.set('sb', Math.round(h.style), () => {
+      const lo = q ? 8 + 22 * Math.pow(q - 1, 1.25) : 0,
+        hi = 8 + 22 * Math.pow(q, 1.25);
+      $('#style u').style.transform = `scaleX(${Math.max(0, Math.min(1, (h.style - lo) / (hi - lo)))})`;
+    });
+    const mates = [...g.heroes.values()].filter((o) => o !== h);
+    this.set(
+      'pt',
+      mates.map((o) => `${o.id}${o.name}${Math.round((o.hp / o.max) * 40)}${o.alive}${o.lvl}`).join(),
+      () =>
+        ($('#party').innerHTML = mates
+          .map(
+            (o) =>
+              `<div class="${o.alive ? '' : 'down'}">${img(o.cls === 'mage' ? 'staff' : 'attack')}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
+          )
+          .join('')),
+    );
+    if ((this.sT -= dt) < 0) $('#streak').classList.remove('on');
+    if ((this.sayT -= dt) < 0) $('#say').classList.remove('on');
+    this.flowT -= dt;
+    this.overlay(dt);
+  }
+
+  private text(t: string, x: number, y: number, size: number, col: string, edge = '#120c0c') {
+    const c = this.x;
+    c.font = `400 ${Math.round(size)}px ${FONT}`;
+    c.lineWidth = Math.max(3, size * 0.2);
+    c.strokeStyle = edge;
+    c.strokeText(t, x, y);
+    c.fillStyle = col;
+    c.fillText(t, x, y);
+  }
+  private overlay(dt: number) {
+    const x = this.x,
+      g = this.g,
+      P = g.pipe,
+      q = this.tmp;
+    x.clearRect(0, 0, innerWidth, innerHeight);
+    if (g.mode === 'title') return;
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.lineJoin = 'miter';
+    const S = Math.max(17, Math.min(innerWidth, innerHeight) * 0.036),
+      at = { x: 0, y: 0, z: 0 } as { x: number; y: number; z: number },
+      put = (px: number, py: number, pz: number) => {
+        at.x = px;
+        at.y = py;
+        at.z = pz;
+        return P.toScreen(at as never, q);
+      };
+    if (!g.cine.on) {
+      // enemies: small bars once they are hurt, names for the dangerous ones
+      for (const e of g.enemies) {
+        if (e.away || e.def.boss) continue;
+        const hurt = e.hp < e.max * 0.995;
+        if (!hurt && !e.affix) continue;
+        put(e.pos.x, e.top + 0.25, e.pos.z);
+        const w = Math.round(S * (e.affix ? 2.4 : 1.5)),
+          k = Math.max(0, e.hp / e.max),
+          X = Math.round(q.x - w / 2),
+          Y = Math.round(q.y);
+        x.fillStyle = '#0a0a0ecc';
+        x.fillRect(X - 1, Y - 1, w + 2, 5);
+        x.fillStyle = e.frozen > 0 ? '#8fe4ff' : e.sunder > 0 ? '#e59aff' : e.affix ? '#ffb84a' : '#e2483c';
+        x.fillRect(X, Y, Math.round(w * k), 3);
+        if (e.affix) this.text(AFFIX[e.affix].name, q.x, Y - S * 0.5, S * 0.72, AFFIX[e.affix].col);
+      }
+      for (const d of g.loot.drops) {
+        if (!d.it || !d.land || (d.it.rar === 0 && g.loot.drops.length > 14)) continue;
+        const p = d.m.position;
+        put(p.x, p.y + 0.75, p.z);
+        const t = kindOf(d.it);
+        x.font = `400 ${Math.round(S * 0.74)}px ${FONT}`;
+        const w = x.measureText(t).width + 12;
+        x.fillStyle = '#0a0d12c8';
+        x.fillRect(q.x - w / 2, q.y - S * 0.5, w, S);
+        x.fillStyle = RARITY[d.it.rar].col;
+        x.fillRect(q.x - w / 2, q.y + S * 0.42, w, 2);
+        x.fillText(t, q.x, q.y);
+      }
+      if (g.coop)
+        for (const h of g.heroes.values()) {
+          put(h.pos.x, h.pos.y + 2.05 + h.model.lift, h.pos.z);
+          if (h !== g.me) this.text(h.name, q.x, q.y, S * 0.8, h.alive ? '#e8f4d8' : '#ff8a7a');
+          if (!h.alive && h.revive > 0) {
+            x.lineWidth = 5;
+            x.strokeStyle = '#0a0a0e';
+            x.beginPath();
+            x.arc(q.x, q.y + S * 1.6, S, 0, 7);
+            x.stroke();
+            x.lineWidth = 4;
+            x.strokeStyle = '#8af06a';
+            x.beginPath();
+            x.arc(q.x, q.y + S * 1.6, S, -1.57, -1.57 + h.revive * 6.283);
+            x.stroke();
+          }
+        }
+      for (const [h, b] of this.bubbles) {
+        b.t -= dt;
+        if (b.t <= 0) {
+          this.bubbles.delete(h);
+          continue;
+        }
+        put(h.pos.x, h.pos.y + 2.6, h.pos.z);
+        x.font = `400 ${Math.round(S * 0.85)}px ${FONT}`;
+        const w = x.measureText(b.txt).width + 18;
+        x.fillStyle = '#f4ecd8';
+        x.fillRect(q.x - w / 2, q.y - S * 0.7, w, S * 1.35);
+        x.fillRect(q.x - 3, q.y + S * 0.6, 6, 6);
+        x.fillStyle = '#1a1420';
+        x.fillText(b.txt, q.x, q.y);
+      }
+      if (this.flowT > 0) {
+        put(g.me.pos.x, g.me.pos.y + 2.0, g.me.pos.z);
+        for (let i = 0; i < 5; i++) {
+          x.fillStyle = i < this.flow ? '#ffe9a0' : '#0a0a0e90';
+          x.fillRect(q.x - 26 + i * 11, q.y, 8, 4);
+        }
+      }
+      if (g.mode === 'run') this.arrows(S);
+      else this.signs(S);
+    }
+    for (const p of g.pops) {
+      P.toScreen(p.p, q);
+      const k = p.t < 0.08 ? 1.45 - p.t * 5.6 : 1;
+      x.globalAlpha = Math.min(1, (p.life - p.t) * 5);
+      this.text(p.txt, q.x, q.y, S * p.size * k, p.col);
+    }
+    x.globalAlpha = 1;
+  }
+  /** Names over the people and places in town, and a mark where something is waiting for you. */
+  private signs(S: number) {
+    const g = this.g,
+      x = this.x,
+      q = this.tmp,
+      W = innerWidth,
+      H = innerHeight,
+      c = g.char,
+      free = c.lvl - 1 - spent(g.save.cls, c.talents),
+      hop = Math.abs(Math.sin(performance.now() / 260)) * 6;
+    for (const s of SPOTS) {
+      const at = s.npc ?? s,
+        first = s.id === 'portal' && !g.save.unlocked && g.near?.spot !== s,
+        mark = first || (s.id === 'mentor' && free > 0);
+      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 4.6 : s.id === 'mirror' ? 3.1 : 2.5, z: at.z } as never, q);
+      const near = g.near?.spot === s,
+        out = q.x < 40 || q.x > W - 40 || q.y < 40 || q.y > H - 40;
+      if (!out) {
+        this.text(s.name, q.x, q.y, S * (near ? 1 : 0.82), near ? '#ffe08a' : '#f4ecd8');
+        if (mark) this.text('!', q.x, q.y - S * 1.1 - hop, S * 1.7, '#ffd86a');
+      } else if (first) {
+        const cx = W / 2,
+          cy = H / 2,
+          a = Math.atan2(q.y - cy, q.x - cx),
+          k = Math.min((W / 2 - 60) / Math.abs(Math.cos(a) || 1e-3), (H / 2 - 70) / Math.abs(Math.sin(a) || 1e-3)) - hop,
+          X = cx + Math.cos(a) * k,
+          Y = cy + Math.sin(a) * k;
+        x.save();
+        x.translate(X, Y);
+        x.rotate(a);
+        for (const [col, m] of [
+          ['#08070b', 1.35],
+          ['#ffd86a', 1],
+        ] as const) {
+          x.fillStyle = col;
+          x.beginPath();
+          x.moveTo(S * 0.9 * m, 0);
+          x.lineTo(-S * 0.5 * m, S * 0.75 * m);
+          x.lineTo(-S * 0.2 * m, 0);
+          x.lineTo(-S * 0.5 * m, -S * 0.75 * m);
+          x.fill();
+        }
+        x.restore();
+        this.text(s.name, X + (X < cx ? S * 3 : -S * 3), Y + S * 1.5, S * 0.85, '#ffe08a');
+      }
+    }
+  }
+  /** Point to friends, bosses and the last few enemies outside the view. */
+  private arrows(S: number) {
+    const g = this.g,
+      x = this.x,
+      q = this.tmp,
+      W = innerWidth,
+      H = innerHeight,
+      m = 34,
+      cx = W / 2,
+      cy = H / 2,
+      mark = (px: number, pz: number, py: number, col: string) => {
+        g.pipe.toScreen({ x: px, y: py, z: pz } as never, q);
+        if (q.x > m && q.x < W - m && q.y > m && q.y < H - m) return;
+        const a = Math.atan2(q.y - cy, q.x - cx),
+          k = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-3), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-3));
+        x.save();
+        x.translate(cx + Math.cos(a) * k, cy + Math.sin(a) * k);
+        x.rotate(a);
+        x.fillStyle = '#0a0a0e';
+        x.beginPath();
+        x.moveTo(S * 0.7, 0);
+        x.lineTo(-S * 0.5, S * 0.6);
+        x.lineTo(-S * 0.5, -S * 0.6);
+        x.fill();
+        x.fillStyle = col;
+        x.beginPath();
+        x.moveTo(S * 0.5, 0);
+        x.lineTo(-S * 0.36, S * 0.42);
+        x.lineTo(-S * 0.36, -S * 0.42);
+        x.fill();
+        x.restore();
+      };
+    for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
+    if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
+    else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
+    for (const d of g.loot.drops) if (d.it && d.it.rar >= 3 && d.land) mark(d.m.position.x, d.m.position.z, 0.6, RARITY[d.it.rar].col);
+  }
+}
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

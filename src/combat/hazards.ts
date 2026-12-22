@@ -1,0 +1,421 @@
+import * as THREE from 'three';
+import { WATER_Y } from '../engine/globals';
+import { angDiff, rnd } from '../engine/util';
+import { DISC, SHAPE, type Disc, type Fx, type Laser } from '../fx/fx';
+import { heightAt } from '../world/terrain';
+
+export type HazCol = 'red' | 'goo' | 'poison' | 'soul' | 'fire' | 'void' | 'gold';
+export const HCOL: Record<HazCol, [number, number, number]> = {
+  red: [3.0, 0.55, 0.3],
+  goo: [1.2, 2.8, 0.5],
+  poison: [1.7, 0.6, 2.6],
+  soul: [0.6, 1.5, 3.2],
+  fire: [3.4, 1.0, 0.15],
+  void: [2.7, 0.35, 2.3],
+  gold: [3, 2.1, 0.5],
+};
+const C = (c: HazCol = 'red') => new THREE.Color(...HCOL[c]);
+const c0 = (h: Haz) => C(h.c);
+/** Everything a monster can do to a hero. Plain data, so the host can send it to every player. */
+export type Haz = { src?: number; dmg: number; c?: HazCol; kb?: number; hush?: boolean } & (
+  | { k: 'circle'; x: number; z: number; r: number; d: number; pool?: 'poison' | 'lava'; pd?: number }
+  | { k: 'cone'; x: number; z: number; a: number; arc: number; r: number; d: number; slow?: number }
+  | { k: 'strip'; x: number; z: number; a: number; len: number; w: number; d: number; pull?: boolean; laser?: number }
+  | { k: 'ring'; x: number; z: number; r: number; sp: number; d?: number }
+  | { k: 'shot'; x: number; y: number; z: number; vx: number; vz: number; r: number; life: number }
+  | { k: 'mortar'; x: number; y: number; z: number; tx: number; tz: number; T: number; r: number; pool?: 'poison' | 'lava'; pd?: number }
+  | { k: 'pool'; x: number; z: number; r: number; dur: number; kind: 'poison' | 'lava' }
+  /** The whole arena, except the shadow behind each grave [x, z, r]. */
+  | { k: 'toll'; x: number; z: number; r: number; d: number; safe: [number, number, number][] }
+  /** A stare that follows its owner's angle and stops at `len`. */
+  | { k: 'gaze'; x: number; z: number; w: number }
+);
+/** Is the target standing in the shadow of something, seen from the source? */
+export const shaded = (h: { x: number; z: number; safe: [number, number, number][] }, x: number, z: number) =>
+  h.safe.some(([gx, gz, r]) => {
+    const dx = x - h.x,
+      dz = z - h.z,
+      L = Math.hypot(dx, dz) || 1,
+      t = ((gx - h.x) * dx + (gz - h.z) * dz) / L;
+    return t > 0 && t < L && Math.abs((gx - h.x) * dz - (gz - h.z) * dx) / L < r;
+  });
+type Of<K extends Haz['k']> = Extract<Haz, { k: K }>;
+export interface Victim {
+  pos: THREE.Vector3;
+  r: number;
+  hurt(dmg: number, x: number, z: number, kb: number, h: Haz): boolean;
+  pull(x: number, z: number): void;
+  slow(t: number): void;
+}
+interface Live {
+  h: Haz;
+  t: number;
+  disc?: Disc;
+  laser?: Laser;
+  done?: boolean;
+  extra?: Disc[];
+  hit: Set<Victim>;
+  tick: number;
+}
+
+export class Hazards {
+  private live: Live[] = [];
+  constructor(
+    private fx: Fx,
+    private victims: () => Victim[],
+    private sound: (n: string, v?: number, p?: number) => void,
+    private shake: (n: number, x: number, z: number) => void,
+    private source: (id: number) => { pos: THREE.Vector3; x: number[]; dead: boolean } | undefined,
+  ) {}
+
+  add(h: Haz) {
+    const l: Live = { h, t: 0, hit: new Set(), tick: 0 },
+      p = new THREE.Vector3(h.x, 0, h.z),
+      c = C(h.c);
+    if (h.k === 'circle') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
+    if (h.k === 'cone') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, { arc: h.arc, ang: h.a });
+    if (h.k === 'strip') l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, { ang: h.a, len: h.len });
+    if (h.k === 'ring') {
+      l.disc = this.fx.disc(DISC.RING, p, h.r, 99, c, { manual: true });
+    }
+    if (h.k === 'mortar') l.disc = this.fx.disc(DISC.DANGER, p.set(h.tx, 0, h.tz), h.r, h.T + 0.05, c);
+    if (h.k === 'pool')
+      l.disc = this.fx.disc(
+        h.kind === 'lava' ? DISC.LAVA : DISC.POISON,
+        p,
+        h.r,
+        h.dur,
+        h.kind === 'lava' ? new THREE.Color(2.4, 0.6, 0.08) : new THREE.Color(1.3, 0.5, 2.2),
+      );
+    if (h.k === 'toll') {
+      l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
+      l.extra = h.safe.map(([x, z, r]) => {
+        const a = Math.atan2(x - h.x, z - h.z),
+          d = Math.hypot(x - h.x, z - h.z);
+        return this.fx.disc(DISC.STRIP, new THREE.Vector3(x, 0, z), r * 0.95, h.d + 0.05, new THREE.Color(0.5, 2.8, 1.0), {
+          ang: a,
+          len: Math.max(2.2, Math.min(5, h.r - d)),
+        });
+      });
+    }
+    if (h.k === 'gaze') l.laser = this.fx.laser(c, h.w * 1.5);
+    this.live.push(l);
+  }
+  /** A stunned or slain monster never finishes its blow. */
+  cancel(src: number) {
+    this.live = this.live.filter((l) => {
+      const pending = l.h.src === src && 'd' in l.h && l.t < (l.h.d ?? 0);
+      if (pending) this.drop(l);
+      return !pending;
+    });
+  }
+  clear() {
+    this.live.forEach((l) => this.drop(l));
+    this.live = [];
+  }
+  private drop(l: Live) {
+    if (l.disc) this.fx.endDisc(l.disc, 0.1);
+    l.extra?.forEach((d) => this.fx.endDisc(d, 0.1));
+    if (l.laser) this.fx.drop(l.laser);
+  }
+
+  private inside(l: Live, v: Victim) {
+    const h = l.h,
+      dx = v.pos.x - h.x,
+      dz = v.pos.z - h.z,
+      d = Math.hypot(dx, dz);
+    if (h.k === 'circle') return d < h.r + v.r * 0.4;
+    if (h.k === 'cone') return d < h.r + v.r * 0.4 && (d < 0.5 || Math.abs(angDiff(Math.atan2(dx, dz), h.a)) < h.arc + 0.12);
+    if (h.k === 'strip') {
+      const f = dx * Math.sin(h.a) + dz * Math.cos(h.a),
+        s = Math.abs(dx * Math.cos(h.a) - dz * Math.sin(h.a));
+      return f > -0.3 && f < h.len + 0.2 && s < h.w + v.r * 0.4;
+    }
+    return false;
+  }
+  private boom(l: Live) {
+    const h = l.h,
+      c = C(h.c),
+      p = new THREE.Vector3(h.x, Math.max(heightAt(h.x, h.z), WATER_Y) + 0.1, h.z),
+      P = this.fx.parts;
+    if (h.k === 'circle') {
+      this.fx.disc(DISC.WAVE, p, h.r * 1.25, 0.45, c.clone().multiplyScalar(0.8));
+      if (h.r > 1.6) this.fx.disc(DISC.CRACK, p, h.r, 2.4, c.clone().multiplyScalar(0.6));
+      this.fx.flash(p.clone().setY(p.y + 0.6), h.r * 2, 0.3, [c.r, c.g, c.b]);
+      P.burst(Math.round(8 + h.r * 5), p, h.r * 2, 3, {
+        shape: SHAPE.PUFF,
+        add: 0.15,
+        life: 0.6,
+        drag: 3,
+        s0: 0.25,
+        s1: 0.9,
+        r: c.r * 0.09,
+        g: c.g * 0.09,
+        b: c.b * 0.09,
+        a: 0.55,
+      });
+      P.burst(Math.round(8 + h.r * 5), p, h.r * 2.2, 5, { grav: 11, drag: 1.5, life: 0.6, s0: 0.08, s1: 0.03, r: c.r, g: c.g, b: c.b });
+      if (!h.hush) {
+        this.sound('boom', Math.min(0.8, 0.2 + h.r * 0.16), 1.5 - h.r * 0.15);
+        this.shake(h.r * 1.8, h.x, h.z);
+      }
+      if (h.pool) this.add({ k: 'pool', kind: h.pool, x: h.x, z: h.z, r: h.r * 0.85, dur: h.pd ?? 5, dmg: h.dmg * 0.22, src: h.src });
+    } else if (h.k === 'cone') {
+      for (let i = 0; i < 14; i++) {
+        const a = h.a + rnd(-h.arc, h.arc),
+          s = rnd(3, h.r * 3.4);
+        P.add({
+          x: h.x,
+          y: p.y + rnd(0.3, 1),
+          z: h.z,
+          vx: Math.sin(a) * s,
+          vz: Math.cos(a) * s,
+          vy: rnd(-0.3, 1),
+          drag: 4,
+          life: 0.35,
+          s0: 0.1,
+          s1: 0.03,
+          stretch: 0.25,
+          r: c.r,
+          g: c.g,
+          b: c.b,
+        });
+      }
+      if (!h.hush) this.sound('swing', 0.5, 0.7);
+    } else if (h.k === 'strip') {
+      const n = Math.round(h.len * 3);
+      for (let i = 0; i < n; i++) {
+        const f = rnd(h.len),
+          s = rnd(-h.w, h.w);
+        P.add({
+          x: h.x + Math.sin(h.a) * f + Math.cos(h.a) * s,
+          y: p.y + 0.1,
+          z: h.z + Math.cos(h.a) * f - Math.sin(h.a) * s,
+          vy: rnd(1, 4),
+          grav: 8,
+          life: 0.45,
+          s0: 0.09,
+          s1: 0.03,
+          r: c.r,
+          g: c.g,
+          b: c.b,
+        });
+      }
+      if (h.laser) {
+        l.laser = this.fx.laser(c, h.w * 0.9);
+        this.sound('beam', 0.6);
+      }
+    }
+  }
+
+  update(dt: number) {
+    const V = this.victims();
+    this.live = this.live.filter((l) => {
+      const h = l.h;
+      l.t += dt;
+      const hurt = (v: Victim, x = h.x, z = h.z) => v.hurt(h.dmg, x, z, h.kb ?? 5, h);
+      if (h.k === 'circle' || h.k === 'cone' || h.k === 'strip') {
+        if (l.t < h.d) return true;
+        if (!l.done) {
+          l.done = true;
+          this.boom(l);
+          for (const v of V)
+            if (this.inside(l, v)) {
+              const ok = hurt(v);
+              if (ok && h.k === 'strip' && h.pull) v.pull(h.x, h.z);
+              if (ok && h.k === 'cone' && h.slow) v.slow(h.slow);
+            }
+        }
+        if (h.k === 'strip' && h.laser && l.laser) {
+          const y = heightAt(h.x, h.z) + 1.3;
+          l.laser.a.set(h.x, y, h.z);
+          l.laser.b.set(h.x + Math.sin(h.a) * h.len, y - 0.7, h.z + Math.cos(h.a) * h.len);
+          l.laser.m.material.uniforms.uK.value = Math.min(1, (h.d + h.laser - l.t) * 6);
+          l.tick -= dt;
+          if (l.tick <= 0) {
+            l.tick = 0.3;
+            for (const v of V) if (this.inside(l, v) && l.t > h.d + 0.1) hurt(v);
+          }
+          if (l.t > h.d + h.laser) {
+            this.fx.drop(l.laser);
+            l.laser = undefined;
+            return false;
+          }
+          return true;
+        }
+        return false;
+      }
+      if (h.k === 'toll') {
+        if (l.t < h.d) return true;
+        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.7, c0(h));
+        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 16, 0.6, [2, 3.4, 6]);
+        this.sound('bell', 1);
+        this.shake(9, 0, 0);
+        for (const v of V) if (!shaded(h, v.pos.x, v.pos.z)) hurt(v);
+        return false;
+      }
+      if (h.k === 'gaze') {
+        const s = this.source(h.src!);
+        if (!s || s.dead || !s.x[0]) {
+          this.drop(l);
+          return false;
+        }
+        const a = s.x[1],
+          L = s.x[2],
+          sx = Math.sin(a),
+          cz = Math.cos(a),
+          y = heightAt(s.pos.x, s.pos.z);
+        l.laser!.a.set(s.pos.x + sx * 1.2, y + 2.6, s.pos.z + cz * 1.2);
+        const ex = s.pos.x + sx * L,
+          ez = s.pos.z + cz * L;
+        l.laser!.b.set(ex, heightAt(ex, ez) + 0.5, ez);
+        l.laser!.m.material.uniforms.uK.value = Math.min(1, l.t * 1.5) * (s.x[0] < 1 ? 0.25 : 1);
+        const c = c0(h),
+          P = this.fx.parts;
+        if (s.x[0] >= 1) {
+          this.fx.light(l.laser!.b.clone(), 4, new THREE.Vector3(c.r, c.g, c.b), 40);
+          if (Math.random() < dt * 60)
+            P.add({
+              x: ex,
+              y: l.laser!.b.y,
+              z: ez,
+              vx: rnd(-3, 3),
+              vy: rnd(1, 5),
+              vz: rnd(-3, 3),
+              grav: 8,
+              life: 0.5,
+              s0: 0.1,
+              s1: 0.03,
+              r: c.r,
+              g: c.g,
+              b: c.b,
+            });
+          l.tick -= dt;
+          if (l.tick <= 0)
+            for (const v of V) {
+              const dx = v.pos.x - s.pos.x,
+                dz = v.pos.z - s.pos.z,
+                f = dx * sx + dz * cz,
+                q = Math.abs(dx * cz - dz * sx);
+              if (f > 0.8 && f < L + 0.2 && q < h.w + v.r * 0.5 && v.hurt(h.dmg, s.pos.x, s.pos.z, 2, h)) l.tick = 0.45;
+            }
+        }
+        return true;
+      }
+      if (h.k === 'ring') {
+        const t = l.t - (h.d ?? 0);
+        if (t < 0) return true;
+        const R = t * h.sp;
+        l.disc!.m.material.uniforms.uK.value = R / h.r;
+        if (R > h.r) {
+          this.fx.endDisc(l.disc!, 0.05);
+          return false;
+        }
+        for (const v of V) {
+          if (l.hit.has(v)) continue;
+          const d = Math.hypot(v.pos.x - h.x, v.pos.z - h.z);
+          if (Math.abs(d - R) < 0.32) {
+            l.hit.add(v);
+            hurt(v);
+          }
+        }
+        return true;
+      }
+      if (h.k === 'shot') {
+        h.x += h.vx * dt;
+        h.z += h.vz * dt;
+        const c = C(h.c),
+          gy = Math.max(heightAt(h.x, h.z), WATER_Y);
+        h.y += (gy + 0.9 - h.y) * Math.min(1, dt * 4);
+        const p = new THREE.Vector3(h.x, h.y, h.z);
+        this.fx.parts.add({
+          x: h.x,
+          y: h.y,
+          z: h.z,
+          life: 0.09,
+          s0: h.r * 3.4,
+          s1: h.r * 2.8,
+          shape: SHAPE.GLOW,
+          r: c.r * 0.7,
+          g: c.g * 0.7,
+          b: c.b * 0.7,
+        });
+        this.fx.parts.add({
+          x: h.x,
+          y: h.y,
+          z: h.z,
+          life: 0.05,
+          s0: h.r * 1.3,
+          s1: h.r * 1.3,
+          shape: SHAPE.SPARK,
+          rot: l.t * 9,
+          r: 2,
+          g: 1.8,
+          b: 1.6,
+        });
+        if (Math.random() < dt * 34)
+          this.fx.parts.add({
+            x: h.x,
+            y: h.y,
+            z: h.z,
+            vx: rnd(-0.5, 0.5),
+            vy: rnd(-0.2, 0.7),
+            vz: rnd(-0.5, 0.5),
+            life: 0.45,
+            s0: h.r * 0.7,
+            s1: 0.03,
+            r: c.r,
+            g: c.g,
+            b: c.b,
+          });
+        this.fx.light(p, 2.6, new THREE.Vector3(c.r, c.g, c.b).multiplyScalar(0.6), 7);
+        for (const v of V)
+          if (!l.hit.has(v) && Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < h.r + v.r) {
+            l.hit.add(v);
+            if (hurt(v, h.x - h.vx, h.z - h.vz)) {
+              this.fx.parts.burst(9, p, 3, 2, { life: 0.35, s0: 0.1, s1: 0.03, r: c.r, g: c.g, b: c.b });
+              return false;
+            }
+          }
+        return l.t < h.life && Math.hypot(h.x, h.z) < 20;
+      }
+      if (h.k === 'mortar') {
+        const u = l.t / h.T,
+          c = C(h.c),
+          top = 2.6 + h.T * 1.2,
+          x = h.x + (h.tx - h.x) * u,
+          z = h.z + (h.tz - h.z) * u,
+          y = h.y * (1 - u) + heightAt(h.tx, h.tz) * u + Math.sin(u * Math.PI) * top;
+        if (u < 1) {
+          this.fx.parts.add({ x, y, z, life: 0.07, s0: 0.36, s1: 0.3, shape: SHAPE.GLOW, r: c.r * 0.6, g: c.g * 0.6, b: c.b * 0.6 });
+          this.fx.parts.add({ x, y, z, life: 0.4, s0: 0.17, s1: 0.04, r: c.r * 0.8, g: c.g * 0.8, b: c.b * 0.8 });
+          return true;
+        }
+        this.add({ k: 'circle', x: h.tx, z: h.tz, r: h.r, d: 0, dmg: h.dmg, c: h.c, pool: h.pool, pd: h.pd, src: h.src, kb: h.kb });
+        return false;
+      }
+      // pools burn at intervals
+      l.tick -= dt;
+      if (l.tick <= 0) {
+        l.tick = 0.5;
+        for (const v of V) if (l.t > 0.3 && Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < h.r * 0.85) v.hurt(h.dmg, h.x, h.z, 0, h);
+      }
+      if (Math.random() < dt * 5 * h.r) {
+        const a = rnd(6.28),
+          d = Math.sqrt(Math.random()) * h.r * 0.8,
+          lava = h.kind === 'lava';
+        this.fx.parts.add({
+          x: h.x + Math.cos(a) * d,
+          y: heightAt(h.x, h.z) + 0.08,
+          z: h.z + Math.sin(a) * d,
+          vy: rnd(0.5, 1.6),
+          life: 0.8,
+          s0: 0.09,
+          s1: 0.03,
+          ...(lava ? { r: 3, g: 0.9, b: 0.15 } : { r: 1.3, g: 0.5, b: 2.2 }),
+        });
+      }
+      return l.t < (h as Of<'pool'>).dur;
+    });
+  }
+}
