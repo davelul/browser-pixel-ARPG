@@ -7,9 +7,9 @@ import { clay, type Sculpt } from './monsters/sculpt';
 type G = THREE.BufferGeometry;
 const W = '#ffffff';
 /** Phones draw the hero a few centimetres tall, so fewer sides are enough there. */
-const PHONE = matchMedia('(pointer: coarse)').matches,
-  GRAIN = PHONE ? 1.4 : 1,
-  sides = (n: number, least = 6) => (PHONE ? Math.max(least, Math.round(n * 0.62)) : n);
+const PHONE = matchMedia('(pointer: coarse)').matches;
+export const GRAIN = PHONE ? 1.4 : 1;
+const sides = (n: number, least = 6) => (PHONE ? Math.max(least, Math.round(n * 0.62)) : n);
 
 // ------------------------------------------------------------------ simple shapes, but none with a raw edge
 export const cyl = (a: number, b: number, h: number, n = 10) => {
@@ -62,6 +62,8 @@ export const tor = (r: number, t: number, n = 14) => new THREE.TorusGeometry(r, 
 /** Turned shape with a soft outline. `gap` leaves an opening at the front, in radians. */
 export const lathe = (p: [number, number][], n = 14, gap = 0) => {
   let q = p.map(([x, y]) => new THREE.Vector2(x, y));
+  // Drawn from the top down, a turned shape would face inwards and catch the light from the wrong side
+  if (q[0].y > q[q.length - 1].y) q.reverse();
   if (q.length > 3) q = new THREE.SplineCurve(q).getPoints(q.length * (PHONE ? 2 : 3));
   for (const v of q) v.x = Math.max(0.0001, v.x);
   return new THREE.LatheGeometry(q, sides(Math.max(n, 30)), gap / 2, Math.PI * 2 - gap);
@@ -143,7 +145,7 @@ export function blade(pts: [number, number][], col: string, o: PartOpts, d = 0.0
 // ------------------------------------------------------------------ sculpted bodies
 const made = new Map<string, G>();
 /** Sculpted once in white, then painted in whatever colour is asked for. */
-const cast = (id: string, make: () => Sculpt, ao = 0.7) => {
+export const cast = (id: string, make: () => Sculpt, ao = 0.7) => {
   let g = made.get(id);
   if (!g) made.set(id, (g = make().bake({ ao })));
   return g;
@@ -159,7 +161,7 @@ export const paint = (g: G, col: string, o: PartOpts = {}, keep = false) => {
   }
   return q;
 };
-const RED = '#ffd2c4',
+const RED = '#ffe6dc',
   DIM = '#c89a90';
 
 export const formTorso = (cls: Cls) =>
@@ -180,7 +182,9 @@ export const formTorso = (cls: Cls) =>
         .ball([0, 0.29, -0.005], [0.155, 0.16, 0.1], W, { k: 0.07 })
         .both((s, q) =>
           q
-            .ball([s * 0.065, 0.335, 0.062], [0.066, 0.05, 0.034], W, { k: 0.035 })
+            .ball([s * 0.065, 0.335, 0.062], [0.066, 0.05, 0.034], W, {
+              k: 0.035,
+            })
             .limb(
               [
                 [s * 0.05, 0.475, -0.012, 0.034],
@@ -197,7 +201,9 @@ export const formTorso = (cls: Cls) =>
               W,
               { k: 0.018 },
             )
-            .dye([s * 0.075, 0.318, 0.1], [0.014, 0.014, 0.02], '#c07868', { k: 0.012 })
+            .dye([s * 0.075, 0.318, 0.1], [0.014, 0.014, 0.02], '#c07868', {
+              k: 0.012,
+            })
             .each(3, (i, z) =>
               z.dig([s * 0.085, 0.262 - i * 0.032, 0.112], [0.055, 0.006, 0.02], DIM, { k: 0.018, rot: [0, 0, -s * 0.25] }),
             ),
@@ -224,7 +230,9 @@ export const formTorso = (cls: Cls) =>
         .ball([0, 0.3, -0.012], [0.176, 0.165, 0.118], W, { k: 0.08 })
         .both((s, q) =>
           q
-            .ball([s * 0.074, 0.315, 0.082], [0.074, 0.066, 0.064], W, { k: 0.035 })
+            .ball([s * 0.074, 0.315, 0.082], [0.074, 0.066, 0.064], W, {
+              k: 0.035,
+            })
             .ball([s * 0.14, 0.29, -0.04], [0.05, 0.12, 0.066], W, { k: 0.05 })
             .limb(
               [
@@ -267,7 +275,9 @@ export const formTorso = (cls: Cls) =>
         .ball([0, 0.29, -0.012], [0.196, 0.17, 0.125], W, { k: 0.08 })
         .both((s, q) =>
           q
-            .ball([s * 0.088, 0.35, 0.082], [0.094, 0.066, 0.046], W, { k: 0.028 })
+            .ball([s * 0.088, 0.35, 0.082], [0.094, 0.066, 0.046], W, {
+              k: 0.028,
+            })
             .ball([s * 0.165, 0.27, -0.045], [0.06, 0.13, 0.07], W, { k: 0.05 })
             .limb(
               [
@@ -287,7 +297,9 @@ export const formTorso = (cls: Cls) =>
             )
             .each(3, (i, z) => z.ball([s * 0.036, 0.225 - i * 0.058, 0.112 - i * 0.003], [0.034, 0.026, 0.02], W, { k: 0.012 }))
             .each(3, (i, z) => z.ball([s * 0.125, 0.235 - i * 0.045, 0.075], [0.028, 0.016, 0.03], W, { k: 0.02, rot: [0, 0, s * 0.5] }))
-            .dye([s * 0.105, 0.322, 0.132], [0.016, 0.016, 0.02], '#a8604e', { k: 0.012 }),
+            .dye([s * 0.105, 0.322, 0.132], [0.016, 0.016, 0.02], '#a8604e', {
+              k: 0.012,
+            }),
         )
         .limb(
           [
@@ -301,7 +313,10 @@ export const formTorso = (cls: Cls) =>
         .dig([0, 0.25, -0.148], [0.012, 0.2, 0.03], DIM, { k: 0.04 })
         .dig([0, 0.068, 0.126], [0.01, 0.013, 0.02], '#8a5048', { k: 0.012 })
         // an old scar, for character
-        .dye([-0.11, 0.385, 0.125], [0.007, 0.062, 0.04], '#ffe0d4', { k: 0.008, rot: [0, 0, 0.8] })
+        .dye([-0.11, 0.385, 0.125], [0.007, 0.062, 0.04], '#ffe0d4', {
+          k: 0.008,
+          rot: [0, 0, 0.8],
+        })
     );
   });
 
@@ -319,8 +334,12 @@ export const formUpper = (cls: Cls) =>
         W,
         { k: 0.03 },
       )
-      .ball([0, -0.135, -0.022 * t], [0.05 * t, 0.082, 0.046 * t], W, { k: 0.026 })
-      .ball([0, -0.115, 0.022 * t], [0.052 * t, 0.09, 0.046 * t], W, { k: 0.03 })
+      .ball([0, -0.135, -0.022 * t], [0.05 * t, 0.082, 0.046 * t], W, {
+        k: 0.026,
+      })
+      .ball([0, -0.115, 0.022 * t], [0.052 * t, 0.09, 0.046 * t], W, {
+        k: 0.03,
+      })
       .ball([0, -0.28, 0.006], 0.047 * t, W, { k: 0.02 });
   });
 export const formFore = (cls: Cls) =>
@@ -337,7 +356,11 @@ export const formFore = (cls: Cls) =>
         W,
         { k: 0.03 },
       )
-      .both((s, q) => q.ball([s * 0.022 * t, -0.075, 0], [0.04 * t, 0.075, 0.046 * t], W, { k: 0.02 }))
+      .both((s, q) =>
+        q.ball([s * 0.022 * t, -0.075, 0], [0.04 * t, 0.075, 0.046 * t], W, {
+          k: 0.02,
+        }),
+      )
       .ball([0, -0.262, 0], [0.036 * t, 0.026, 0.032 * t], W, { k: 0.02 });
   });
 export const formThigh = (cls: Cls) =>
@@ -358,8 +381,12 @@ export const formThigh = (cls: Cls) =>
           .ball([s * 0.036 * t, -0.2, 0.034 * t], [0.05 * t, 0.15, 0.052 * t], W, { k: 0.02 })
           .ball([s * 0.034 * t, -0.3, 0.03 * t], [0.034 * t, 0.055, 0.036 * t], W, { k: 0.02 }),
       )
-      .ball([0, -0.19, -0.036 * t], [0.066 * t, 0.15, 0.052 * t], W, { k: 0.03 })
-      .ball([0, -0.415, 0.022 * t], [0.046 * t, 0.05, 0.042 * t], W, { k: 0.018 });
+      .ball([0, -0.19, -0.036 * t], [0.066 * t, 0.15, 0.052 * t], W, {
+        k: 0.03,
+      })
+      .ball([0, -0.415, 0.022 * t], [0.046 * t, 0.05, 0.042 * t], W, {
+        k: 0.018,
+      });
   });
 export const formShin = (cls: Cls) =>
   cast('sh' + cls, () => {
@@ -487,7 +514,9 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
         )
         .both((s, q) =>
           q
-            .dig([s * 0.052, 0.128, 0.142], [0.034, 0.024, 0.03], dk, { k: 0.026 })
+            .dig([s * 0.052, 0.128, 0.142], [0.034, 0.024, 0.03], dk, {
+              k: 0.026,
+            })
             .limb(
               [
                 [s * 0.014, 0.158, 0.137, 0.013],
@@ -496,8 +525,13 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
               skin,
               { k: 0.024 },
             )
-            .ball([s * 0.066, 0.092, 0.106], [0.034, 0.026, 0.028], warm, { k: 0.024 })
-            .ball([s * 0.128, 0.115, -0.006], [0.016, 0.036, 0.026], warm, { k: 0.012, rot: [0, s * 0.4, 0] }),
+            .ball([s * 0.066, 0.092, 0.106], [0.034, 0.026, 0.028], warm, {
+              k: 0.024,
+            })
+            .ball([s * 0.128, 0.115, -0.006], [0.016, 0.036, 0.026], warm, {
+              k: 0.012,
+              rot: [0, s * 0.4, 0],
+            }),
         )
         .limb(
           [
@@ -512,7 +546,10 @@ export const formHead = (cls: Cls, skin: string, hair: string) =>
         .ball([0, 0.04, 0.127], [fine ? 0.024 : 0.026, fine ? 0.0115 : 0.009, 0.013], fine ? '#b8483e' : '#b86a5c', { k: 0.012 });
       if (lean)
         // someone was nearly quick enough
-        c.dye([-0.062, 0.125, 0.13], [0.006, 0.062, 0.04], '#f0c0a4', { k: 0.006, rot: [0, 0, 0.28] });
+        c.dye([-0.062, 0.125, 0.13], [0.006, 0.062, 0.04], '#f0c0a4', {
+          k: 0.006,
+          rot: [0, 0, 0.28],
+        });
       if (!old && !fine)
         // three days without a razor
         c.dye([0, 0.018, 0.075], [0.105, 0.045, 0.085], '#' + new THREE.Color(skin).lerp(new THREE.Color(hair), 0.42).getHexString(), {
@@ -599,7 +636,9 @@ export const formHair = (cls: Cls, cap: boolean) =>
             rot: [0, 0, i % 2 ? 0.5 : -0.5],
           },
         );
-      c.ball([0, -0.255, -0.143], [0.021, 0.013, 0.021], '#5a8a4a', { k: 0.003 }).limb(
+      c.ball([0, -0.255, -0.143], [0.021, 0.013, 0.021], '#5a8a4a', {
+        k: 0.003,
+      }).limb(
         [
           [0, -0.26, -0.143, 0.018],
           [0.004, -0.315, -0.138, 0.005],
@@ -682,7 +721,9 @@ export const formCuirass = () =>
         .ball([0, 0.3, -0.008], [0.256, 0.2, 0.19], W, { k: 0.06 })
         .both((s, q) =>
           q
-            .ball([s * 0.105, 0.345, 0.105], [0.118, 0.092, 0.085], W, { k: 0.05 })
+            .ball([s * 0.105, 0.345, 0.105], [0.118, 0.092, 0.085], W, {
+              k: 0.05,
+            })
             .limb(
               [
                 [s * 0.07, 0.505, -0.01, 0.045],
@@ -691,7 +732,9 @@ export const formCuirass = () =>
               W,
               { k: 0.05 },
             )
-            .ball([s * 0.11, 0.34, -0.125], [0.105, 0.13, 0.065], W, { k: 0.05 })
+            .ball([s * 0.11, 0.34, -0.125], [0.105, 0.13, 0.065], W, {
+              k: 0.05,
+            })
             // fluting that spreads from the waist
             .each(3, (i, z) =>
               z.dig([s * (0.05 + i * 0.045), 0.3, 0.215 - i * 0.022], [0.005, 0.12, 0.028], '#8c8c8c', {
@@ -709,7 +752,11 @@ export const formCuirass = () =>
           W,
           { k: 0.03 },
         )
-        .each(3, (i, q) => q.dig([0, 0.05 + i * 0.052, 0.0], [0.3, 0.0045, 0.3], '#7a7a7a', { k: 0.012 }))
+        .each(3, (i, q) =>
+          q.dig([0, 0.05 + i * 0.052, 0.0], [0.3, 0.0045, 0.3], '#7a7a7a', {
+            k: 0.012,
+          }),
+        )
         .ball([0, 0.515, 0], [0.108, 0.022, 0.1], W, { k: 0.02 }),
     0.6,
   );

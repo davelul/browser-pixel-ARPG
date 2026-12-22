@@ -3,6 +3,7 @@ import { part, PAT, roughen, type PartOpts } from '../engine/util';
 import { feather } from './gear-arms';
 import type { Look } from './gear';
 import { B, body, BONE, C, dark, fur, GC, gem, H, LE, lit, M, mix, oct, P, ringY, SKIN, type G } from './gearkit';
+import { formHood, formJerkin, formPauldron, formSleeve, HOUSE, lining } from './heroart';
 import { box, cone, cyl, folds, formFore, formHand, formShoe, formUpper, lathe, paint, sheet, sph, tor } from './heroform';
 
 /**
@@ -56,37 +57,9 @@ const crescent = (r: number, d: number, col: string, o: PartOpts) => {
 };
 
 // ------------------------------------------------------------------ head
-/** A hood that is open in front, with a soft peak behind. */
-function hood(g: G[], col: string, o: PartOpts, deep = 0, peak = 0.12) {
-  g.push(
-    part(
-      sph(0.19 + deep * 0.012, 20, 12, 0, 2.0)
-        .scale(0.98, 1.12, 1.06)
-        .rotateX(-0.42 + deep * 0.16)
-        .translate(0, 0.145, -0.03 + deep * 0.014),
-      col,
-      o,
-    ),
-    part(
-      cone(0.085, 0.13 + peak, 8)
-        .rotateX(-1.15)
-        .translate(0, 0.27, -0.17 - peak * 0.4),
-      col,
-      o,
-    ),
-    part(roughen(tor(0.132, 0.042, 18).rotateX(1.571), 0.18, 8, 3).translate(0, -0.03, -0.012), dark(col, 0.78), o),
-    // a rolled edge around the face
-    part(
-      new THREE.TorusGeometry(0.147, 0.016, 7, 26, 3.7)
-        .rotateZ(-0.28)
-        .scale(1, 1.14, 1)
-        .rotateX(-0.2)
-        .translate(0, 0.15, 0.075 + deep * 0.03),
-      dark(col, 0.7),
-      o,
-    ),
-  );
-}
+/** A hood that is open in front, with a point that falls down behind and folds over the shoulders. */
+const hood = (g: G[], col: string, o: PartOpts, deep = 0, peak = 0.12, mantle = true) =>
+  g.push(paint(formHood(deep, peak, mantle), col, o));
 function mask(g: G[], col: string, o: PartOpts) {
   g.push(
     part(
@@ -152,11 +125,10 @@ export function lightHead(L: Look, cls: Light, under: (h: 'full' | 'cap' | 'none
     }
     g.push(...under(v === 1 ? 'cap' : 'none'));
     if (v === 1) {
-      hood(g, L.metal, H, 0, 0.02);
-      g.push(part(box(0.022, 0.02, 0.26).translate(0, 0.352, -0.03).rotateX(-0.06), dark(L.metal), H));
+      hood(g, c, C, 0, 0.06, false);
     } else if (v === 2) {
-      hood(g, c, C, 0.6, 0.1);
-      mask(g, dark(c, 0.7), C);
+      hood(g, c, C, 0.6, 0.1, false);
+      mask(g, HOUSE.rogue, C);
     } else if (v === 3) {
       // the guild wears a face that belongs to nobody
       hood(g, c, C, 0.8, 0.14);
@@ -431,6 +403,28 @@ function quiver(L: Look): G[] {
   }
   return g.map((q) => q.rotateZ(-0.48).rotateX(-0.1).translate(0.05, 0.3, -0.245));
 }
+/** A long scarf: wound twice, with both ends down the back. */
+const scarf = (col: string): G[] => [
+  part(
+    roughen(tor(0.118, 0.043, 22).rotateX(1.571), 0.2, 8, 3)
+      .scale(1.06, 1, 0.98)
+      .translate(0, 0.49, 0.012),
+    col,
+    C,
+  ),
+  part(roughen(tor(0.098, 0.036, 22).rotateX(1.5), 0.2, 9, 6).translate(0, 0.54, 0.012), dark(col, 0.86), C),
+  ...[-1, 1].map((s) =>
+    part(
+      box(0.075, 0.4 - (s > 0 ? 0.09 : 0), 0.016)
+        .translate(0, -0.19 + (s > 0 ? 0.045 : 0), 0)
+        .rotateX(0.2)
+        .rotateZ(s * 0.16)
+        .translate(s * 0.045, 0.5, -0.145),
+      s > 0 ? col : dark(col, 0.86),
+      C,
+    ),
+  ),
+];
 export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[]; fa: G[] } {
   const g: G[] = [],
     h: G[] = [],
@@ -442,30 +436,11 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
     m = L.metal,
     skin = SKIN[cls];
   g.push(body(cyl(0.066, 0.075, 0.08, 9).translate(0, 0.53, 0), dark(skin, 0.88)));
-  const shell = (col: string, o: PartOpts, k = 1) =>
-      g.push(
-        part(
-          lathe(
-            [
-              [0.158 * k, 0],
-              [0.166 * k, 0.09],
-              [0.222 * k, 0.24],
-              [0.244 * k, 0.35],
-              [0.205 * k, 0.455],
-              [0.095, 0.525],
-            ],
-            26,
-          ).scale(1, 1, 0.78),
-          col,
-          o,
-        ),
-      ),
+  const shell = (col: string, o: PartOpts, k = 1) => g.push(paint(formJerkin(cls).clone().scale(k, 1, k), col, o)),
     sleeve = (col: string, o: PartOpts, long: boolean, puff = 0) => {
-      ua.push(
-        part(cyl(0.082 + puff, 0.066 + puff * 0.7, 0.3, 11).translate(0, -0.14, 0), col, o),
-        part(sph(0.092 + puff * 0.6, 12, 9), col, o),
-      );
-      if (long) fa.push(part(cyl(0.063 + puff * 0.6, 0.056, 0.22, 11).translate(0, -0.11, 0), col, o));
+      const w = 1 + puff * 9;
+      ua.push(paint(formSleeve(false).clone().scale(w, 1, w), col, o));
+      if (long) fa.push(paint(formSleeve(true).clone().scale(w, 1, w), col, o));
       else fa.push(body(formFore(cls), skin));
     },
     bareArms = (col: string, o: PartOpts) => {
@@ -473,27 +448,26 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
     },
     /** Tails of the coat. `gap` opens it in front. */
     skirt = (len: number, w: number, gap: number, col: string, o: PartOpts, hem?: string, ho: PartOpts = GC) => {
-      h.push(
-        part(
-          folds(
-            lathe(
-              [
-                [0.168, 0.09],
-                [0.182, 0.0],
-                [0.19 + w * 0.5, -len * 0.5],
-                [0.19 + w, -len],
-              ],
-              48,
-              gap,
-            ),
-            7,
-            0.07,
-            len,
-          ).scale(1, 1, 0.86),
-          col,
-          o,
-        ),
+      const q = part(
+        folds(
+          lathe(
+            [
+              [0.168, 0.09],
+              [0.182, 0.0],
+              [0.19 + w * 0.5, -len * 0.5],
+              [0.19 + w, -len],
+            ],
+            48,
+            gap,
+          ),
+          7,
+          0.07,
+          len,
+        ).scale(1, 1, 0.86),
+        col,
+        o,
       );
+      h.push(q, lining(q));
       if (hem)
         h.push(
           part(
@@ -606,12 +580,12 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
     };
     if (v === 0) {
       // somebody's vest
-      shell('#b8aa98', C, 0.94);
+      shell('#b8aa98', C);
       bareArms('#b8aa98', C);
       for (let i = 0; i < 4; i++)
         g.push(
           part(
-            tor([0.172, 0.206, 0.232, 0.222][i], 0.009, 26)
+            tor([0.154, 0.184, 0.214, 0.21][i], 0.009, 26)
               .rotateX(1.571)
               .scale(1, 1, 0.79)
               .translate(0, 0.1 + i * 0.1, 0),
@@ -626,15 +600,15 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
       h.push(part(cyl(0.18, 0.186, 0.07, 18).scale(1, 1, 0.84).translate(0, 0.05, 0), '#94604e', C));
       if (L.rar) g.push(gem(oct(0.03).translate(0, 0.42, 0.165), L));
     } else if (v === 1) {
-      shell(m, H);
-      sleeve(c, C, false);
+      shell(mix(m, '#c08a50', 0.35), H);
+      sleeve('#474a5c', C, false);
       lace(L.trim);
       strap(1, dark(m, 0.6));
-      belt();
+      belt(HOUSE.rogue);
       pouch(0.9);
       pouch(-1.0, dark(m, 1.2), 0.85);
       skirt(0.14, 0.03, 0.7, m, H);
-      g.push(part(ringY(0.112, 0.026, 0.5), c, C), gem(sph(0.026, 9, 7).translate(0.05, 0.36, 0.195), L));
+      g.push(...scarf(HOUSE.rogue), gem(sph(0.022, 9, 7).translate(0.05, 0.36, 0.175), L));
     } else if (v === 2) {
       shell(c, C);
       sleeve(c, C, true);
@@ -643,7 +617,7 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
       belt('#20222c');
       pouch(0.95, '#2c2a34');
       skirt(0.26, 0.05, 0.9, c, C, d, C);
-      collar(d, C, 0.05);
+      g.push(...scarf(HOUSE.rogue));
       knives(3);
       g.push(gem(sph(0.03, 9, 7).scale(1, 1, 0.6).translate(0, 0.27, 0.21), L));
     } else if (v === 3) {
@@ -764,7 +738,10 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
       collar('#0c0a1c', C, 0.13);
       g.push(
         crescent(0.115, 0.022, m, M).rotateZ(-0.5).translate(-0.005, 0.32, 0.206),
-        gem(oct(0.034).translate(0.035, 0.335, 0.215), { ...L, rar: Math.max(1, L.rar) }),
+        gem(oct(0.034).translate(0.035, 0.335, 0.215), {
+          ...L,
+          rar: Math.max(1, L.rar),
+        }),
         part(
           lathe(
             [
@@ -831,7 +808,7 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
     belt();
     skirt(0.24, 0.05, 0.5, c, C);
     pouch(0.95);
-    g.push(part(ringY(0.115, 0.026, 0.5), '#c8b894', C), gem(sph(0.026, 9, 7).translate(-0.06, 0.4, 0.18), L));
+    g.push(part(ringY(0.115, 0.028, 0.485), dark(c, 0.85), C), gem(sph(0.026, 9, 7).translate(-0.06, 0.4, 0.18), L));
   } else if (v === 2) {
     shell(c, C);
     sleeve(dark(c, 1.25), C, true, 0.006);
@@ -888,7 +865,7 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
             H,
           ),
         );
-    g.push(fur(0.135, 0.05, 0.5, '#e4d4b8', 3), gem(oct(0.04).translate(0, 0.42, 0.21), L));
+    g.push(fur(0.15, 0.05, 0.47, '#c4a478', 3), gem(oct(0.04).translate(0, 0.42, 0.21), L));
     belt('#3a2418');
     skirt(0.36, 0.09, 0.7, c, H, L.trim);
     pouch(0.95, '#5a3420');
@@ -896,7 +873,7 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
   } else if (v === 4) {
     shell(hide(L), H);
     sleeve(hide(L), H, true, 0.004);
-    g.push(fur(0.165, 0.08, 0.49, '#d4c4a4', 5));
+    g.push(fur(0.175, 0.07, 0.455, '#c4b08a', 5));
     for (let i = 0; i < 6; i++)
       g.push(
         part(
@@ -1023,11 +1000,15 @@ export function lightChest(L: Look, cls: Light): { torso: G[]; hips: G[]; ua: G[
 /** Legendary chests keep the cut of the class, with their own heart in the middle. */
 export function lightHeart(L: Look): G[] {
   return [
-    part(sph(0.07, 14, 10).scale(1, 1, 0.55).translate(0, 0.31, 0.19), L.glow, { emis: 1.6 }),
+    part(sph(0.07, 14, 10).scale(1, 1, 0.55).translate(0, 0.31, 0.19), L.glow, {
+      emis: 1.6,
+    }),
     part(tor(0.078, 0.014, 22).translate(0, 0.31, 0.206), L.trim, M),
     ...[-1, 1].flatMap((s) =>
       [0, 1, 2].map((i) =>
-        feather(0.2 - i * 0.035, 0.032, i % 2 ? L.trim : L.metal, { metal: 0.6 })
+        feather(0.2 - i * 0.035, 0.032, i % 2 ? L.trim : L.metal, {
+          metal: 0.6,
+        })
           .rotateZ(-s * (0.9 + i * 0.42))
           .translate(s * 0.07, 0.31, 0.2 - i * 0.004),
       ),
@@ -1042,7 +1023,16 @@ export function lightShoulder(L: Look, cls: Light): { l: G[]; r: G[] } {
     r: G[] = [],
     c = L.cloth,
     m = L.metal,
-    cap = (to: G[], col: string, o: PartOpts, s = 1) => to.push(part(sph(0.122 * s, 16, 9, 0, 1.65).scale(1.05, 0.86, 1.1), col, o));
+    cap = (to: G[], col: string, o: PartOpts, s = 1) =>
+      to.push(
+        paint(
+          formPauldron(o === M ? 'plate' : o === C ? 'cloth' : 'hide', to === l ? 1 : -1)
+            .clone()
+            .scale(s, s, s),
+          col,
+          o,
+        ),
+      );
   if (cls === 'rogue') {
     if (v === 0) {
       // a towel, from the town bath
@@ -1342,7 +1332,7 @@ export function lightLegs(L: Look, cls: Light): { col: string; o: PartOpts; hips
     rogue = cls === 'rogue',
     col = (
       rogue
-        ? ['#7a7468', dark(m, 0.9), dark(c, 0.85), '#1c1826', L.cloth, L.cloth, dark(c, 1.2)]
+        ? ['#7a7468', '#41445a', dark(c, 0.85), '#1c1826', L.cloth, L.cloth, dark(c, 1.2)]
         : ['#8a7a50', dark(c, 0.8), '#4a4228', '#5a4634', '#7a5c3c', '#3a1614', dark(c, 1.1)]
     )[v],
     o = (rogue ? [C, H, C, C, C, SC, C] : [C, C, C, H, H, C, C])[v],
