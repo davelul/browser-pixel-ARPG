@@ -349,7 +349,12 @@ export class Pipeline {
     // The graphics chip compares and blends four texels in each lookup, which makes soft edges for free
     d.compareFunction = THREE.LessEqualCompare;
     d.minFilter = d.magFilter = THREE.LinearFilter;
-    this.shadow = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.shadow = new THREE.WebGLRenderTarget(n, n, {
+      depthTexture: d,
+      format: THREE.RedFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+    });
     G.uShadowMap.value = d;
     G.uShadowPx.value = 1 / n;
   }

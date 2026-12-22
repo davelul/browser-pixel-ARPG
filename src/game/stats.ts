@@ -90,7 +90,12 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     cls,
     lvl: c.lvl,
     s,
-    hp: Math.round(({ knight: 118, mage: 88, rogue: 100, archer: 92 }[cls] + (c.lvl - 1) * 8 + s.hp) * hpK),
+    hp: Math.round(
+      ({ knight: 118, mage: 88, rogue: 100, archer: 92 }[cls] +
+        (c.lvl - 1) * { knight: 8, mage: 10.5, rogue: 8, archer: 9.5 }[cls] +
+        s.hp) *
+        hpK,
+    ),
     uniq,
     pow,
     t,
