@@ -2111,6 +2111,9 @@ body.away #over {
   padding: 10px 8px 8px;
 }
 .doll > div {
+  position: relative;
+  z-index: 1;
+  flex: none;
   display: grid;
   grid-template-columns: auto auto;
   gap: 6px 10px;
@@ -2133,6 +2136,11 @@ body.away #over {
 .doll figure {
   position: relative;
   margin: 0;
+  /* when it is narrow the hero gives way, and the gear stays inside */
+  display: flex;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .doll figure img {
   width: 232px;

@@ -86,7 +86,7 @@ export interface EnemyDef {
  */
 export const BOSS = {
   life: [6.8, 3.6],
-  lifeEach: 1.5,
+  lifeEach: 1.3,
   /** Damage on the first maps and on the last. Life and armour catch up much later than the hero's own damage does. */
   blow: [1.9, 1],
   blowEach: 0.15,
