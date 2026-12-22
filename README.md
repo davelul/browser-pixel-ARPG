@@ -116,6 +116,15 @@ Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet sl
 
 En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
 
+## Lys og skygger
+
+- Solskyggen er skarp der noe står og mykere lenger unna. `soften()` i `pipeline.ts` lager en liten, uskarp kopi av skyggekartet, og `shadowAt()` i `shaders.ts` leser ut av den hvor langt unna det som skygger, er. Bakken er ikke med i skyggekartet.
+- `bounce()` er spillets «global illumination». Den ser på det forrige bildet, samler opp lys fra flatene rundt hvert punkt og finner ut hvor mye av himmelen som er skjult. Alt som lyser, også trolldom og vinduer, farger derfor det som er rundt. Mal ikke mørke skygger inn i teksturer der ting møtes, for da telles de to ganger.
+- De fire første lysene i listen kaster skygge. `Fx.light(..., false)` er et lys uten skygge. Et lys beholder plassen sin så lenge det brenner, og skyggen tones inn.
+- Alle som står på bakken, får en rund skygge under føttene. Nye slags figurer legges inn i `foot()` i `Game.light()`.
+- «Enkel» lys slår av alt dette unntatt den skarpe solskyggen. «God» og mobiler bruker færre prøver, og på mobil regnes lyset ut annethvert bilde.
+- `Look.grade.con` er ekstra kontrast for et kart, og `mood[0]` er hvor mørke skyskyggene er.
+
 ## Jevn bildeflyt
 
 - `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.

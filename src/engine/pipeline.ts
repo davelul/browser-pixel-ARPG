@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, LAYER, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
+import { G, LAYER, MAX_FEET, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
 import { NOISE } from './shaders';
 import { clamp } from './util';
 
@@ -35,7 +35,7 @@ void main(){ vec3 c=vec3(0); float w=0.;
  * they send back. Then it walks towards the nearest lamps to see if something stands in between.
  */
 const GI_FS = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oG; layout(location=1) out vec4 oS;
-uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec4 uLS;
+uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}],uFeet[${MAX_FEET}]; uniform vec4 uLS;
 float D(vec2 u){ return textureLod(uDepth,u,0.).r; }
 void main(){
   float z=D(vUv); if(z>.9999){ oG=vec4(0,0,0,1); oS=vec4(1); return; }
@@ -48,7 +48,9 @@ void main(){
     occ+=c*max(0.,1.-l/(1.7*1.7))*(1.5-t*.5);
     lit+=textureLod(uLit,u,log2(1.+r*uLod)).rgb*c*min(1.,4.*r*sqrt(t)*R/(uTaps*(l+.04)));
   }
-  float open=clamp(1.-occ*3.2/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),open*open*(3.-2.*open)*.9+.1);
+  // Legs are too thin for the samples above to notice, so whoever stands here gets a round shade of their own
+  float feet=1.; if(N.y>.3) for(int i=0;i<${MAX_FEET};i++){ vec4 f=uFeet[i]; if(f.w<=0.) break; vec3 q=P-f.xyz; float e=dot(q.xz,q.xz)/(f.w*f.w); if(e<1.&&abs(q.y)<.35){ e=1.-e; feet*=1.-.92*smoothstep(0.,.85,e); } }
+  float open=clamp(1.-occ*4.4/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),(open*open*(3.-2.*open)*.9+.1)*feet);
   vec4 s=vec4(1);
   for(int k=0;k<4;k++){ if(float(k)>=uLamps) break; vec3 L=uLP[k].xyz-P; float len=length(L); if(uLS[k]<=0.||len>uLP[k].w) continue;
     float far=min(len-.42,3.6),hid=0.; if(far<.1) continue; L/=len; vec2 du=vec2(dot(L,uBR),dot(L,uBU))/uSpan; float dz=dot(L,uView);
@@ -283,6 +285,7 @@ export class Pipeline {
       uWalk: { value: 10 },
       uLod: { value: 1 },
       uLP: G.uLP,
+      uFeet: G.uFeet,
       uLS: G.uLS,
     });
     this.mGib = q(GIB_FS, {
