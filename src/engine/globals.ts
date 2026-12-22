@@ -33,6 +33,8 @@ export const G = {
   uWaterB: col('#164248'),
   /** ground style, water style, path amount, wetness */
   uKind: { value: new THREE.Vector4(0, 0, 1, 0) },
+  /** Lawns and sand in the town: x, z, radius, kind. */
+  uTown: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
   uView: { value: new THREE.Vector3() },
   uBR: { value: new THREE.Vector3() },
   uBU: { value: new THREE.Vector3() },

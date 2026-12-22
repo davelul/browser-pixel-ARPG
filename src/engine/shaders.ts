@@ -263,7 +263,15 @@ vec3 slabs(vec2 p,out vec2 dir){ vec2 n=floor(p),f=fract(p); float a=8.,b=8.; ve
 
 export const groundFrag = /* glsl */ `
 ${COMMON}${GRASSCOL}${FRAG_OUT}${VORONOI}
-in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow;
+in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow; uniform vec4 uTown[10];
+/** Distance to the middle of the nearest street in the town. */
+float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
+float streets(vec2 p,float d){
+  float s=abs(d-8.1)-1.15;
+  s=min(s,seg(p,vec2(-6.,-6.),vec2(-12.,-12.))-1.7); s=min(s,seg(p,vec2(-11.7,-9.),vec2(-11.7,9.5))-1.0);
+  s=min(s,seg(p,vec2(-9.,-11.6),vec2(10.,-11.6))-1.0); s=min(s,seg(p,vec2(9.,.6),vec2(14.5,.6))-1.0);
+  return min(s,seg(p,vec2(14.,9.8),vec2(3.8,14.))-.9);
+}
 void main(){
   vec2 p=vP.xz; vec3 N=normalize(vN); float d=length(p),R=uFogR.w,dz=dith(); int kind=int(uKind.x+.5);
   float wob=(fbm(p*.45)-.5)*R*.55;
@@ -274,11 +282,20 @@ void main(){
   dirt=mix(dirt,uMoss*.72,smoothstep(.5,.62,noise(p*.9+40.)+dz*.1)*.75*uKind.z);
   dirt*=.85+.3*step(.72,noise(p*11.)); dirt*=.92+.17*step(.55,noise(p*37.));
   { vec2 c=floor(p*4.6),f=fract(p*4.6)-.5; float h=hash(c); if(h>.84){ vec2 o=(hash2(c+3.)-.5)*.5; float r=length((f-o)*vec2(1.,1.35)),q=.12+.1*hash(c+7.); if(r<q) dirt=mix(uStoneA,uStoneB,hash(c+1.))*(r<q*.72?1.05:.55); } }
+  // town: lawns and sand interrupt the paving, streets get dressed setts
+  float road=1.,sand=0.;
+  if(kind==5){
+    float w=(noise(p*2.3)-.5)*.5+(noise(p*7.)-.5)*.18; road=streets(p,d);
+    for(int i=0;i<10;i++){ vec4 q=uTown[i]; if(q.z<=0.) continue; float k=step(length(p-q.xy)+w,q.z); if(q.w<1.5) path*=1.-k; else sand=max(sand,k); }
+    path*=1.-sand; }
   vec3 alb=mix(g,dirt,smoothstep(.35,.6,path+dz*.12)),add=vec3(0);
+  if(sand>0.) alb=mix(vec3(.30,.22,.13),vec3(.42,.32,.19),floor(fbm(p*2.6)*5.)/5.)*(.9+.2*step(.6,noise(p*23.)));
   float gloss=0.,wet=max(uKind.w*smoothstep(.45,.7,noise(p*.8+60.)),1.-smoothstep(uWaterY+.0,uWaterY+.12,vP.y));
   if(kind==3) wet=0.;
   // Paving: ruin slabs, grave slabs, basalt, void tiles or town cobbles
   float sc=kind==5?2.3:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
+  if(kind==5&&road<0.){ vec2 u=vec2(p.x+p.y,p.x-p.y)*vec2(1.15,1.9); float r=floor(u.y); u.x+=mod(r,2.)*.5+hash(vec2(r,5.))*.2; vec2 id=vec2(floor(u.x),r),f=fract(u);
+    vec2 e=min(f,1.-f)*vec2(1.,.62); v=vec3(min(e.x,e.y)*1.5+.012,hash(id),hash(id+9.)); dir=(.5-f)*.7; }
   float keep=kind==5?path:kind>=3?1.:kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7);
   float seam=.07+.05*noise(p*6.);
   if(keep>.2&&v.x>seam){
@@ -287,7 +304,8 @@ void main(){
     if(kind<3||kind==5) st=mix(st,uMoss*(.8+.35*step(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.45:1.));
     float bev=smoothstep(seam,seam+.13,v.x); alb=st*(.7+.3*bev);
     N=normalize(N+vec3(v.y-.5,0.,v.z-.5)*.2-vec3(dir.x,0.,dir.y)*(1.-bev)*.9); gloss=kind==4?.35:.12;
-    if(kind==0||kind==4||kind==5){ float rr=kind==5?abs(d-4.6):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=step(.5,rune)*step(.6,noise(p*8.+v.y*9.))*step(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
+    if(kind==5){ alb*=road<0.?vec3(1.17,1.12,1.04):vec3(.93,.94,1.); float kerb=smoothstep(.13,.09,abs(road)); alb=mix(alb,uStoneB*(.95+.3*step(.5,noise(p*9.))),kerb); }
+    if(kind==0||kind==4||kind==5){ float rr=kind==5?abs(d-5.2):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=step(.5,rune)*step(.6,noise(p*8.+v.y*9.))*step(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
   } else if(keep>.2){
     alb*=.52;
     if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62; }

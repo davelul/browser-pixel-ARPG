@@ -108,6 +108,7 @@ export class Pipeline {
   pitch = PITCH;
   yaw = YAW;
   reflect = true;
+  private mirrored = false;
   quality = 2;
   lines = 2;
   private frame = 0;
@@ -371,6 +372,13 @@ export class Pipeline {
       r.render(scene, c);
       G.uClipY.value = -100;
       G.uFxDepth.value = 1;
+      this.mirrored = true;
+    } else if (!this.reflect && this.mirrored) {
+      // wet ground reads this texture too, so do not leave the last picture in it
+      r.setRenderTarget(this.refl);
+      r.setClearColor(0, 0);
+      r.clear();
+      this.mirrored = false;
     }
     // --- beauty + normals
     r.setRenderTarget(this.main);
