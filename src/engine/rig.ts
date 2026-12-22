@@ -153,7 +153,12 @@ export function mould(make: () => Bone[]): Mould {
       .map(([, g], i) => {
         g.computeBoundingSphere();
         const { center: c, radius: r } = g.boundingSphere!;
-        return { i, g: g.attributes.position.count > 30 ? g.clone().translate(-c.x, -c.y, -c.z) : g, c, r };
+        return {
+          i,
+          g: g.attributes.position.count > 30 ? g.clone().translate(-c.x, -c.y, -c.z) : g,
+          c,
+          r,
+        };
       })
       .filter((o) => o.g.attributes.position.count > 30)
       .sort((p, q) => q.r - p.r);

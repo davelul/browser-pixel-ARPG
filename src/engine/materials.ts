@@ -46,7 +46,11 @@ export const solidUniforms = () => ({
 });
 export type SolidU = ReturnType<typeof solidUniforms>;
 /** NoBlending is what an opaque material gets anyway. Naming it lets veil() switch without a new shader. */
-const SOLID = { blending: THREE.NoBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
+const SOLID = {
+  blending: THREE.NoBlending,
+  blendSrc: THREE.SrcAlphaFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+} as const;
 export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u, SOLID);
 /** Let a creature be seen through, for as long as uFx.w is above zero. */
 export const veil = (m: THREE.ShaderMaterial, on: boolean) => {
@@ -61,14 +65,22 @@ export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
   bones = [...bones, ...Array.from({ length: n - bones.length }, () => new THREE.Matrix4())];
   const b = { uBones: { value: bones } },
     d = { defines: { BONES: n } };
-  return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, { ...d, ...SOLID }), dep: mk(S.solidVert, S.depthFrag, b, d) };
+  return {
+    mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, { ...d, ...SOLID }),
+    dep: mk(S.solidVert, S.depthFrag, b, d),
+  };
 };
 export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
   mk(
     S.solidVert,
     S.ghostFrag,
     { uBones: { value: bones }, uA: { value: 0 }, uTint: { value: col } },
-    { defines: { BONES: bones.length }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+    {
+      defines: { BONES: bones.length },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    },
   );
 
 export const leafMat = (tex: THREE.Texture) =>
@@ -82,13 +94,22 @@ export const grassMat = (flowers: [string, string, string], glow: number) =>
     uFlowE: { value: glow },
   });
 export const groundMat = (glow: THREE.Color) =>
-  mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } });
+  mk(S.groundVert, S.groundFrag, {
+    uSplatSize: { value: SPLAT_SIZE },
+    uWaterY: { value: WATER_Y },
+    uGlow: { value: glow },
+  });
 /** The two halves of the light ground: one paints squares of it, the other shows them. See floor.ts. */
 export const bakeMat = (glow: THREE.Color, tile: THREE.Vector4) =>
   mk(
     S.bakeVert,
     S.groundFrag,
-    { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow }, uTile: { value: tile } },
+    {
+      uSplatSize: { value: SPLAT_SIZE },
+      uWaterY: { value: WATER_Y },
+      uGlow: { value: glow },
+      uTile: { value: tile },
+    },
     { defines: { BAKE: 1 }, depthTest: false, depthWrite: false },
   );
 export const groundLiteMat = (glow: THREE.Color, a: THREE.Texture, b: THREE.Texture, tiles: THREE.Vector3) =>
@@ -105,7 +126,13 @@ export const feetMat = () =>
     S.feetVert,
     S.feetFrag,
     {},
-    { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor },
+    {
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.ZeroFactor,
+      blendDst: THREE.SrcColorFactor,
+    },
   );
 export const waterMat = (glow: THREE.Color) =>
   mk(S.groundVert, S.waterFrag, { uWaterY: { value: WATER_Y }, uGlow: { value: glow } }, { transparent: true, depthWrite: true });

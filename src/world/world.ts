@@ -6,6 +6,7 @@ import { seeded, vnoise } from '../engine/util';
 import { Grass, Kit, Leaves, type Lamp, type Obstacle } from './kit';
 import type { Fx } from '../fx/fx';
 import { Gate } from './gate';
+import { lampTable } from './lamps';
 import type { MapDef } from './maps';
 import { edgeAt, heightAt, keepInside, makeAreaTex, makeGround, mapSize, setTerrain } from './terrain';
 import { mouth } from './zones';
@@ -24,6 +25,7 @@ export class GameMap {
   group = new THREE.Group();
   obstacles: Obstacle[];
   lamps: Lamp[];
+  table: ReturnType<typeof lampTable>;
   smokes: THREE.Vector3[];
   R: number;
   grass: Grass | null = null;
@@ -68,6 +70,7 @@ export class GameMap {
     this.obstacles = kit.obstacles;
     for (const o of this.obstacles) this.file(o);
     this.lamps = kit.lamps;
+    this.table = lampTable(this.lamps, mapSize());
     this.smokes = kit.smokes;
     if (def.grass)
       this.grass = new Grass(
@@ -260,6 +263,7 @@ export class GameMap {
       if (m.material !== depthMat) (m.material as THREE.Material).dispose();
     });
     this.area.dispose();
+    this.table.dispose();
     this.group.removeFromParent();
   }
 }

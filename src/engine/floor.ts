@@ -40,7 +40,11 @@ export class Floor {
     for (let i = cx - N / 2; i < cx + N / 2; i++)
       for (let j = cz - N / 2; j < cz + N / 2; j++)
         if (this.has[this.slot(i, j)] !== `${i},${j}`)
-          late.push({ i, j, d: Math.max(Math.abs((i + 0.5) * TILE - x), Math.abs((j + 0.5) * TILE - z)) - TILE / 2 });
+          late.push({
+            i,
+            j,
+            d: Math.max(Math.abs((i + 0.5) * TILE - x), Math.abs((j + 0.5) * TILE - z)) - TILE / 2,
+          });
     late.sort((a, b) => a.d - b.d);
     for (const [n, { i, j, d }] of late.entries()) {
       if (n && d > r) break;

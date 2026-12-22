@@ -864,6 +864,8 @@ export class Game {
     this.fx.sweep();
     this.map?.dispose();
     this.map = new GameMap(MAPS[id], this.pipe, this.mobile);
+    this.fx.lamps = this.map.lamps;
+    this.fx.eye = this.pipe.target;
     this.scene.add(this.map.group);
     if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
@@ -2302,10 +2304,6 @@ export class Game {
   private light() {
     const t = this.pipe.target,
       L = this.map.def.look;
-    for (const l of this.map.lamps) {
-      const d = Math.hypot(l.pos.x - t.x, l.pos.z - t.z);
-      if (d < 14) this.fx.light(l.pos, l.r, l.col.clone().multiplyScalar(1 + Math.sin(this.time * 3 + l.r * 9) * l.flick), 3.6 - d * 0.2);
-    }
     if (L.heroLight)
       for (const h of this.heroes.values())
         this.fx.light(h.pos.clone().setY(h.pos.y + 1.9), 7.5, V(1.4, 1.2, 1).multiplyScalar(L.heroLight), h.mine ? 45 : 9, false);
