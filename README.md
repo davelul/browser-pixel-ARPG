@@ -60,7 +60,7 @@ Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjer
 
 | Butikk | Selger |
 | --- | --- |
-| Smeden Brage | Sverd, økser og hammere. Forbedrer og smelter om |
+| Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen |
 | Skredder Liv | Kapper til alle, klær til magikeren |
 | Stavmaker Eir | Staver og ljåer |

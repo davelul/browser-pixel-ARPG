@@ -1003,10 +1003,13 @@ export class Menus {
       return;
     }
     const old = e.querySelector('.bd')?.scrollTop ?? 0,
+      side = e.querySelector('.side')?.scrollTop ?? 0,
+      pick = e.dataset.sel === `${this.sel}`,
       was = e.dataset.p === p,
       act = (document.activeElement as HTMLElement | null)?.dataset?.do,
       head = this.closable;
     e.dataset.p = p;
+    e.dataset.sel = `${this.sel}`;
     const v = this.g.save;
     if (p === 'title') {
       e.innerHTML = this.title();
@@ -1016,6 +1019,8 @@ export class Menus {
     const bd = e.querySelector('.bd');
     if (bd && was) {
       bd.scrollTop = old;
+      const now = bd.querySelector('.side');
+      if (now && pick) now.scrollTop = side;
       if (act)
         (bd.querySelector<HTMLElement>(`[data-do="${act}"]`) ?? e.querySelector<HTMLElement>(`[data-do="${act}"]`))?.focus({
           preventScroll: true,
@@ -1192,10 +1197,11 @@ export class Menus {
       e = worn || other || next ? undefined : own[it.slot],
       up = next && it.up < 10 ? { ...it, up: it.up + 1 } : undefined,
       keys = [...new Set([...Object.keys(it.stats), ...Object.keys(e?.stats ?? {})])] as Stat[],
-      pow = powerText(it),
+      pow = it.pow ? powerText(it.pow) : '',
       set = it.set ? SETS[it.set] : undefined,
       n = it.set ? setCount(own, it.set) : 0,
-      lore = loreOf(it),
+      // The set box below already names the set
+      lore = set ? '' : loreOf(it),
       say = worn
         ? '<span class="tag">Du har den på</span>'
         : other
@@ -1216,7 +1222,7 @@ export class Menus {
       })
       .join('')}</table>${it.uniq ? `<p class="uniq">${UNIQUE[it.uniq].text}</p>` : ''}${pow ? `<p class="uniq">${pow}</p>` : ''}${
       set
-        ? `<div class="set" style="--c:${set.col}"><b>${set.name}</b> <span>${n} på deg</span>${set.bonus.map((b) => `<p class="${n >= b.n ? 'lit' : ''}">${b.n} deler: ${b.text}</p>`).join('')}</div>`
+        ? `<div class="set" style="--c:${set.col}"><b>${set.name}</b> <span>${n} av ${set.slots.length} på deg</span><p>${set.slots.map((k) => `<i class="${own[k]?.set === it.set ? 'lit' : ''}">${SLOT_NAME[k]}</i>`).join(' ')}</p>${set.bonus.map((b) => `<p class="${n >= b.n ? 'lit' : ''}">${b.n} deler: ${b.text}</p>`).join('')}</div>`
         : ''
     }${e ? `<p class="dim vs">Pilene viser forskjellen fra ${esc(e.name)}${e.up ? ` +${e.up}` : ''}, som du har på.${e.uniq ? ` Den har også: ${UNIQUE[e.uniq].text}` : ''}</p>` : ''}${lore ? `<p class="lore">${lore}</p>` : ''}<div class="row">${acts}</div></div>`;
   }
@@ -1284,7 +1290,7 @@ export class Menus {
       .map(([k, [t]]) => btn(`kind:${k}`, k === 'goods' && loot ? `${t} <i>${loot}</i>` : t, { c: this.kind === k ? 'on' : '' }))
       .join('')}</div>${
       this.kind === 'goods'
-        ? `${this.goodsList(false)}${loot ? `<p class="dim">Alt sammen er verdt ${goodsWorth(s)} gull i butikkene.</p>` : ''}`
+        ? `${this.goodsList(false)}${loot ? `<p class="dim">Alt sammen er verdt ${goodsWorth(s.goods)} gull i butikkene.</p>` : ''}`
         : `<div class="bar2"><span>${s.bag.length} av ${BAG} plasser brukt</span>${btn('best', 'Ta på det beste', { off: !s.bag.some((i) => this.better(i)) })}</div>${this.bagCells(list, this.kind === 'all' ? 16 : 0)}${list.length ? '' : '<p class="dim">Ingenting av dette i sekken.</p>'}`
     }</div><aside class="side">${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, act) : sum}</aside></div>`;
   }
@@ -1323,7 +1329,7 @@ export class Menus {
     const s = this.g.save,
       it = s.bag.find((i) => i.id === this.sel),
       old = this.junk(),
-      worth = goodsWorth(s),
+      worth = goodsWorth(s.goods),
       ask = it && this.sure === it.id;
     return `<div class="split ${it ? '' : 'none'}"><div class="list"><div class="bar2"><b>Skatter</b><span></span>${worth ? btn('goods:', `Selg alle ${cost({ gold: worth })}`, { c: 'main' }) : ''}</div>${this.goodsList(true)}<div class="bar2"><b>Utstyr i sekken</b><span></span>${old.length ? btn('selljunk', `Selg ${old.length} svake ${cost({ gold: old.reduce((q, i) => q + sellPrice(i), 0) })}`) : ''}</div>${s.bag.length ? this.bagCells(s.bag) : '<p class="dim">Sekken er tom.</p>'}</div><aside class="side">${it ? btn(`sel:${it.id}`, '✕', { c: 'hush' }) + this.detail(it, btn(`sell:${it.id}`, `${ask ? `Sikker? ${RARITY[it.rar].name} selges` : 'Selg'} ${cost({ gold: sellPrice(it) })}`, { c: ask ? 'bad' : 'main' })) : '<div class="det sum"><p class="dim">Trykk på noe i sekken for å se hva det er verdt.</p><p class="dim">«Svake» er vanlige, magiske og sjeldne ting som er dårligere enn det heltene dine har på. Episke og legendariske ting blir aldri med.</p></div>'}</aside></div>`;
   }
@@ -1424,6 +1430,7 @@ export class Menus {
       own = it && this.g.save.bag.includes(it),
       S = this.g.save,
       d = MAPS[r.map],
+      worth = goodsWorth(r.goods),
       rows: [string, string][] = [
         ['Tid', time(r.t)],
         ['Beseiret', `${r.kills}`],
@@ -1434,7 +1441,13 @@ export class Menus {
         ['Gull', `+${r.gold}`],
         ['Erfaring', `+${r.xp}${this.g.char.lvl > r.lvl0 ? `, nivå ${this.g.char.lvl}!` : ''}`],
       ];
-    return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${r.found.length ? `<div class="bar2"><b>Dette fant du</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, S.cls) })) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
+    return `<div class="res"><div class="grade g${g || 'x'}"><small>${d.name}${r.tier ? `, ${TIERS[r.tier]}` : ''}</small><b>${g || '…'}</b><span>${g === 'S' ? 'Feilfritt. Du fikk en ekstra gjenstand.' : g ? `${d.bossName} er slått` : 'Loot og erfaring er dine uansett'}</span></div><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>${
+      worth
+        ? `<div class="bar2"><b>Skatter</b><span></span>${cost({ gold: worth })}</div><div class="spoils">${Object.keys(r.goods)
+            .map((k) => `<span style="--c:${RARITY[GOODS[k].rar].col}">${img(`good-${k}`)}<b>${GOODS[k].name}</b> × ${r.goods[k]}</span>`)
+            .join('')}</div><p class="dim">Selg dem i en av butikkene.</p>`
+        : ''
+    }${r.found.length ? `<div class="bar2"><b>Utstyr du fant</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Ta på', { c: 'main', off: !fits(it, S.cls) })) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">Du har den på.</p>') : '') : r.found.length ? '<p class="dim">Trykk på en gjenstand for å ta den på.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">Du har ${this.points} talentpoeng å bruke hos læremester Tor.</p>` : ''}${btn('close', 'Fortsett', { c: 'main' })}</div>`;
   }
   private lostBody() {
     const g = this.g;

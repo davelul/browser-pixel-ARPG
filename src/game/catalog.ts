@@ -1,5 +1,5 @@
 import type { Cls, Look, WeaponKind } from '../entities/gear';
-import type { MapId } from '../world/maps';
+import type { Land } from './goods';
 
 /**
  * Everything that can be found, by name. Gear comes in seven families per class, from what you
@@ -51,7 +51,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Jern',
-      lvl: 4,
+      lvl: 5,
       lore: 'Smidd i Lyktheim. Bulkene er fra forrige eier.',
       metal: '#8b949f',
       trim: '#b0803e',
@@ -59,7 +59,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Stål',
-      lvl: 7,
+      lvl: 9,
       lore: 'Båret av byvakten den gangen byen hadde en.',
       metal: '#c4cfdc',
       trim: '#e0b048',
@@ -67,7 +67,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Ulvegarde',
-      lvl: 11,
+      lvl: 14,
       lore: 'Ulvegarden sov ute og spiste først når flokken var mett.',
       metal: '#56606f',
       trim: '#b8c4d0',
@@ -75,7 +75,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Dragebein',
-      lvl: 16,
+      lvl: 20,
       lore: 'Skjellene er fortsatt varme.',
       metal: '#7a2420',
       trim: '#d8b07a',
@@ -83,7 +83,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Solgarde',
-      lvl: 24,
+      lvl: 26,
       lore: 'Laget for å bli sett på lang avstand, av alle, hele natten.',
       metal: '#f2cf6a',
       trim: '#fff4d0',
@@ -109,7 +109,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Vandrer',
-      lvl: 4,
+      lvl: 5,
       lore: 'Tykk ull, dype lommer og ingen spørsmål.',
       metal: '#7a848c',
       trim: '#c89a4a',
@@ -117,7 +117,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Runevever',
-      lvl: 7,
+      lvl: 9,
       lore: 'Runene er vevd inn, ikke brodert. Det er en viktig forskjell.',
       metal: '#c0c8dc',
       trim: '#e8bc50',
@@ -125,7 +125,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Rimfrost',
-      lvl: 11,
+      lvl: 14,
       lore: 'Det snør litt inni den.',
       metal: '#cfe6f4',
       trim: '#8fd0f0',
@@ -133,7 +133,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Askebrann',
-      lvl: 16,
+      lvl: 20,
       lore: 'Brenner sakte, og har gjort det i to hundre år.',
       metal: '#4a3034',
       trim: '#e88a3a',
@@ -141,7 +141,7 @@ export const FAMILY: Record<Cls, Family[]> = {
     },
     {
       name: 'Stjernefall',
-      lvl: 24,
+      lvl: 26,
       lore: 'Stoffet er klippet rett ut av nattehimmelen.',
       metal: '#d8c8ff',
       trim: '#f4e4a0',
@@ -269,7 +269,13 @@ export type Unique =
   | 'thorn'
   | 'troll'
   | 'briefs'
-  | 'andvare';
+  | 'andvare'
+  | 'rime'
+  | 'kraken'
+  | 'sunseal'
+  | 'drake'
+  | 'hollow'
+  | 'fourth';
 export interface UDef {
   slot: Slot;
   cls?: Cls;
@@ -278,7 +284,7 @@ export interface UDef {
   text: string;
   lore: string;
   look: Partial<Look>;
-  boss?: MapId;
+  boss?: Land;
 }
 /** Legendary gear: a rule change and its own silhouette, never only bigger numbers. */
 export const UNIQUE: Record<Unique, UDef> = {
@@ -440,5 +446,52 @@ export const UNIQUE: Record<Unique, UDef> = {
     text: 'Hver mynt du plukker opp, leger deg.',
     lore: 'Forbannet, sier dvergen. Han sa det med et smil.',
     look: { metal: '#ffc83c', trim: '#ffe9a0', glow: '#ffb01a' },
+  },
+  rime: {
+    slot: 'shoulder',
+    name: 'Jotunskuldrene',
+    text: 'Blir du truffet, fryser alt rundt deg. Det kan skje hvert fjerde sekund.',
+    lore: 'Hugget ut av kjempen mens han sov. Han sover fortsatt.',
+    look: { metal: '#a8d8f0', trim: '#e8f6ff', glow: '#7fe0ff', cloth: '#5a7a94' },
+    boss: 'frost',
+  },
+  kraken: {
+    slot: 'cape',
+    name: 'Krakenkappen',
+    text: 'Hvert femte sekund griper den fiendene rundt deg og drar dem inn.',
+    lore: 'Den holder deg i hånden når du er redd. Med alle åtte.',
+    look: { metal: '#1a5a5a', trim: '#ff8a7a', glow: '#3affe0', cloth: '#0e4a52' },
+    boss: 'hav',
+  },
+  sunseal: {
+    slot: 'amulet',
+    name: 'Solgudens øye',
+    text: 'Evnene dine setter fyr på bakken der du står.',
+    lore: 'Åpne det aldri innendørs.',
+    look: { metal: '#f0c040', trim: '#2ad8c8', glow: '#ffd04a' },
+    boss: 'sand',
+  },
+  drake: {
+    slot: 'chest',
+    name: 'Stormdragens hjerte',
+    text: 'Når du bykser, slår lynet ned i de tre nærmeste fiendene.',
+    lore: 'Det slår fortsatt. Helst andre.',
+    look: { metal: '#4a5a7a', trim: '#d88a4a', glow: '#4aa8ff', cloth: '#2a344a' },
+    boss: 'storm',
+  },
+  hollow: {
+    slot: 'ring',
+    name: 'Den hule ringen',
+    text: 'Hvert drap gir 2 % mer skade, opptil 40 %. Alt er borte når du blir truffet.',
+    lore: 'Kongen bar den til det ikke var noen konge igjen inni.',
+    look: { metal: '#1c1a22', trim: '#ffd040', glow: '#ff2a3a' },
+    boss: 'krone',
+  },
+  fourth: {
+    slot: 'amulet',
+    name: 'Timeglasset',
+    text: 'Hver fjerde evne du bruker, er klar igjen med en gang.',
+    lore: 'Sanden renner oppover når ingen ser.',
+    look: { metal: '#c89a4a', trim: '#f0e0b0', glow: '#a8f4ff' },
   },
 };

@@ -1,6 +1,6 @@
 import type { Cls } from '../entities/gear';
 import { ABILITIES } from './data';
-import { SLOTS, statOf, type BrewId, type Char, type Stat, type Unique } from './items';
+import { SETS, SLOTS, statOf, type BrewId, type Char, type PowerId, type SetId, type Stat, type Unique } from './items';
 
 /** Everything combat needs to know about one hero, worked out once when gear or talents change. */
 export interface Sheet {
@@ -9,6 +9,8 @@ export interface Sheet {
   s: Record<Stat, number>;
   hp: number;
   uniq: Set<Unique>;
+  /** Special powers from gear and sets, added up. */
+  pow: Partial<Record<PowerId, number>>;
   t: (id: string) => number;
   rank: (id: string) => number;
   fire: number;
@@ -34,12 +36,18 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
       syn: 0,
     },
     uniq = new Set<Unique>(),
+    pow: Sheet['pow'] = {},
+    sets: Partial<Record<SetId, number>> = {},
     t = (id: string) => c.talents[id] ?? 0;
   for (const it of Object.values(c.eq))
     if (it) {
       for (const k in it.stats) s[k as Stat] += statOf(it, k as Stat);
       if (it.uniq) uniq.add(it.uniq);
+      if (it.pow) pow[it.pow.id] = (pow[it.pow.id] ?? 0) + it.pow.n;
+      if (it.set) sets[it.set] = (sets[it.set] ?? 0) + 1;
     }
+  for (const id in sets)
+    for (const b of SETS[id as SetId].bonus) if (sets[id as SetId]! >= b.n) pow[b.pow.id] = (pow[b.pow.id] ?? 0) + b.pow.n;
   let hpK = 1;
   if (cls === 'knight') {
     s.dmg *= 1 + t('edge') * 0.06;
@@ -73,6 +81,7 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     s,
     hp: Math.round(((cls === 'knight' ? 118 : 88) + (c.lvl - 1) * 8 + s.hp) * hpK),
     uniq,
+    pow,
     t,
     rank: (id) => Math.max(1, c.ranks[id] ?? 1),
     fire: 1 + t('pyro') * 0.08,
