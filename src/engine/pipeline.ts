@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { G, LAYER, MAX_FEET, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
+import { chipOf, type Chip } from './chip';
+import { Floor } from './floor';
+import { feetMat } from './materials';
 import { NOISE } from './shaders';
 import { clamp } from './util';
 
@@ -105,6 +108,18 @@ void main(){
   c=pow(max(c,0.),vec3(1./2.2)); c*=1.-uFade; c+=(hash(gl_FragCoord.xy)-.5)/255.;
   o=vec4(c,1.); }`;
 
+/** The same colours as above for the lowest quality: no lines along edges, no light shafts, and one round of glow instead of three. */
+const LITE_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o;
+uniform sampler2D uCol,uFx,uB1; uniform vec2 uRes; uniform vec3 uLoTint,uHiTint; uniform float uHurt,uLow,uFade,uExp,uSat,uVig,uCon,uFlashW; uniform vec4 uShock;
+void main(){
+  vec2 uv=vUv;
+  if(uShock.w>0.){ vec2 d=(vUv-uShock.xy)*uRes/uRes.y; d.y*=1.7; float l=length(d); float w=(l-uShock.z)*11.; uv-=d/(l+.001)*exp(-w*w)*uShock.w*.03/vec2(uRes.x/uRes.y,1.7); }
+  vec3 c=texture(uCol,uv).rgb; vec4 fx=texture(uFx,uv); c=c*(1.-clamp(fx.a,0.,1.))+min(fx.rgb,vec3(1.9))+texture(uB1,uv).rgb*.6;
+  c*=.92*uExp; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); vec3 g=sqrt(c); c=mix(c,(g*g*(3.-2.*g))*(g*g*(3.-2.*g)),uCon);
+  float l=dot(c,vec3(.3,.59,.11)); c=mix(c,c*uLoTint,(1.-smoothstep(.0,.35,l))*.7); c=mix(c,c*uHiTint,smoothstep(.4,.9,l)); c=mix(vec3(l),c,uSat-uLow*.75);
+  vec2 q=vUv-.5; float r=length(q); c*=mix(uVig,1.,smoothstep(.85,.28,r)); c=mix(c,vec3(.55,.03,.05),uHurt*smoothstep(.2,.75,r)*.8); c=mix(c,vec3(1.,.97,.9),uFlashW);
+  o=vec4(pow(max(c,0.),vec3(1./2.2))*(1.-uFade),1.); }`;
+
 /**
  * The last pass smooths staircases along edges (after Timothy Lottes' FXAA 3) and, when the scene was drawn
  * smaller than the screen, enlarges it. Flat areas are left alone, so detail inside surfaces stays sharp.
@@ -146,6 +161,10 @@ export const PITCH = THREE.MathUtils.degToRad(36),
 export const RES = [0.5, 0.62, 0.75, 1];
 /** Lines on the short side that glow, light shafts and reflections were tuned for. They are soft, so they stay near it. */
 const SOFT = 560;
+/** Most lines on the short side that the lowest sharpness draws, however fine the screen is. */
+const LOW_MAX = 500;
+/** At the lowest quality the shadows of the scenery are drawn again when the picture has moved this many metres. */
+const STILL = 3;
 /** Side of the blurred copy of the shadow map. */
 const SOFT_SIDE = 640;
 /** Above this many pixels, four samples in each would cost more memory than smoother leaves are worth. */
@@ -189,6 +208,7 @@ export class Pipeline {
   private mGi;
   private mGib;
   private mComp;
+  private mLite;
   private mUp;
   lowW = 0;
   lowH = 0;
@@ -196,6 +216,8 @@ export class Pipeline {
   scale = 1;
   ppm = 48;
   private basePpm = 48;
+  /** Pixels drawn beyond each edge, for the part of a pixel the camera has moved. */
+  private pad = 1;
   right = new THREE.Vector3();
   up = new THREE.Vector3();
   view = new THREE.Vector3();
@@ -223,6 +245,16 @@ export class Pipeline {
   private held = new Set<string>();
   private casters: { m: THREE.Mesh; k: THREE.Material | THREE.Material[] }[] = [];
   canvas: HTMLCanvasElement;
+  chip: Chip;
+  /** At the lowest quality everything takes shorter ways: see "Laveste innstilling" in the README. */
+  get lite() {
+    return this.quality < 1;
+  }
+  private plan: { ground: THREE.Object3D; full: THREE.Material; glow: THREE.Color; still: THREE.Object3D | null } | null = null;
+  private floor: Floor | null = null;
+  private stillAt = new THREE.Vector3(1e9, 0, 0);
+  private stillT = 0;
+  private feet = new THREE.Scene();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -236,6 +268,7 @@ export class Pipeline {
       powerPreference: 'high-performance',
       stencil: false,
     });
+    this.chip = chipOf(this.renderer.getContext());
     this.renderer.autoClear = false;
     // Asking for the compile log makes the page wait for the driver, one shader at a time.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
@@ -335,6 +368,14 @@ export class Pipeline {
       uFlashW: { value: 0 },
       uShock: { value: this.shock },
     });
+    this.mLite = q(LITE_FS, { ...this.mComp.uniforms });
+    const f = new THREE.InstancedBufferGeometry();
+    f.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, -1, 1, 0, 1, -1, 0, 1, 1, 0], 3));
+    f.setIndex([0, 1, 2, 2, 1, 3]);
+    f.instanceCount = MAX_FEET;
+    const spots = new THREE.Mesh(f, feetMat());
+    spots.frustumCulled = false;
+    this.feet.add(spots);
     this.mUp = q(UP_FS, {
       uT: { value: null },
       uLow: { value: new THREE.Vector2() },
@@ -387,18 +428,21 @@ export class Pipeline {
     this.size = size;
     const portrait = h > w * 1.1,
       short = Math.min(w, h);
-    const res = RES[this.res];
-    this.scale = 1 / res;
+    const res = this.res ? RES[this.res] : Math.min(RES[0], LOW_MAX / short),
+      lite = this.lite;
+    // At the lowest quality the picture goes straight to a small canvas that the browser enlarges, which saves a pass over every pixel
+    this.scale = lite ? 1 : 1 / res;
+    this.pad = lite ? 0 : 1;
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
-    this.lowW = Math.ceil(w * res) + 3;
-    this.lowH = Math.ceil(h * res) + 3;
+    this.renderer.setSize(lite ? Math.round(w * res) : w, lite ? Math.round(h * res) : h, false);
+    this.lowW = lite ? this.canvas.width : Math.ceil(w * res) + 3;
+    this.lowH = lite ? this.canvas.height : Math.ceil(h * res) + 3;
     this.basePpm = Math.max(14, Math.round((short * res) / (portrait ? 9.4 : 10.6)));
     const L = this.lowW,
       H = this.lowH,
       N = THREE.NearestFilter,
       F = THREE.HalfFloatType,
-      k = (this.k = Math.max(1, (short * res) / SOFT));
+      k = (this.k = Math.max(1, (short * res) / SOFT) * (lite ? 2 : 1));
     [this.main, this.refl, this.fx, this.vol, this.volB, this.pick, this.out, this.lit, ...this.gi, ...this.b].forEach((t) => t?.dispose());
     const lin = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
     const rt = (a: number, b: number, o: THREE.RenderTargetOptions = {}) =>
@@ -408,17 +452,19 @@ export class Pipeline {
     this.main = rt(L, H, { count: 2, depthBuffer: true, depthTexture: dt, samples: fine ? 4 : 0 });
     this.main.textures[1].type = THREE.UnsignedByteType;
     this.main.textures[1].minFilter = this.main.textures[1].magFilter = N;
-    const rs = this.quality > 1 ? k : 2 * k;
+    // What the lowest quality leaves out takes no memory either
+    const rs = this.quality > 1 ? k : lite ? 1e9 : 2 * k,
+      gone = lite ? 1e9 : 1;
     this.refl = rt(L / rs, H / rs, { depthBuffer: true });
     this.fx = rt(L, H);
-    this.out = rt(L, H, { type: THREE.UnsignedByteType });
-    const half = () => rt(L / k / 2, H / k / 2, { format: THREE.RedFormat });
+    this.out = rt(L / gone, H / gone, { type: THREE.UnsignedByteType });
+    const half = () => rt(L / k / 2 / gone, H / k / 2 / gone, { format: THREE.RedFormat });
     this.vol = half();
     this.volB = half();
     this.pick = rt(L / k / 2, H / k / 2);
-    this.lit = rt(L / k / 4, H / k / 4, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.lit = rt(L / k / 4 / gone, H / k / 4 / gone, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.gi = [0, 1].map(() => {
-      const t = rt(L / k / 2, H / k / 2, { count: 2 });
+      const t = rt(L / k / 2 / gone, H / k / 2 / gone, { count: 2 });
       t.textures[1].type = THREE.UnsignedByteType;
       return t;
     });
@@ -451,8 +497,9 @@ export class Pipeline {
     c.updateProjectionMatrix();
     const a = T.dot(this.right) + this.shake.x / 48,
       b = T.dot(this.up) + this.shake.y / 48;
-    const sa = Math.round(a * p),
-      sb = Math.round(b * p);
+    // Drawn pixels are large on the screen at the lowest quality, so whole steps would show as jerks
+    const sa = this.lite ? a * p : Math.round(a * p),
+      sb = this.lite ? b * p : Math.round(b * p);
     c.position
       .copy(this.right)
       .multiplyScalar(sa / p)
@@ -473,7 +520,10 @@ export class Pipeline {
       dir = G.uSunDir.value;
     // No wider than the picture needs: finer shadows, and fewer things to draw into them. A low camera sees further.
     const far = Math.abs(this.pitch - PITCH) > 0.05 || this.zoom < 0.84,
-      R = far ? 20 : clamp(Math.ceil(Math.hypot(this.lowW / 2, this.lowH / 2 / Math.sin(PITCH)) / this.basePpm / 0.84 + 0.5), 12, 20);
+      R = far
+        ? 20
+        : clamp(Math.ceil(Math.hypot(this.lowW / 2, this.lowH / 2 / Math.sin(PITCH)) / this.basePpm / 0.84 + 0.5), 12, 20) +
+          (this.fixed ? STILL : 0);
     if (s.right !== R) {
       s.right = s.top = R;
       s.left = s.bottom = -R;
@@ -497,8 +547,8 @@ export class Pipeline {
     const o = this.mUp.uniforms.uOff.value as THREE.Vector2;
     const d = new THREE.Vector3().copy(p).sub(this.cam.position),
       s = this.scale / this.cssRatio();
-    out.x = (d.dot(this.right) * this.ppm + this.lowW / 2 - 1 - o.x) * s;
-    out.y = window.innerHeight - (d.dot(this.up) * this.ppm + this.lowH / 2 - 1 - o.y) * s;
+    out.x = (d.dot(this.right) * this.ppm + this.lowW / 2 - this.pad - o.x) * s;
+    out.y = window.innerHeight - (d.dot(this.up) * this.ppm + this.lowH / 2 - this.pad - o.y) * s;
     return out;
   }
   cssRatio() {
@@ -506,10 +556,47 @@ export class Pipeline {
   }
   toGround(x: number, y: number, out: THREE.Vector3) {
     const r = this.cssRatio() / this.scale;
-    const a = (x * r - this.lowW / 2 + 1) / this.ppm,
-      b = ((window.innerHeight - y) * r - this.lowH / 2 + 1) / this.ppm;
+    const a = (x * r - this.lowW / 2 + this.pad) / this.ppm,
+      b = ((window.innerHeight - y) * r - this.lowH / 2 + this.pad) / this.ppm;
     out.copy(this.cam.position).addScaledVector(this.right, a).addScaledVector(this.up, b);
     return out.addScaledVector(this.view, -out.y / this.view.y);
+  }
+
+  /** Scenery whose shadows can wait, if the quality is low and the place has any. */
+  private get fixed() {
+    return this.lite ? (this.plan?.still ?? null) : null;
+  }
+  /** The map tells which ground it has, and which of its things stand still. */
+  setMap(m: Pipeline['plan']) {
+    if (this.plan) this.plan.ground.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material = this.plan!.full));
+    this.floor?.dispose();
+    this.floor = null;
+    this.plan = m;
+    this.stir();
+  }
+  /** Something in the scenery moved: draw its shadows again, now and once it has come to rest. */
+  stir() {
+    this.stillAt.x = 1e9;
+    this.stillT = performance.now() + 1500;
+  }
+  /** The light ground, painted ahead of the hero. */
+  private lay() {
+    const m = this.plan;
+    if (!m || this.lite === !!this.floor) {
+      if (!this.floor) return;
+    } else {
+      if (this.lite) this.floor = new Floor(m.glow);
+      else {
+        this.floor!.dispose();
+        this.floor = null;
+      }
+      const mat = this.floor?.mat ?? m.full;
+      m.ground.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material = mat));
+      if (!this.floor) return;
+    }
+    const w = this.lowW / this.ppm / 2,
+      h = this.lowH / this.ppm / 2 / Math.sin(this.pitch);
+    this.floor.follow(this.target.x, this.target.z, (w + h) * Math.SQRT1_2 + 0.5, (q, t) => this.pass(q, t));
   }
 
   /** Blurred depth from the sun. The shadow map is read as plain numbers for this, which needs its comparison switched off. */
@@ -584,13 +671,33 @@ export class Pipeline {
   }
 
   render(scene: THREE.Scene) {
-    const r = this.renderer;
     this.place();
-    this.placeSun();
+    G.uLite.value = this.lite ? 1 : 0;
+    this.lay();
     this.frame++;
     scene.updateMatrixWorld();
     // --- sun shadow map
-    const cast = this.casters;
+    const still = this.fixed,
+      late = !!this.stillT && performance.now() > this.stillT;
+    if (!still || late || this.stillAt.distanceTo(this.target) > STILL) {
+      this.shade(still ?? scene);
+      this.stillAt.copy(this.target);
+      if (late) this.stillT = 0;
+    }
+    G.uBR.value.copy(this.right);
+    G.uBU.value.copy(this.up);
+    this.soften();
+    this.mirror(scene);
+    this.beauty(scene);
+    if (this.lite) this.finishLite();
+    else this.finish();
+    this.keep();
+  }
+
+  private shade(scene: THREE.Object3D) {
+    const r = this.renderer,
+      cast = this.casters;
+    this.placeSun();
     cast.length = 0;
     scene.traverseVisible((o) => {
       const m = o as THREE.Mesh;
@@ -604,14 +711,15 @@ export class Pipeline {
     r.setRenderTarget(this.shadow);
     r.setClearColor(0, 1);
     r.clear();
-    r.render(scene, this.sun);
+    r.render(scene as THREE.Scene, this.sun);
     for (const { m, k } of cast) m.material = k;
     cast.length = 0;
-    G.uBR.value.copy(this.right);
-    G.uBU.value.copy(this.up);
-    this.soften();
-    // --- planar reflection
-    if (this.reflect && (this.quality > 0 || this.frame % 2)) {
+  }
+  /** Planar reflection. */
+  private mirror(scene: THREE.Scene) {
+    const r = this.renderer,
+      on = this.reflect && !this.lite;
+    if (on) {
       const R = new THREE.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * WATER_Y, 0, 0, 1, 0, 0, 0, 0, 1);
       const c = this.rcam;
       c.projectionMatrix.copy(this.cam.projectionMatrix);
@@ -630,26 +738,40 @@ export class Pipeline {
       G.uClipY.value = -100;
       G.uFxDepth.value = 1;
       this.mirrored = true;
-    } else if (!this.reflect && this.mirrored) {
+    } else if (this.mirrored) {
       // wet ground reads this texture too, so do not leave the last picture in it
       r.setRenderTarget(this.refl);
       r.setClearColor(0, 0);
       r.clear();
       this.mirrored = false;
     }
-    // --- beauty + normals
+  }
+  /** Colours and normals, then the effects. */
+  private beauty(scene: THREE.Scene) {
+    const r = this.renderer;
     r.setRenderTarget(this.main);
     r.setClearColor(new THREE.Color().copy(G.uFog.value), 1);
     r.clear();
     this.cam.layers.set(LAYER.MAIN);
     this.cam.layers.enable(LAYER.REFLECT);
     r.render(scene, this.cam);
+    if (this.fixed) r.render(this.feet, this.cam);
     // --- effects
     r.setRenderTarget(this.fx);
     r.setClearColor(0, 0);
     r.clear();
     this.cam.layers.set(LAYER.FX);
     r.render(scene, this.cam);
+  }
+  private glow(thr: number, src: THREE.Texture, add: boolean) {
+    const P = this.mPick.uniforms;
+    P.uT.value = src;
+    (P.uD.value as THREE.Vector2).set(this.k / this.lowW, this.k / this.lowH);
+    P.uThr.value = thr;
+    this.mPick.blending = add ? THREE.AdditiveBlending : THREE.NoBlending;
+    this.pass(this.mPick, this.pick);
+  }
+  private finish() {
     // --- light shafts
     (this.mVol.uniforms.uInvVP.value as THREE.Matrix4).multiplyMatrices(this.cam.matrixWorld, this.cam.projectionMatrixInverse);
     this.pass(this.mVol, this.vol);
@@ -661,36 +783,15 @@ export class Pipeline {
     bl(this.vol, this.volB, 2 / L, 0);
     bl(this.volB, this.vol, 0, 2 / H);
     // --- composite. Bloom reads scene and effects separately so neither pass needs a copy.
-    const P = this.mPick.uniforms,
-      pk = (src: THREE.Texture, thr: number) => {
-        P.uT.value = src;
-        (P.uD.value as THREE.Vector2).set(1 / L, 1 / H);
-        P.uThr.value = thr;
-        this.pass(this.mPick, this.pick);
-      };
-    pk(this.main.textures[0], 1.15);
-    this.mPick.blending = THREE.AdditiveBlending;
-    pk(this.fx.texture, 0.35);
-    this.mPick.blending = THREE.NoBlending;
+    this.glow(1.15, this.main.textures[0], false);
+    this.glow(0.35, this.fx.texture, true);
     bl(this.pick, b[1], 2 / L, 0);
     bl(b[1], b[0], 0, 2 / H);
     bl(b[0], b[3], 4 / L, 0);
     bl(b[3], b[2], 0, 4 / H);
     bl(b[2], b[5], 8 / L, 0);
     bl(b[5], b[4], 0, 8 / H);
-    const C = this.mComp.uniforms;
-    C.uCol.value = this.main.textures[0];
-    C.uNrm.value = this.main.textures[1];
-    C.uFx.value = this.fx.texture;
-    C.uVol.value = this.vol.texture;
-    C.uB1.value = b[0].texture;
-    C.uB2.value = b[2].texture;
-    C.uB3.value = b[4].texture;
-    C.uHurt.value = this.hurt;
-    C.uLow.value = this.low;
-    C.uFade.value = this.fade;
-    C.uFlashW.value = this.flash * this.flashMax;
-    C.uExp.value = this.exp * this.bright;
+    this.mix(b[0].texture, b[2].texture, b[4].texture);
     this.pass(this.mComp, this.out);
     const u = this.mUp.uniforms;
     u.uT.value = this.out.texture;
@@ -698,7 +799,32 @@ export class Pipeline {
     u.uScale.value = this.scale;
     u.uSharp.value = this.scale > 1 ? 0.12 : 0;
     this.pass(this.mUp, null);
-    this.keep();
+  }
+  private finishLite() {
+    const [a, b] = this.b;
+    G.uGIOn.value = 0;
+    this.glow(1.15, this.main.textures[0], false);
+    this.glow(0.35, this.fx.texture, true);
+    this.blur(this.pick, b, 2.4 / b.width, 0);
+    this.blur(b, a, 0, 2.4 / a.height);
+    this.mix(a.texture, null, null);
+    this.pass(this.mLite, null);
+  }
+  /** What the last look at the colours needs to know. */
+  private mix(b1: THREE.Texture, b2: THREE.Texture | null, b3: THREE.Texture | null) {
+    const C = this.mComp.uniforms;
+    C.uCol.value = this.main.textures[0];
+    C.uNrm.value = this.main.textures[1];
+    C.uFx.value = this.fx.texture;
+    C.uVol.value = this.vol.texture;
+    C.uB1.value = b1;
+    C.uB2.value = b2;
+    C.uB3.value = b3;
+    C.uHurt.value = this.hurt;
+    C.uLow.value = this.low;
+    C.uFade.value = this.fade;
+    C.uFlashW.value = this.flash * this.flashMax;
+    C.uExp.value = this.exp * this.bright;
   }
 
   /**
@@ -766,6 +892,7 @@ export class Pipeline {
 
   /** 0 low, 1 medium, 2 high */
   setQuality(q: number) {
+    if (q !== this.quality) this.stir();
     this.quality = q;
     this.resize();
     this.mVol.uniforms.uSteps.value = [8, 10, this.mobile ? 10 : 16][q];
@@ -775,6 +902,7 @@ export class Pipeline {
     const n = [1024, this.mobile ? 1280 : 1536, this.mobile ? 1280 : 3072][q];
     if (n !== this.shadow.width) {
       this.makeShadow(n);
+      this.stir();
     }
   }
   setRes(r: number) {

@@ -117,6 +117,8 @@ export const G = {
   /** Hero position in drawn pixels, plus depth. Foliage and roofs in front of it are cut away. */
   uHeroPx: { value: new THREE.Vector3() },
   uPPM: { value: 48 },
+  /** 1 at the lowest quality, where the shaders take shorter ways. See "Laveste innstilling" in the README. */
+  uLite: { value: 0 },
 };
 
 export const WATER_Y = -0.12;

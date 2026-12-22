@@ -49,7 +49,7 @@ import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
-import { settings } from './settings';
+import { chipHelp, settings } from './settings';
 
 type Panel =
   | ''
@@ -74,7 +74,8 @@ type Panel =
   | 'bag'
   | 'results'
   | 'lost'
-  | 'reset';
+  | 'reset'
+  | 'chip';
 const TITLES: Partial<Record<Panel, string>> = {
   coop: 'Spill sammen',
   tavern: 'Kroa Den siste lykt',
@@ -96,6 +97,7 @@ const TITLES: Partial<Record<Panel, string>> = {
   results: 'Oppdraget er over',
   lost: 'Mørket vant denne gangen',
   reset: 'Slette alt?',
+  chip: 'Går spillet tregt?',
 };
 /** Most talents have an icon of their own name. These borrow one. */
 const TALENT_ICON: Record<string, string> = {
@@ -291,6 +293,13 @@ export class Menus {
     this.sync();
     this.draw();
     this.focus();
+  }
+  /** Offer help with a slow graphics chip, if nothing else is going on. */
+  offerChip() {
+    const g = this.g,
+      idle = this.cur === 'title' ? !this.intro : !this.cur && g.mode === 'town' && !g.cine.on;
+    if (idle) this.open('chip', true);
+    return idle;
   }
   close(all = false) {
     this.grabKey('');
@@ -1008,6 +1017,8 @@ export class Menus {
         return this.room();
       case 'options':
         return settings(this.g, this.stab, this.grab);
+      case 'chip':
+        return chipHelp(this.g);
       case 'help':
         return this.help();
       case 'pause':

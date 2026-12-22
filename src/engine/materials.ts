@@ -83,6 +83,30 @@ export const grassMat = (flowers: [string, string, string], glow: number) =>
   });
 export const groundMat = (glow: THREE.Color) =>
   mk(S.groundVert, S.groundFrag, { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow } });
+/** The two halves of the light ground: one paints squares of it, the other shows them. See floor.ts. */
+export const bakeMat = (glow: THREE.Color, tile: THREE.Vector4) =>
+  mk(
+    S.bakeVert,
+    S.groundFrag,
+    { uSplatSize: { value: SPLAT_SIZE }, uWaterY: { value: WATER_Y }, uGlow: { value: glow }, uTile: { value: tile } },
+    { defines: { BAKE: 1 }, depthTest: false, depthWrite: false },
+  );
+export const groundLiteMat = (glow: THREE.Color, a: THREE.Texture, b: THREE.Texture, tiles: THREE.Vector3) =>
+  mk(S.groundVert, S.groundLiteFrag, {
+    uSplatSize: { value: SPLAT_SIZE },
+    uWaterY: { value: WATER_Y },
+    uGlow: { value: glow },
+    uTileA: { value: a },
+    uTileB: { value: b },
+    uTiles: { value: tiles },
+  });
+export const feetMat = () =>
+  mk(
+    S.feetVert,
+    S.feetFrag,
+    {},
+    { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor },
+  );
 export const waterMat = (glow: THREE.Color) =>
   mk(S.groundVert, S.waterFrag, { uWaterY: { value: WATER_Y }, uGlow: { value: glow } }, { transparent: true, depthWrite: true });
 

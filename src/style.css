@@ -2840,3 +2840,11 @@ img {
     grid-column: 1 / -1;
   }
 }
+
+.p-chip ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.p-chip li {
+  margin: 6px 0;
+}

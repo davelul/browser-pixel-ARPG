@@ -65,9 +65,23 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
  * difference the browser itself is capping the rate (battery saver), so the picture goes back up.
  */
 const auto = { slow: 0, ms: 16, before: 0, flat: 0, steps: 0, off: false, start: { q: 0, r: 0 } };
+/** Very long frames in a row. One alone is a hiccup, many are a computer that cannot keep up. */
+let stuck = 0;
+/** Share of the latest frames that were slow, whatever the settings are. */
+let tired = 0;
+/** A PC often has a fast graphics card that the browser does not use. If the game runs badly on the other one, tell the player once. */
+function advise(ms: number) {
+  const seen = game.save.seen;
+  if (seen.chip || mobile || pipe.chip.kind === 'other' || game.cine.on) return;
+  tired = tired * 0.985 + (ms > 30 ? 0.015 : 0);
+  if (tired < 0.7 || !menus.offerChip()) return;
+  seen.chip = true;
+  store(game.save);
+}
 function budget(ms: number) {
   const o = game.save.opts;
-  if (ms > 160 || auto.off || game.save.seen.quality || game.cine.on) return;
+  stuck = ms > 160 ? stuck + 1 : 0;
+  if ((ms > 160 && stuck < 5) || auto.off || game.save.seen.quality || game.cine.on) return;
   auto.ms += (ms - auto.ms) * 0.02;
   auto.slow = auto.slow * 0.98 + (ms > 23 ? 1 : 0) * 0.02;
   if (auto.slow < 0.6 || (o.quality === 0 && o.res === 0)) return;
@@ -128,6 +142,7 @@ const loop = (now: number) => {
   if (!document.hidden) {
     frame(steady(Math.min(ms, 250)) / 1000);
     budget(ms);
+    advise(ms);
   }
   requestAnimationFrame(loop);
 };
@@ -160,6 +175,11 @@ function background() {
 document.addEventListener('visibilitychange', background);
 addEventListener('pagehide', () => store(game.save));
 
+// Without a graphics card there is no use in trying anything but the lightest picture
+if (pipe.chip.kind === 'none' && !game.save.seen.quality) {
+  game.save.opts.quality = game.save.opts.res = 0;
+  game.settings();
+}
 menus.open('title');
 const room = query.get('rom'),
   back = net.memory();

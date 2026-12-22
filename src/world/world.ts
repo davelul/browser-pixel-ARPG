@@ -37,7 +37,7 @@ export class GameMap {
 
   constructor(
     public def: MapDef,
-    pipe: Pipeline,
+    private pipe: Pipeline,
     mobile: boolean,
   ) {
     const L = def.look,
@@ -46,7 +46,8 @@ export class GameMap {
     this.glow = new THREE.Color(...L.glow);
     this.atmosphere(pipe);
     this.area = makeAreaTex();
-    const ground = makeGround(groundMat(this.glow));
+    const soil = groundMat(this.glow),
+      ground = makeGround(soil);
     // Last of the solid things: whatever stands in front of it is already drawn, so those pixels cost nothing
     ground.renderOrder = 1;
     this.group.add(ground);
@@ -90,6 +91,8 @@ export class GameMap {
       }
     }
     if (L.canopy) this.canopy(L.canopy, seeded(def.terrain.seed + 9));
+    // The title is seen from so low that nothing in it can be prepared ahead
+    pipe.setMap(def.id === 'title' ? null : { ground, full: soil, glow: this.glow, still: this.group });
   }
 
   private atmosphere(pipe: Pipeline) {
@@ -139,6 +142,7 @@ export class GameMap {
     const g = this.gates[i];
     if (!g || g.shut === shut) return false;
     g.shut = shut;
+    this.pipe.stir();
     this.wall(g.box, shut);
     return true;
   }
@@ -246,6 +250,7 @@ export class GameMap {
     for (const g of this.gates) g.update(dt, fx, Math.hypot(g.m.x - at.x, g.m.z - at.z) < 18);
   }
   dispose() {
+    this.pipe.setMap(null);
     this.gates.forEach((g) => g.dispose());
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;

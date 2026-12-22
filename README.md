@@ -137,6 +137,18 @@ En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn',
 - «Enkel» lys slår av alt dette unntatt den skarpe solskyggen. «God» og mobiler bruker færre prøver, og på mobil regnes lyset ut annethvert bilde.
 - `Look.grade.con` er ekstra kontrast for et kart, og `mood[0]` er hvor mørke skyskyggene er.
 
+## Laveste innstilling
+
+Lys og skygger på «Enkel» skal gå på en PC med innebygd grafikk. Da er `Pipeline.lite` sann og `uLite` 1 i shaderne:
+
+- Bakken er det dyreste i bildet, og mønsteret endrer seg aldri. `engine/floor.ts` maler det i ruter i en tekstur som følger helten, og `groundLiteFrag` legger bare på lys og flekker. Nytt mønster i `groundFrag` kommer med av seg selv, men ikke det som beveger seg med `uTime`.
+- Skyggene fra kulissene tegnes bare på nytt når bildet har flyttet seg tre meter, eller når `Pipeline.stir()` sier at noe har rørt seg. Figurene får en rund skygge under føttene i stedet.
+- Bildet går rett til et lite lerret som nettleseren forstørrer. Speiling, lysstriper, kantlinjer og kantutjevning er borte, og glansen er én runde i stedet for tre.
+- Hver andre gresstust og fire av ti blader faller bort.
+- «Lav» skarphet tegner aldri mer enn 500 linjer, uansett hvor fin skjermen er.
+
+`engine/chip.ts` leser hvilket grafikkort nettleseren bruker. Går spillet tregt på et innebygd kort, eller helt uten, får spilleren hjelp til å bytte én gang. Hjelpen ligger også under Innstillinger, Bilde.
+
 ## Jevn bildeflyt
 
 - `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
