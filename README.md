@@ -1,6 +1,6 @@
-# Lyktevokterne
+# Lightkeepers
 
-Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
+Isometrisk action-RPG for én til fire spillere, laget med Three.js. Du starter i byen Lanternheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
 Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` til https://davelul.github.io/browser-pixel-ARPG/.
 
@@ -21,7 +21,7 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 
 Tastene på PC kan byttes under Innstillinger, Styring.
 
-## Lyktheim
+## Lanternheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
 
@@ -35,6 +35,8 @@ Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker 
 | Bueskytteren | Bue, armbrøst | Mer skade jo lenger unna fienden er. Feller, en falk og piler med ild, is og lyn |
 
 Hver helt har eget nivå, utstyr, talenter og evner i samme lagring.
+
+Under Characters på tittelskjermen kan du starte en ny figur helt fra bunnen. Hver figur har egen lagring med gull, sekk, nivåer og kart, og innstillingene er felles. Den du spiller, ligger i `slimskogen.v2`, de andre i `slimskogen.save.<id>` (`src/game/items.ts`).
 
 ## Kamp
 
@@ -74,7 +76,7 @@ Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen,
 
 Hver helt har sju familier av utstyr, fra skrot, nattøy, tyvegods og fugleskremselklær til Solgarde, Stjernefall, Måneformørkelse og Nordlys. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 31 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
 
-Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid en egen kraft, og hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
+Det er rundt tre funn per tur når helten først er kledd, og de skal være verdt å stoppe for: sjeldne og bedre ting har alltid en egen kraft, noen episke er en byttehandel (mer av noe, mot en pris), og en legendarisk kommer omtrent hver sjette til åttende seier. Den vokser med helten. Sjansene ligger i `RARITY` i `items.ts` og `prize()` i `game.ts`. Hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
 
 | Butikk | Selger |
 | --- | --- |
@@ -118,7 +120,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
 - `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
-- `src/ui`: HUD, menyer og styring.
+- `src/ui`: HUD, menyer og styring. Teksten i spillet er på engelsk. Skriftene er Alegreya til navn og titler (`--title`) og Alegreya Sans til resten (`--ui`, og `UI_FONT` på lerret).
 - `src/audio.ts`: spiller av lyd og musikk. Musikken har egne lag for kamp og boss som tones inn i takt med resten.
 - `tools/audio`: lager all lyden. `songs.mjs` er notene, `inst.mjs` instrumentene, `sfx.mjs` lydeffektene og `ambience.mjs` omgivelsene.
 
@@ -151,9 +153,20 @@ Lys og skygger på «Enkel» skal gå på en PC med innebygd grafikk. Da er `Pip
 
 `engine/chip.ts` leser hvilket grafikkort nettleseren bruker. Går spillet tregt på et innebygd kort, eller helt uten, får spilleren hjelp til å bytte én gang. Hjelpen ligger også under Innstillinger, Bilde.
 
+## Reisen mellom to steder
+
+Det finnes ingen lasteskjerm. `game/passage.ts` styrer reisen: heltene går inn i en portal (`fx/portal.ts`), løper gjennom en tunnel av lys mens neste sted bygges, og går ut av en portal der.
+
+- Tunnelen tegnes av en worker på sitt eget lerret (`fx/rift/`), så den beveger seg selv om siden står stille mens kartet bygges. Uten støtte for det tegner siden den selv.
+- `Game.warm()` ber om alle shadere først og venter til de er klare før noe tegnes. Å tegne med en uferdig shader stanser hele grafikkbrikken, også tunnelen.
+- I co-op laster hver maskin i sitt eget tempo. Den som er klar, sender `here` og går ut. Andre ser da helten komme ut av portalen. Fram til det er `hero.away` sann: helten er usynlig, og fiender lar den være. Portalen står åpen så lenge noen mangler (høyst ett minutt).
+- Er laget kommet mer enn 14 meter av gårde, kommer den siste ut ved siden av dem.
+- `trip` teller reisene, så en sen `here` fra forrige reise ikke gjelder den neste.
+- Tester som bare vil fram: vent til `!dbg.game.busy`, eller sett `game.quick`.
+
 ## Jevn bildeflyt
 
-- `Pipeline.warm()` tegner én av alt et kart kan vise mens skjermen er svart, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
+- `Pipeline.warm()` tegner én av alt et kart kan vise mens tunnelen dekker skjermen, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
 - Kostnaden følger antall piksler. Lys på blader og gress regnes ut per hjørne (`matt()` i `shaders.ts`), støy slås opp i en ferdig tekstur (`noise()`), og bakken tegnes sist av det som er tett. Bruk `cut()` i stedet for `step()` i mønstre, så blir kantene glatte.
 - Fire prøver per piksel (MSAA) brukes bare på PC med fullt lys. Skjermer med mange piksler og mobiler klarer seg med kantutjevningen.
 - Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.

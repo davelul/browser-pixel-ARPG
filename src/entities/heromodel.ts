@@ -278,6 +278,10 @@ export class HeroModel {
     this.u.uFlash.value = 0.55;
   }
 
+  /** Seconds between two equal steps of the same foot at this speed. */
+  stride(speed: number) {
+    return (1.04 * this.build.stride * 2) / speed;
+  }
   /** Advance the pose. Swings run in sub-steps so the trail stays a smooth arc at any frame rate. */
   update(dt: number, pos: THREE.Vector3, facing: number, vel: THREE.Vector3, onStep?: () => void) {
     const n = this.clip && onStep ? Math.max(1, Math.ceil(dt / 0.006)) : 1;

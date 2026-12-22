@@ -167,6 +167,8 @@ export class Kit {
   tone?: (g: THREE.BufferGeometry) => void;
   /** Patches in the town's paving: x, z, radius, and 1 for lawn or 2 for sand. */
   lawns: [number, number, number, number][] = [];
+  /** Footprints of the houses, for the town map. */
+  houses: { x: number; z: number; ry: number; w: number; d: number; roof: string }[] = [];
   private cells = new Map<string, THREE.BufferGeometry[]>();
   private many = new Map<string, Many>();
   private trees: TreeShape[] = [];

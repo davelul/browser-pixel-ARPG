@@ -904,6 +904,23 @@ export class Pipeline {
    * during loading and never during a fight. All shaders are requested first, so the driver can work in parallel.
    */
   warm(scene: THREE.Scene, extra: THREE.Object3D) {
+    const back = this.expose(scene, extra);
+    this.hold(scene);
+    const was = this.fade;
+    this.fade = 1;
+    this.render(scene);
+    this.fade = was;
+    back();
+  }
+  /** Ask for all the shaders of a place without waiting for any of them. */
+  request(scene: THREE.Scene, extra: THREE.Object3D) {
+    this.expose(scene, extra)();
+  }
+  /** Every shader asked for is ready to draw with. */
+  get ready() {
+    return (this.renderer.info.programs ?? []).every((p) => (p as unknown as { isReady(): boolean }).isReady());
+  }
+  private expose(scene: THREE.Scene, extra: THREE.Object3D) {
     const cull: THREE.Object3D[] = [],
       hidden: THREE.Object3D[] = [];
     scene.add(extra);
@@ -919,14 +936,11 @@ export class Pipeline {
     });
     this.renderer.setRenderTarget(this.main);
     this.renderer.compile(scene, this.cam);
-    this.hold(scene);
-    const was = this.fade;
-    this.fade = 1;
-    this.render(scene);
-    this.fade = was;
-    for (const o of cull) o.frustumCulled = true;
-    for (const o of hidden) o.visible = false;
-    extra.removeFromParent();
+    return () => {
+      for (const o of cull) o.frustumCulled = true;
+      for (const o of hidden) o.visible = false;
+      extra.removeFromParent();
+    };
   }
 
   /** 0 low, 1 medium, 2 high */
@@ -984,6 +998,10 @@ export class Pipeline {
     g.add(mesh);
     g.position.copy(at);
     s.add(g);
+    // Seen from where the hero is always seen from, also on the title screen with its low camera
+    const { yaw, pitch } = this;
+    this.yaw = Math.PI / 4;
+    this.pitch = PITCH;
     this.axes();
     c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.right, this.up, this.view));
     c.position.copy(at).addScaledVector(this.view, 10);
@@ -999,9 +1017,19 @@ export class Pipeline {
       u.setRGB(...v);
       return old;
     });
+    // Nor is this a place where walls open around the hero, or where a mirror cuts the world off
+    const see = G.uHeroPx.value.z,
+      clip = G.uClipY.value;
+    G.uHeroPx.value.z = -1;
+    G.uClipY.value = -99;
     r.render(s, c);
+    G.uHeroPx.value.z = see;
+    G.uClipY.value = clip;
     STUDIO.forEach(([k], i) => (G[k].value as THREE.Color).copy(was[i]));
     r.setRenderTarget(null);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.axes();
     return t;
   }
 }

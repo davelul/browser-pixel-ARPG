@@ -76,14 +76,15 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
     s.cdr += t('flow') * 5;
   }
   s.power += bookPower(c);
-  s.syn += t('synergy') * 15 + (uniq.has('bond') ? 50 : 0);
-  if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.09;
+  s.syn += t('synergy') * 15 + (uniq.has('bond') ? 100 : 0);
+  if (uniq.has('briefs')) s.dmg *= 1 + SLOTS.filter((k) => !c.eq[k]).length * 0.15;
+  if (pow.patient) s.speed -= 15;
   if (brew === 'bear') hpK += 0.2;
   if (brew === 'fire') s.dmg *= 1.12;
   if (brew === 'hare') s.move += 10;
   if (brew === 'magpie') s.gold += 35;
   s.speed = Math.min(s.speed, 60);
-  s.move = Math.min(s.move, 35) - t('titan') * 10;
+  s.move = Math.min(s.move, 35) - t('titan') * 10 - (pow.stone ? 12 : 0);
   s.crit = Math.min(s.crit, 75);
   s.cdr = Math.min(s.cdr, 45);
   return {
@@ -111,5 +112,5 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
 export const rankMul = (r: number) => 1 + (r - 1) * 0.18;
 export const cooldown = (id: string, r: number, cdr: number) => ABILITIES[id].cd * (1 - (r - 1) * 0.04) * (1 - cdr / 100);
 export const STYLE = ['', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'],
-  STYLE_TXT = ['', 'Dugelig', 'Rask', 'Brutal', 'Aldeles rått', 'Strålende', 'Sinnssykt', 'Sagnomsust'];
+  STYLE_TXT = ['', 'Decent', 'Quick', 'Brutal', 'Savage', 'Superb', 'Insane', 'Legendary'];
 export const styleOf = (v: number) => Math.min(7, v < 8 ? 0 : 1 + Math.floor(Math.pow((v - 8) / 22, 0.8)));

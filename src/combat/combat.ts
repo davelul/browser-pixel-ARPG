@@ -8,7 +8,7 @@ import type { St } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { edgeAt, heightAt, waterDepth } from '../world/terrain';
-import { powerDamage, powerHit, powerStatus } from './powers';
+import { doomed, powerCrit, powerDamage, powerHit, powerStatus } from './powers';
 import { classDamage, classHit, classSure } from './classes';
 import { talentCrit, talentDamage, talentHit, talentStatus } from './talents';
 import { weapon } from './weapons';
@@ -232,12 +232,11 @@ export class Combat {
       d *= 1 + S.t('riposte') * 0.5;
       h.buff.rip = 0;
     }
-    if (u.has('hang') && e.hp < e.max / 3) d *= 1.6;
-    if (u.has('berserk')) d *= 1 + 0.6 * (1 - h.hp / h.max);
     if (hit.basic) d *= 1 + h.flow * 0.05;
     d *= talentDamage(g, h, e, hit) * powerDamage(g, h, e, hit) * classDamage(g, h, e, hit, dx, dz);
     if (crush) d *= 1.8;
     if (hit.flat) d = hit.flat;
+    if (!hit.quiet && doomed(h, e)) d = Math.max(d, e.hp * 20);
     const st: St = { ...hit.st };
     if (hit.el === 'phys' && !hit.quiet) {
       const i = this.infuse(h.pos).st ?? this.infuse(e.pos).st;
@@ -270,7 +269,7 @@ export class Combat {
       if (hit.hv) g.snd.play('stagger', crush ? 0.55 : 0.3, 0.8, e.pos);
       if (hit.el === 'phys' && !note) g.snd.play(weapon(h).poise > 1.3 ? 'cleave' : 'slash', 0.7, 1, e.pos);
       if (crush) {
-        g.pop(at.clone().setY(at.y + 0.7), 'KNUST!', '#ff8a3a', 1.35);
+        g.pop(at.clone().setY(at.y + 0.7), 'CRUSH!', '#ff8a3a', 1.35);
         g.snd.play('execute', 1, 1, e.pos);
         g.fx.disc(DISC.CRACK, e.pos, e.r * 2.6, 1.6, new THREE.Color(2.4, 1.2, 0.4));
         g.fx.chunks.burst(e.pos, 7, 4, 6);
@@ -283,7 +282,7 @@ export class Combat {
       if (s.leech) g.healMe(s.leech * (hit.basic ? 1 : 0.4), true);
       if (crit && u.has('grip') && this.gripT <= 0) {
         this.gripT = 0.3;
-        g.healMe(h.max * 0.02, true);
+        powerCrit(g, h);
       }
       if (crit && S.t('exec')) for (const q in h.cd) h.cd[q] = Math.max(0, h.cd[q] - 0.5);
       const stop = (hit.stop ?? 0.02) * (crush ? 1.7 : crit ? 1.35 : 1);
@@ -359,14 +358,14 @@ export class Combat {
   }
   private procs(h: Hero, e: Enemy, at: THREE.Vector3) {
     const u = h.sheet.uniq;
-    if (u.has('storm') && Math.random() < 0.25) this.chain(h, e, 3, { mul: 0.7, el: 'arc', st: { shock: 3 } });
-    if (u.has('volcano') && ++this.volcano >= 8) {
+    if (u.has('storm') && Math.random() < 0.3) this.chain(h, e, 3, { mul: 0.7, el: 'arc', st: { shock: 3 } });
+    if (u.has('volcano') && ++this.volcano >= 5) {
       this.volcano = 0;
       const p = e.pos.clone();
       this.later(0.12, () => {
         this.boom(p, 2.4, 'fire', 1);
-        this.blast(h, p.x, p.z, 2.4, { mul: 1.6, el: 'fire', kb: 6, power: true, st: { burn: 3 } });
-        this.zone(h, 'fire', p.x, p.z, 1.9, 3, 0.5, { mul: 0.25, el: 'fire', quiet: true, kb: 0, power: true });
+        this.blast(h, p.x, p.z, 2.4, { mul: 3, el: 'fire', kb: 6, power: true, quiet: true, st: { burn: 3 } });
+        this.zone(h, 'fire', p.x, p.z, 1.9, 3, 0.5, { mul: 0.4, el: 'fire', quiet: true, kb: 0, power: true });
       });
     }
     if (u.has('winter') && e.frozen > 0)
@@ -380,7 +379,7 @@ export class Combat {
           r: 0.25,
           life: 0.5,
           look: 'shard',
-          hit: { mul: 0.4, el: 'ice', kb: 2, st: { chill: 0.2 }, quiet: true },
+          hit: { mul: 0.9, el: 'ice', kb: 2, st: { chill: 0.2 }, quiet: true },
         });
   }
   /** Lightning that jumps to whoever stands closest. */

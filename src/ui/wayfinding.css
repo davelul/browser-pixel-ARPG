@@ -1,0 +1,219 @@
+/* What is worth doing in town. A press here or on the round map opens the big map. */
+#way {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 46vw;
+  padding: 6px 12px 6px 8px;
+  font-family: var(--ui, inherit);
+  background: #14121ce6;
+  box-shadow:
+    inset 0 0 0 2px var(--line),
+    0 0 0 2px #08070b;
+  pointer-events: auto;
+  cursor: pointer;
+}
+#way:empty {
+  display: none;
+}
+#waydot {
+  position: absolute;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  pointer-events: auto;
+}
+#way img {
+  width: 34px;
+  flex: none;
+}
+#way b {
+  display: block;
+  font-size: 19px;
+  line-height: 1.05;
+  color: var(--gold);
+}
+#way small {
+  display: block;
+  font-size: 16px;
+  line-height: 1.15;
+  color: #f4ecd8;
+}
+#way kbd,
+#waymap kbd {
+  font: inherit;
+  padding: 0 7px;
+  background: #f4ecd8;
+  color: #17131f;
+}
+.touch #way kbd,
+.menu #way,
+.cine #way {
+  display: none;
+}
+#waymap {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #06050a8c;
+  font-family: var(--ui, inherit);
+}
+#waymap .box {
+  width: min(940px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 14px 18px;
+  background: var(--pan, #1a1724);
+  box-shadow:
+    inset 0 0 0 2px var(--line),
+    0 0 0 3px #08070b;
+}
+#waymap header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#waymap h2 {
+  margin: 0;
+  font-family: var(--title, inherit);
+  font-size: 30px;
+  line-height: 1.2;
+}
+#waymap .x {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+}
+#waymap .in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 18px;
+  align-items: center;
+}
+#waymap .pic {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+#waymap canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+#waymap .places {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+}
+#waymap h3 {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-size: 18px;
+  color: var(--c);
+}
+#waymap .places button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  padding: 4px 8px;
+  text-align: left;
+  background: #0e0c14;
+  box-shadow: inset 3px 0 0 var(--c);
+}
+#waymap .places button:hover,
+#waymap .places button:focus-visible {
+  background: #2a2536;
+}
+#waymap .places button.dim {
+  opacity: 0.55;
+}
+#waymap .places img {
+  width: 32px;
+  flex: none;
+}
+#waymap .places b {
+  font-size: 18px;
+}
+#waymap .places i {
+  margin-left: 6px;
+  font-size: 15px;
+  color: #bfb3a0;
+}
+#waymap .places small {
+  display: block;
+  font-size: 15px;
+  line-height: 1.15;
+  color: #cfc6b4;
+}
+#waymap .places em {
+  color: var(--gold);
+}
+#waymap p {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 16px;
+  color: #bfb3a0;
+}
+@media (max-width: 760px) {
+  #way {
+    left: 0;
+    top: 92px;
+    transform: none;
+    margin-left: 12px;
+    max-width: 58vw;
+  }
+  #waymap .in {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  #waymap .pic {
+    width: min(100%, 240px);
+    margin: 0 auto;
+  }
+}
+@media (max-height: 480px) {
+  #way {
+    top: 8px;
+    padding: 3px 10px 3px 6px;
+    max-width: 36vw;
+  }
+  #way img {
+    width: 26px;
+  }
+  #way b {
+    font-size: 16px;
+  }
+  #way small {
+    font-size: 14px;
+  }
+  #waymap .in {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+  #waymap .in {
+    align-items: start;
+  }
+  #waymap .pic {
+    position: sticky;
+    top: 0;
+  }
+  #waymap .places {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  #waymap h2 {
+    font-size: 22px;
+  }
+  #waymap p {
+    display: none;
+  }
+}

@@ -911,6 +911,20 @@ void main(){ // a pillar of light with strands that wind around it
 export const beamVert = /* glsl */ `
 uniform vec3 uBR; varying vec2 vUv; varying vec3 vP; void main(){ vUv=vec2(position.x*2.,position.y); vec3 c=modelMatrix[3].xyz; vec3 s=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),1.); vP=c+uBR*position.x*s.x+vec3(0,position.y*s.y,0); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
 
+/** An upright door of light: the left and right of the screen, but standing straight up in the world. */
+export const portalVert = /* glsl */ `
+uniform vec3 uBR; out vec2 vP; void main(){ vP=position.xy; vec3 c=modelMatrix[3].xyz; vec3 w=c+uBR*position.x*length(modelMatrix[0].xyz)+vec3(0.,position.y*length(modelMatrix[1].xyz),0.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const portalFrag = /* glsl */ `
+${FXCOMMON}
+in vec2 vP; uniform vec3 uCol; uniform float uK;
+void main(){ // torn light around a deep whirl
+  depthCut(.0006); vec2 p=vP*1.38; float r=length(p),t=uTime,an=atan(p.y,p.x);
+  float rag=(noise(vec2(cos(an),sin(an))*2.1+vec2(t*1.3,-t))-.5)*.20+(noise(vec2(cos(an),sin(an))*6.-t*2.2)-.5)*.09; float e=.94+rag-r;
+  vec2 q=turn(3.2*(1.-r)-t*1.7)*p; float n=noise(q*3.1+t*.3),m=noise(turn(r*5.-t*2.6)*p*5.2+n*2.); float vein=smoothstep(.13,.0,abs(m-.5));
+  float in1=smoothstep(-.01,.03,e),glow=exp(-max(0.,-e)*9.)*smoothstep(1.38,1.05,r),lip=exp(-abs(e)*15.);
+  float k=lip*1.05+in1*(.10+n*.28+vein*.42*smoothstep(0.,.7,r)+exp(-r*r*7.)*.85); vec3 c=ramp(uCol,k)*(in1*(.25+k)+(1.-in1)*lip)+uCol*glow*(1.-in1)*.16;
+  float a=max(in1,lip); a=max(a,glow*.12); if(a<.01) discard; o=vec4(c*uK,a*uK); }`;
+
 /** Camera-facing beam between two world points, used for lasers, tethers and tongues. */
 export const laserVert = /* glsl */ `
 uniform vec3 uA,uB,uView; uniform float uW; varying vec3 vUv; void main(){ vec3 d=uB-uA; vec3 s=normalize(cross(d,uView)); vUv=vec3(position.x*2.,position.y*length(d),(1.-position.y)*length(d)); vec3 p=mix(uA,uB,position.y)+s*position.x*uW*3.2; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;

@@ -189,6 +189,8 @@ export const discMat = (kind: number) =>
     FX,
   );
 export const beamMat = () => mk(S.beamVert, S.beamFrag, { uCol: { value: new THREE.Color() }, uK: { value: 1 } }, FX);
+/** A door of light, see fx/portal.ts. */
+export const portalMat = (c: THREE.Color) => mk(S.portalVert, S.portalFrag, { uCol: { value: c }, uK: { value: 1 } }, FX);
 export const laserMat = () =>
   mk(
     S.laserVert,
