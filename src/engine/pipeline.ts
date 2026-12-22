@@ -97,6 +97,13 @@ const SOFT = 560;
 /** Above this many pixels, four samples in each would cost more memory than smoother leaves are worth. */
 const MSAA_MAX = 3.8e6;
 
+const STUDIO: ['uSunCol' | 'uAmbHi' | 'uAmbLo' | 'uEnvLo' | 'uEnvHi', [number, number, number]][] = [
+  ['uSunCol', [0.68, 0.63, 0.55]],
+  ['uAmbHi', [0.2, 0.23, 0.29]],
+  ['uAmbLo', [0.11, 0.1, 0.13]],
+  ['uEnvLo', [0.1, 0.09, 0.1]],
+  ['uEnvHi', [0.42, 0.5, 0.62]],
+];
 export class Pipeline {
   renderer: THREE.WebGLRenderer;
   cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 90);
@@ -589,6 +596,7 @@ export class Pipeline {
       type: THREE.UnsignedByteType,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
+      samples: 4,
     });
     const g = new THREE.Group();
     g.add(mesh);
@@ -602,7 +610,15 @@ export class Pipeline {
     r.setRenderTarget(t);
     r.setClearColor(0, 0);
     r.clear();
+    // The same studio light on every map, so steel is steel and not the colour of the evening
+    const was = STUDIO.map(([k, v]) => {
+      const u = G[k].value as THREE.Color,
+        old = u.clone();
+      u.setRGB(...v);
+      return old;
+    });
     r.render(s, c);
+    STUDIO.forEach(([k], i) => (G[k].value as THREE.Color).copy(was[i]));
     r.setRenderTarget(null);
     return t;
   }
