@@ -415,6 +415,10 @@ export class Menus {
       this.tier = Math.min(this.g.save.tiers[this.map] ?? 0, 0);
     }
     if (id === 'smith') this.tab = 'buy';
+    this.g.snd.play(
+      id === 'runes' || id === 'mentor' ? 'page' : id === 'tavern' ? 'door' : id === 'mirror' || id === 'portal' ? 'open' : 'shopbell',
+      0.7,
+    );
     this.open(id);
   }
   results(d: { r: Run; g: string }) {
@@ -671,7 +675,7 @@ export class Menus {
         delete g.char.eq[it.slot];
         v.bag.push(it);
         g.refit();
-        ok('equip');
+        ok('equipcloth');
         break;
       }
       case 'best': {
@@ -688,7 +692,7 @@ export class Menus {
         }
         if (n0) {
           g.refit();
-          ok('equip');
+          ok('equipcloth');
         } else ok('wrong');
         break;
       }
@@ -700,7 +704,7 @@ export class Menus {
         v.mats.gel += r.gel;
         v.mats.core += r.core;
         this.sel = null;
-        ok('melt');
+        ok('steam');
         break;
       }
       case 'meltall': {
@@ -712,7 +716,7 @@ export class Menus {
           v.bag.splice(v.bag.indexOf(it), 1);
         }
         this.sel = null;
-        ok('melt');
+        ok('steam');
         break;
       }
       case 'up': {
@@ -725,7 +729,7 @@ export class Menus {
         this.pay(q);
         it.up++;
         if (Object.values(g.char.eq).includes(it)) g.refit();
-        ok('forge');
+        ok('anvil');
         break;
       }
       case 'buy': {
@@ -798,7 +802,7 @@ export class Menus {
         }
         g.recalc();
         this.hud.keys();
-        ok(r ? 'forge' : 'level');
+        ok(r ? 'anvil' : 'level');
         break;
       }
       case 'slot': {
@@ -808,7 +812,7 @@ export class Menus {
         if (w >= 0) sl[w] = sl[i];
         sl[i] = a;
         this.hud.keys();
-        ok('equip');
+        ok('equipcloth');
         break;
       }
       case 'talent': {
@@ -833,7 +837,7 @@ export class Menus {
           else if (r > 1) t[nd.id] = r - 1;
           else delete t[nd.id];
           g.recalc();
-          ok(c === 'learn' ? (nd.key ? 'legend' : 'level') : 'melt');
+          ok(c === 'learn' ? (nd.key ? 'legend' : 'level') : 'page');
           if (c === 'learn') g.snd.play('talent');
         } else ok('wrong');
         break;
@@ -846,7 +850,7 @@ export class Menus {
       case 'reset':
         g.char.talents = {};
         g.recalc();
-        ok('melt');
+        ok('page');
         break;
     }
     this.draw();
@@ -868,7 +872,7 @@ export class Menus {
             for (const [b, , d] of BINDS) if (own[b] === d) delete own[b];
             g.settings();
             this.hud.keys();
-            g.snd.play('equip', 0.7);
+            g.snd.play('open');
           } else g.snd.play('tick');
           this.grabKey('');
           this.draw();

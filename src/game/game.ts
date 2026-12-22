@@ -287,7 +287,6 @@ export class Game {
       g: c.g * 2.4,
       b: c.b * 2.4,
     });
-    this.snd.play('equip');
     this.snd.play(
       it.slot === 'sword'
         ? 'equipweapon'
