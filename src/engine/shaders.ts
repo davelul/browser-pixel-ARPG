@@ -1,4 +1,4 @@
-import { MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
+import { MAX_CASTERS, MAX_LIGHTS, MAX_PUSH, MAX_RIPPLES } from './globals';
 
 export const NOISE = /* glsl */ `
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -35,15 +35,37 @@ uniform vec2 uPix; uniform mat4 uShadowMat; uniform highp sampler2DShadow uShado
 uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec3 uLC[${MAX_LIGHTS}]; uniform float uClipY;
 uniform vec4 uRip[${MAX_RIPPLES}],uFogR,uKind; uniform vec2 uRes; uniform vec3 uHero,uHeroPx;
 uniform sampler2D uArea; uniform float uAreaSize; uniform vec4 uMood;
+uniform sampler2D uSoft,uGI,uLV; uniform mat4 uGIMat; uniform float uGIOn; uniform vec4 uLS;
 ${NOISE}
 /** x = ground height, y = metres to the edge of the walkable ground, negative inside. */
 vec2 areaAt(vec2 p){ return texture(uArea,p/uAreaSize+.5).rg; }
 float cloudAt(vec2 p){ return uMood.x>0.?1.-uMood.x*smoothstep(.42,.72,noise(p*.055+uTime*vec2(.035,.02))*.7+noise(p*.16-uTime*vec2(.03,.05))*.3):1.; }
+/**
+ * Sun shadow, 1 in the light. Close to what casts it the edge is crisp, further away it widens the way a real one does.
+ * uSoft is a blurred copy of the shadow map: how much is covered, then depth and depth squared. Together they tell how far
+ * away the thing in the way is, and how much of the sun it hides.
+ */
 float shadowAt(vec3 p){
-  vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0012;
+  vec3 c=(uShadowMat*vec4(p,1.)).xyz*.5+.5; c.z-=.0008;
   if(c.x<0.||c.y<0.||c.x>1.||c.y>1.) return 1.;
   float o=uShadowPx*.75;
-  return (texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
+  float near=(texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
+  vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r<.01) return near;
+  float z=m.g/m.r,d=(c.z-.5)*89.-z; if(d<=.05) return near;
+  float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d),far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.));
+  return mix(near,far,smoothstep(.7,3.4,(v+d*d)/d));
+}
+/** Light that reaches a place by way of other surfaces, and in w how open it is to the sky. Found on the last picture. */
+vec4 bounceAt(vec3 P){
+  if(uGIOn<.5||uClipY>-50.) return vec4(0,0,0,1);
+  vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(0,0,0,1);
+  return textureLod(uGI,u,0.);
+}
+/** How much of each of the first lamps gets here past whatever stands in the way. */
+vec4 lampsAt(vec3 P){
+  if(uGIOn<.5||uClipY>-50.) return vec4(1);
+  vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(1);
+  return mix(vec4(1),textureLod(uLV,u,0.),uLS);
 }
 vec3 envCol(vec3 R){
   float tree=noise(vec2(atan(R.z,R.x)*5.,R.y*3.))*.45;
@@ -53,8 +75,8 @@ vec3 envCol(vec3 R){
 }
 /** Light on a matt surface of colour 1, without the shadow map: x what always reaches it, y what the sun adds. */
 void matt(vec3 N,vec3 P,float trans,float ao,out vec3 base,out vec3 sun){
-  base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao; vec3 pl=vec3(0);
-  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
+  vec4 gi=bounceAt(P),lv=lampsAt(P); base=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao*mix(1.,gi.a,.8)+gi.rgb; vec3 pl=vec3(0);
+  for(int i=0;i<${MAX_LIGHTS};i++){ vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r)); if(i<${MAX_CASTERS}) a*=lv[i]; pl+=uLC[i]*a*a*(dot(N,normalize(d))*.6+.4); }
   base+=max(pl,0.)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   float k=max(smoothstep(-.08,.85,dot(N,uSunDir)),trans)*cloudAt(P.xz),rim=pow(1.-max(dot(N,uView),0.),3.);
   sun=uSunCol*(k+smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*.55);
@@ -64,23 +86,25 @@ vec3 shade(vec3 alb,vec3 N,vec3 P,float metal,float gloss,float trans,float ao){
   float sh=shadowAt(P+N*.05);
   float k=smoothstep(-.08,.85,dot(N,uSunDir));
   k=max(k,trans)*sh*cloudAt(P.xz);
-  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+uSunCol*k;
-  vec3 pl=vec3(0);
+  vec4 gi=bounceAt(P),lv=lampsAt(P); ao*=gi.a;
+  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*ao+gi.rgb+uSunCol*k;
+  vec3 pl=vec3(0),glint=vec3(0);
   for(int i=0;i<${MAX_LIGHTS};i++){
     vec3 d=uLP[i].xyz-P; float r=uLP[i].w; if(r<.01) break; float a=max(0.,1.-dot(d,d)/(r*r));
     if(a<=0.) continue;
-    float q=a*a*(dot(N,normalize(d))*.6+.4);
-    pl+=uLC[i]*max(0.,q);
+    d=normalize(d); a*=a; if(i<${MAX_CASTERS}) a*=lv[i];
+    pl+=uLC[i]*max(0.,a*(dot(N,d)*.6+.4));
+    if(gloss>.04) glint+=uLC[i]*a*pow(max(dot(N,normalize(d+uView)),0.),mix(20.,120.,gloss));
   }
-  pl*=1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
+  pl*=(.65+.35*gi.a)*1.35/max(1.35,max(pl.r,max(pl.g,pl.b)));
   vec3 c=alb*(lit+pl);
   vec3 H=normalize(uSunDir+uView);
   float s=pow(max(dot(N,H),0.),mix(14.,80.,gloss));
   if(metal>0.){
-    vec3 e=envCol(reflect(-uView,N))*(.45+.55*sh)+pl*.7;
+    vec3 e=envCol(reflect(-uView,N))*(.45+.55*sh)*(.4+.6*gi.a)+pl*.7+gi.rgb;
     c=mix(c,c*.35+(alb*1.15+.04)*e*1.5,metal);
   }
-  c+=uSunCol*smoothstep(.28,.62,s)*gloss*sh*.9;
+  c+=uSunCol*smoothstep(.28,.62,s)*gloss*sh*.9+glint*gloss*.8;
   float rim=pow(1.-max(dot(N,uView),0.),3.);
   c+=alb*uSunCol*smoothstep(.22,.62,rim)*max(0.,dot(N,uSunDir)+.35)*sh*.55;
   return c;
@@ -592,7 +616,7 @@ void main(){
   float body=ndv*.9;
   vec3 c=mix(uCol*1.15,uDeep,body*.72);
   float k=smoothstep(-.3,.9,dot(N,uSunDir));
-  vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
+  vec4 gi=bounceAt(vP); vec3 lit=mix(uAmbLo,uAmbHi,N.y*.5+.5)*1.5*gi.a+gi.rgb+uSunCol*(k*.42+thru*.42)*(.25+.75*sh);
   for(int i=0;i<${MAX_LIGHTS};i++){ if(uLP[i].w<.01) break; vec3 d=uLP[i].xyz-vP; float q=max(0.,1.-dot(d,d)/(uLP[i].w*uLP[i].w)); lit+=uLC[i]*q*q*(.55+.45*dot(N,normalize(d))); }
   c*=min(lit,vec3(3.4));
   if(vCut>.5){

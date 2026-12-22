@@ -70,7 +70,7 @@ Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid e
 | Smeden Brage | Sverd, økser og hammere. Forbedrer og smir opp gammelt utstyr |
 | Rustningsmaker Sigrun | Rustning til ridderen |
 | Skredder Liv | Kapper til alle, klær til magikeren |
-| Stavmaker Eir | Staver og ljåer |
+| Treskjærer Eir | Staver, ljåer og buer |
 | Gullsmed Alva | Ringer og amuletter |
 | Urtekona Marit | Månegress og brygg som varer ett oppdrag |
 | Kremmer Falk | Tre sjeldne ting, nye etter hver tur |

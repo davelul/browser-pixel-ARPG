@@ -2284,7 +2284,7 @@ export class Game {
     }
     if (L.heroLight)
       for (const h of this.heroes.values())
-        this.fx.light(h.pos.clone().setY(h.pos.y + 1.9), 7.5, V(1.4, 1.2, 1).multiplyScalar(L.heroLight), h.mine ? 45 : 9);
+        this.fx.light(h.pos.clone().setY(h.pos.y + 1.9), 7.5, V(1.4, 1.2, 1).multiplyScalar(L.heroLight), h.mine ? 45 : 9, false);
     const push: THREE.Vector4[] = [];
     for (const h of this.heroes.values()) push.push(new THREE.Vector4(h.pos.x, h.pos.y + h.model.lift, h.pos.z, 0.62));
     for (const e of this.enemies) if (e.y < 0.6 && !e.hidden) push.push(new THREE.Vector4(e.pos.x, e.pos.y, e.pos.z, e.r * 1.25));
