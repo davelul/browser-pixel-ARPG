@@ -31,7 +31,7 @@ export interface Family {
   trim: string;
   cloth: string[];
 }
-const TWO: Record<'knight' | 'mage', Family[]> = {
+export const FAMILY: Record<Cls, Family[]> = {
   knight: [
     {
       name: 'Skrot',
@@ -148,13 +148,126 @@ const TWO: Record<'knight' | 'mage', Family[]> = {
       cloth: ['#1c1440', '#141c48', '#2a1040'],
     },
   ],
+  rogue: [
+    {
+      name: 'Tyvegods',
+      lvl: 1,
+      lore: 'Tatt fra en tørkesnor. Eieren leter fortsatt.',
+      metal: '#7a6a58',
+      trim: '#a89070',
+      cloth: ['#7a6a5a', '#6a7068', '#80685c'],
+    },
+    {
+      name: 'Gatelær',
+      lvl: 2,
+      lore: 'Mykt nok til å snike i, stivt nok til å stoppe en tann.',
+      metal: '#5a4030',
+      trim: '#a08050',
+      cloth: ['#4a3a34', '#3a4438', '#54343a'],
+    },
+    {
+      name: 'Natteløper',
+      lvl: 5,
+      lore: 'Sydd uten en eneste spenne som kan klirre.',
+      metal: '#59616e',
+      trim: '#8f9aa8',
+      cloth: ['#435473', '#5c446d', '#3e6861'],
+    },
+    {
+      name: 'Skyggelauget',
+      lvl: 9,
+      lore: 'Lauget finnes ikke. Spør hvem som helst, de har fått betalt.',
+      metal: '#5c5468',
+      trim: '#c8a050',
+      cloth: ['#612f4f', '#393264', '#305158'],
+    },
+    {
+      name: 'Ravnekledd',
+      lvl: 14,
+      lore: 'Hver fjær er en hemmelighet noen betalte for.',
+      metal: '#4a5672',
+      trim: '#93a6cc',
+      cloth: ['#2a3556', '#3c2e53', '#274954'],
+    },
+    {
+      name: 'Huggorm',
+      lvl: 20,
+      lore: 'Skiftet ham tre ganger. Alltid i måneskinn.',
+      metal: '#3a6a44',
+      trim: '#c8d06a',
+      cloth: ['#235533', '#41532a', '#1c555c'],
+    },
+    {
+      name: 'Måneformørkelse',
+      lvl: 26,
+      lore: 'Den natten månen ble borte, var det noen som tok den.',
+      metal: '#c4c8ea',
+      trim: '#8f7aff',
+      cloth: ['#221a4d', '#301957', '#162157'],
+    },
+  ],
+  archer: [
+    {
+      name: 'Fugleskremsel',
+      lvl: 1,
+      lore: 'Lånt av en som ikke trengte det. Fuglene er tilbake i åkeren.',
+      metal: '#a08a5a',
+      trim: '#c8a850',
+      cloth: ['#8a6a44', '#6a7a4a', '#94553e'],
+    },
+    {
+      name: 'Jeger',
+      lvl: 2,
+      lore: 'Lukter bål, granbar og litt for lite søvn.',
+      metal: '#6a4a2e',
+      trim: '#b08a50',
+      cloth: ['#4c6a34', '#6a5a34', '#5c4a3a'],
+    },
+    {
+      name: 'Skogvokter',
+      lvl: 5,
+      lore: 'Vokterne sverger til skogen, og skogen husker det.',
+      metal: '#7a8a62',
+      trim: '#b8904a',
+      cloth: ['#2c5a34', '#3a5a2a', '#2a5248'],
+    },
+    {
+      name: 'Falkejeger',
+      lvl: 9,
+      lore: 'Falken eier halvparten. Den får velge halvpart.',
+      metal: '#b4a488',
+      trim: '#d8a850',
+      cloth: ['#7a3a24', '#2a4a6a', '#5a3a5c'],
+    },
+    {
+      name: 'Hjortekongen',
+      lvl: 14,
+      lore: 'Geviret ble gitt, ikke tatt.',
+      metal: '#a89470',
+      trim: '#e4d8b4',
+      cloth: ['#5a4028', '#3a4a30', '#4a3a3a'],
+    },
+    {
+      name: 'Flammefugl',
+      lvl: 20,
+      lore: 'Fjærene slukner aldri helt. Ikke sov med dem på.',
+      metal: '#8a3a20',
+      trim: '#ffb040',
+      cloth: ['#7a1e18', '#5a1a20', '#8a3a14'],
+    },
+    {
+      name: 'Nordlys',
+      lvl: 26,
+      lore: 'Vevd på fjellet en natt himmelen kom for nær.',
+      metal: '#bfe8e0',
+      trim: '#5affc0',
+      cloth: ['#123a44', '#1a2a50', '#20305a'],
+    },
+  ],
 };
-export const FAMILY: Record<Cls, Family[]> = { ...TWO, rogue: TWO.knight, archer: TWO.knight };
 
 /** Names per family, worst to best. */
 type Names = readonly [string, string, string, string, string, string, string];
-const N0: Names = ['Rusten kniv', 'Dolk', 'Jernkniver', 'Stålkniver', 'Ulvetenner', 'Drageklør', 'Solnåler'],
-  B0: Names = ['Bøyd grein', 'Kortbue', 'Jaktbue', 'Langbue', 'Ulvebue', 'Dragebue', 'Solbue'];
 export const WEAPON: Record<WeaponKind, { cls: Cls; kind: string; names: Names }> = {
   sword: {
     cls: 'knight',
@@ -173,47 +286,55 @@ export const WEAPON: Record<WeaponKind, { cls: Cls; kind: string; names: Names }
     names: ['Kosteskaft', 'Vandrestav', 'Krystallstav', 'Ringstav', 'Istappstav', 'Glostav', 'Stjernestav'],
   },
   scythe: { cls: 'mage', kind: 'ljå', names: ['Rusten ljå', 'Slåttekarens ljå', 'Beinljå', 'Runeljå', 'Rimljå', 'Askeljå', 'Månesigd'] },
-  dagger: { cls: 'rogue', kind: 'kniver', names: N0 },
-  claw: { cls: 'rogue', kind: 'klør', names: N0 },
-  bow: { cls: 'archer', kind: 'bue', names: B0 },
-  crossbow: { cls: 'archer', kind: 'armbrøst', names: B0 },
+  dagger: {
+    cls: 'rogue',
+    kind: 'dolker',
+    names: ['Smørkniver', 'Lommekniver', 'Dolker', 'Laugsdolker', 'Ravnenebb', 'Huggtenner', 'Månesplinter'],
+  },
+  claw: { cls: 'rogue', kind: 'klør', names: ['Hagegafler', 'Jernkroker', 'Nattklør', 'Stålklør', 'Kråkefingre', 'Giftklør', 'Måneklør'] },
+  bow: { cls: 'archer', kind: 'bue', names: ['Bøyd kvist', 'Jaktbue', 'Barlindbue', 'Falkebue', 'Gevirbue', 'Flammebue', 'Nordlysbue'] },
+  crossbow: {
+    cls: 'archer',
+    kind: 'armbrøst',
+    names: ['Sprettert', 'Lett armbrøst', 'Jernarmbrøst', 'Falkearmbrøst', 'Gevirarmbrøst', 'Flammearmbrøst', 'Nordlysarmbrøst'],
+  },
 };
 export const ARMOR: Record<Exclude<Slot, 'sword' | 'cape' | 'amulet' | 'ring'>, Record<Cls, Names>> = {
   helm: {
     knight: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
     mage: ['Nattlue med dusk', 'Hette', 'Bredbremmet hatt', 'Spisshatt', 'Iskrone', 'Glohorn', 'Stjernehatt'],
-    rogue: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
-    archer: ['Bulkete kjele', 'Lærhette', 'Nesehjelm', 'Visirhjelm', 'Ulvehode', 'Dragehjelm', 'Solkrone'],
+    rogue: ['Sokk med hull', 'Lærhette', 'Mørk hette', 'Laugsmaske', 'Ravnehette', 'Ormehette', 'Måneskygge'],
+    archer: ['Stråhatt', 'Jegerlue', 'Grønn hette', 'Fjærhatt', 'Hjortegevir', 'Flammekam', 'Nordlyskrone'],
   },
   shoulder: {
     knight: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
     mage: ['Strikket skjerf', 'Sjal', 'Reiseveske', 'Runeskuldre', 'Istapper', 'Askehorn', 'Svevende stjerner'],
-    rogue: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
-    archer: ['Grytelokk', 'Lærskuldre', 'Jernskåler', 'Stålskuldre', 'Ulveskuldre', 'Drageskuldre', 'Solvinger'],
+    rogue: ['Stjålet håndkle', 'Lærklaff', 'Kort slengkappe', 'Laugsskuldre', 'Ravnevinger', 'Ormeskuldre', 'Månesigder'],
+    archer: ['Halmdotter', 'Skulderlær', 'Barkskuldre', 'Falkeskuldre', 'Gevirskuldre', 'Flammevinger', 'Nordlysslør'],
   },
   chest: {
     knight: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
     mage: ['Nattskjorte', 'Læreguttens kittel', 'Reisekappe', 'Runekappe', 'Rimkappe', 'Glokappe', 'Stjernekappe'],
-    rogue: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
-    archer: ['Potetsekk', 'Lærvams', 'Ringbrynje', 'Brystplate', 'Ulvebrynje', 'Skjellbrynje', 'Solharnisk'],
+    rogue: ['Strikket undertrøye', 'Lærvest', 'Nattvams', 'Laugsjakke', 'Fjærvams', 'Ormeskinnsvams', 'Måneharnisk'],
+    archer: ['Halmstappet skjorte', 'Jegervest', 'Skogvams', 'Falkejakke', 'Hjorteskinnskofte', 'Flammevams', 'Nordlyskofte'],
   },
   gloves: {
     knight: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
     mage: ['Ullvotter', 'Fingerløse hansker', 'Reisehansker', 'Runehansker', 'Frosthansker', 'Glohansker', 'Stjernehansker'],
-    rogue: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
-    archer: ['Filler til hendene', 'Lærhansker', 'Jernarmbånd', 'Stålhansker', 'Ulveklør', 'Drageklør', 'Solhansker'],
+    rogue: ['Hullete votter', 'Tyvehansker', 'Nattehansker', 'Laugshansker', 'Ravneklør', 'Gifthansker', 'Månehansker'],
+    archer: ['Hagehansker', 'Skytehansker', 'Barkarmbånd', 'Falkenerhansker', 'Hjorteskinnshansker', 'Flammehansker', 'Nordlyshansker'],
   },
   legs: {
     knight: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
     mage: ['Pysjamasbukser', 'Linbukser', 'Ullbukser', 'Runebukser', 'Vinterbukser', 'Askebukser', 'Nattbukser'],
-    rogue: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
-    archer: ['Lappete bukser', 'Lærbukser', 'Ringbrynjebukser', 'Stålbeinskinner', 'Ulvekilt', 'Skjellbukser', 'Solbeinskinner'],
+    rogue: ['Avklipte bukser', 'Skinnbukser', 'Mørke bukser', 'Laugsbukser', 'Fjærbukser', 'Ormeskinnsbukser', 'Månebukser'],
+    archer: ['Stoppede bukser', 'Jegerbukser', 'Skogbukser', 'Falkebukser', 'Hjorteskinnsbukser', 'Flammebukser', 'Nordlysbukser'],
   },
   boots: {
     knight: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
     mage: ['Kanintøfler', 'Sandaler', 'Vandrestøvler', 'Snabelsko', 'Snøstøvler', 'Glosko', 'Stjernesko'],
-    rogue: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
-    archer: ['Tresko', 'Lærstøvler', 'Jernsko', 'Stålstøvler', 'Pelsstøvler', 'Drageføtter', 'Solstøvler'],
+    rogue: ['Filttøfler', 'Lærsko', 'Listesko', 'Laugsstøvler', 'Ravneføtter', 'Ormestøvler', 'Månestøvler'],
+    archer: ['Gjørmestøvler', 'Jegerstøvler', 'Mosestøvler', 'Falkestøvler', 'Hjorteklover', 'Flammestøvler', 'Nordlysstøvler'],
   },
 };
 export const COMMON: Record<'cape' | 'amulet' | 'ring', Names> = {
@@ -231,6 +352,14 @@ export const LORE: Partial<Record<string, string>> = {
   Kosteskaft: 'Kosten er fortsatt på.',
   'Snor med knapp': 'Knappen bringer flaks. Snoren holder på knappen.',
   Gardinring: 'Noen mangler en gardin.',
+  'Sokk med hull': 'To hull. Ett til hvert øye. Resten er tilfeldig.',
+  Smørkniver: 'Livsfarlige for den som er laget av smør.',
+  Hagegafler: 'Ugress og uvenner tas med roten.',
+  'Stjålet håndkle': 'Det står «Lyktheim badehus» på det.',
+  Stråhatt: 'Fuglene er ikke redde for den lenger.',
+  'Bøyd kvist': 'Den ville helst vært et tre.',
+  Sprettert: 'Forbudt i kirken siden forrige søndag.',
+  'Halmstappet skjorte': 'Klør. Hele tiden. Overalt.',
   Pysjamasbukser: 'For den som vil sovne på jobb.',
 };
 
@@ -245,10 +374,10 @@ export const LAST: Record<Exclude<Slot, 'sword'> | WeaponKind, string[]> = {
   hammer: ['knuser', 'slag', 'dunder', 'neve'],
   staff: ['hvisker', 'røst', 'gren', 'finger'],
   scythe: ['høst', 'sigd', 'bue', 'krok'],
-  dagger: ['stikk', 'nål', 'kyss', 'brodd'],
-  claw: ['klo', 'riss', 'grep', 'flenge'],
-  bow: ['streng', 'pil', 'sang', 'øye'],
-  crossbow: ['bolt', 'spenn', 'smell', 'brodd'],
+  dagger: ['stikk', 'hvisken', 'søstre', 'sting'],
+  claw: ['riv', 'rift', 'flenge', 'fangst'],
+  bow: ['streng', 'bue', 'flukt', 'sus'],
+  crossbow: ['bolt', 'smell', 'hane', 'nagle'],
   helm: ['grin', 'panne', 'blikk', 'krone'],
   shoulder: ['vakt', 'bør', 'kam', 'vern'],
   chest: ['hjerte', 'favn', 'bryst', 'hud'],
@@ -298,12 +427,17 @@ export type Unique =
   | 'sunseal'
   | 'drake'
   | 'hollow'
-  | 'fourth';
+  | 'fourth'
+  | 'twins'
+  | 'venom'
+  | 'rain'
+  | 'hawk';
 export interface UDef {
   slot: Slot;
   cls?: Cls;
   name: string;
-  mage?: string;
+  /** What it is called for heroes who carry it in another form. */
+  as?: Partial<Record<Cls, string>>;
   text: string;
   lore: string;
   look: Partial<Look>;
@@ -314,7 +448,7 @@ export const UNIQUE: Record<Unique, UDef> = {
   fire: {
     slot: 'sword',
     name: 'Morgenbrann',
-    mage: 'Brannhjertet',
+    as: { mage: 'Brannhjertet', rogue: 'Brannsøstrene', archer: 'Brannbuen' },
     text: 'Fiender du dreper eksploderer i flammer.',
     lore: 'Smeden som laget det, rakk aldri å slippe taket.',
     look: { metal: '#4a1a12', trim: '#e08a2a', glow: '#ff7a1a' },
@@ -354,7 +488,7 @@ export const UNIQUE: Record<Unique, UDef> = {
   volcano: {
     slot: 'sword',
     name: 'Vulkanhjerte',
-    mage: 'Vulkanstav',
+    as: { mage: 'Vulkanstav', rogue: 'Vulkantennene', archer: 'Vulkanbuen' },
     text: 'Hvert åttende treff får bakken til å bryte ut i lava.',
     lore: 'Det banker. Tell slagene.',
     look: { metal: '#3a2622', trim: '#6a3a22', glow: '#ff5a1a' },
@@ -362,7 +496,7 @@ export const UNIQUE: Record<Unique, UDef> = {
   eye: {
     slot: 'sword',
     name: 'Blikket',
-    mage: 'Det tredje øyet',
+    as: { mage: 'Det tredje øyet', rogue: 'Søsterøynene', archer: 'Øyet som sikter' },
     text: 'Våpenet ser selv. Hvert tredje sekund skyter det en stråle.',
     lore: 'Ikke se tilbake.',
     look: { metal: '#2a1e40', trim: '#8a3ac8', glow: '#ff2a6a' },
@@ -516,5 +650,37 @@ export const UNIQUE: Record<Unique, UDef> = {
     text: 'Hver fjerde evne du bruker, er klar igjen med en gang.',
     lore: 'Sanden renner oppover når ingen ser.',
     look: { metal: '#c89a4a', trim: '#f0e0b0', glow: '#a8f4ff' },
+  },
+  twins: {
+    slot: 'sword',
+    cls: 'rogue',
+    name: 'Tvillingene',
+    text: 'Hvert treff med grunnangrepet blir slått en gang til, med 40 % av skaden.',
+    lore: 'Den ene snakker. Den andre gjør det.',
+    look: { metal: '#dfe6f4', trim: '#c84a6a', glow: '#ff6a9a' },
+  },
+  venom: {
+    slot: 'sword',
+    cls: 'rogue',
+    name: 'Huggormens kyss',
+    text: 'Angrepene dine forgifter. Fiender som dør av gift eller med gift i kroppen, etterlater en giftsky.',
+    lore: 'Ikke slikk av kniven.',
+    look: { metal: '#4a7a4a', trim: '#d8e06a', glow: '#8fff4a' },
+  },
+  rain: {
+    slot: 'sword',
+    cls: 'archer',
+    name: 'Stjerneregn',
+    text: 'Hvert sjette treff får piler til å regne over fienden.',
+    lore: 'Sikt opp. Stjernene tar resten.',
+    look: { metal: '#2a3060', trim: '#f0e4a0', glow: '#ffe88a' },
+  },
+  hawk: {
+    slot: 'sword',
+    cls: 'archer',
+    name: 'Falkeblikk',
+    text: 'Jo lengre unna fienden er, jo mer skade gjør du. Opptil 50 %.',
+    lore: 'Ser en mus på en mil. Skyter sjelden på mus.',
+    look: { metal: '#c8a878', trim: '#f4f0e4', glow: '#8ad8ff' },
   },
 };

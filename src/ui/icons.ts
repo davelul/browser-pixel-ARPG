@@ -1316,7 +1316,7 @@ function still(pipe: Pipeline, it: Item, cls: Cls) {
   } else g.rotation.y = 0.5;
   return {
     g,
-    half: b.radius * (it.slot === 'sword' ? 0.76 : 0.92),
+    half: b.radius * (it.slot !== 'sword' ? 0.92 : c === 'rogue' ? 0.98 : c === 'archer' ? (L.k === 'crossbow' ? 0.96 : 0.84) : 0.76),
     done() {
       geo.dispose();
       mat.dispose();
