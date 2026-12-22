@@ -25,6 +25,8 @@ import {
   tor,
 } from './heroform';
 
+import { kindOf } from './stance';
+
 export type Cls = 'knight' | 'mage' | 'rogue' | 'archer';
 export const CLASSES: readonly Cls[] = ['knight', 'mage', 'rogue', 'archer'];
 export type WeaponKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe' | 'dagger' | 'claw' | 'bow' | 'crossbow';
@@ -773,14 +775,15 @@ function scythe(L: Look): G {
   return merge(g);
 }
 /** Plain stand-ins until these weapons have models of their own. */
-const dagger = (L: Look): G => sword(L).clone().scale(0.75, 0.55, 0.75);
+const dagger = (L: Look): G => sword(L).clone().scale(0.7, 0.42, 0.7);
 const bow = (L: Look): G =>
   merge([
-    part(new THREE.TorusGeometry(0.62, 0.028, 6, 20, 2.5).rotateZ(-1.25).translate(-0.42, 0, 0).rotateY(-1.571), L.trim, P),
-    part(cyl(0.005, 0.005, 1.17, 4).translate(0, 0, 0.22), '#e8e0d0'),
-    part(cyl(0.034, 0.034, 0.2, 8).translate(0, 0, 0.2), LE, H),
+    part(new THREE.TorusGeometry(0.75, 0.02, 6, 20, 1.95).rotateZ(-0.975).translate(-0.75, 0, 0).rotateY(-1.571), L.trim, P),
+    part(cyl(0.03, 0.03, 0.2, 8), LE, H),
   ]);
-const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw: dagger, bow, crossbow: bow };
+const crossbow = (L: Look): G =>
+  merge([part(box(0.06, 0.8, 0.07).translate(0, 0.25, 0), LE, P), part(box(0.7, 0.05, 0.03).translate(0, 0.56, 0), L.trim, M)]);
+const MAKE: Record<WeaponKind, (L: Look) => G> = { sword, axe, hammer, staff, scythe, dagger, claw: dagger, bow, crossbow };
 const weapon = (L: Look, cls: Cls): G => MAKE[(L.uniq || L.v < 0 ? undefined : L.k) ?? KINDS[cls][0]](L);
 
 // ------------------------------------------------------------------ the body under the clothes
@@ -2610,6 +2613,8 @@ export const HERO_PARTS = [
   'pl3',
   'pl4',
   'pl5',
+  'off',
+  'arrow',
 ] as const;
 const none = part(new THREE.BoxGeometry(0.001, 0.001, 0.001), '#000000');
 /** Bare skin belongs to the wearer, not to the piece on the ground. */
@@ -2666,6 +2671,29 @@ export function buildGear(cls: Cls, g: Gear): Record<(typeof HERO_PARTS)[number]
     ftR: ft,
     sword: weapon(g.sword, cls),
   } as Record<(typeof HERO_PARTS)[number], G>;
+  const kind = kindOf(cls, g.sword);
+  out.off =
+    kind === 'dagger' || kind === 'claw'
+      ? out.sword.clone()
+      : kind === 'bow'
+        ? merge(
+            [-1, 1].map((q) =>
+              part(
+                cyl(0.004, 0.004, 1.176, 4)
+                  .rotateX(q * 1.0159)
+                  .translate(0, q * 0.31, -0.5),
+                '#e8e0d0',
+              ),
+            ),
+          )
+        : none;
+  out.arrow =
+    kind === 'bow' || kind === 'crossbow'
+      ? merge([
+          part(cyl(0.007, 0.007, kind === 'bow' ? 0.72 : 0.42, 5).translate(0, kind === 'bow' ? 0.36 : 0.21, 0), LE, P),
+          part(cone(0.02, 0.06).translate(0, kind === 'bow' ? 0.73 : 0.43, 0), '#c8d0d8', M),
+        ])
+      : none;
   for (let i = 0; i < 6; i++)
     out[`pl${i as 0}`] = pl ? part(sph(0.075 - i * 0.007, 7, 5).scale(0.6, 1, 1), i % 2 ? g.helm.cloth : dark(g.helm.cloth, 0.75)) : none;
   return out;
