@@ -425,7 +425,8 @@ export function claw(L: Look): G {
 // ------------------------------------------------------------------ bows
 export function bow(L: Look): G {
   const g: G[] = [],
-    v = L.v,
+    /** The fire bow is the flame bird's, burning. */
+    v = L.uniq === 'fire' ? 5 : L.v,
     T = BOW_TIP,
     /** Both limbs in one bend. `out` is how far the belly stands from the string, `hook` curls the ends forward. */
     limbs = (r: number, col: string, o: PartOpts, out = 0.02, hook = 0, flat = 1) => {

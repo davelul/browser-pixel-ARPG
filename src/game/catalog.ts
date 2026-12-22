@@ -171,7 +171,7 @@ export const FAMILY: Record<Cls, Family[]> = {
       lore: 'Sydd uten en eneste spenne som kan klirre.',
       metal: '#59616e',
       trim: '#8f9aa8',
-      cloth: ['#2c3648', '#3a2c44', '#28403c'],
+      cloth: ['#435473', '#5c446d', '#3e6861'],
     },
     {
       name: 'Skyggelauget',
@@ -179,7 +179,7 @@ export const FAMILY: Record<Cls, Family[]> = {
       lore: 'Lauget finnes ikke. Spør hvem som helst, de har fått betalt.',
       metal: '#5c5468',
       trim: '#c8a050',
-      cloth: ['#3a1e30', '#24203c', '#1e3034'],
+      cloth: ['#612f4f', '#393264', '#305158'],
     },
     {
       name: 'Ravnekledd',
@@ -187,7 +187,7 @@ export const FAMILY: Record<Cls, Family[]> = {
       lore: 'Hver fjær er en hemmelighet noen betalte for.',
       metal: '#4a5672',
       trim: '#93a6cc',
-      cloth: ['#1a2032', '#241c30', '#182a30'],
+      cloth: ['#2a3556', '#3c2e53', '#274954'],
     },
     {
       name: 'Huggorm',
@@ -195,7 +195,7 @@ export const FAMILY: Record<Cls, Family[]> = {
       lore: 'Skiftet ham tre ganger. Alltid i måneskinn.',
       metal: '#3a6a44',
       trim: '#c8d06a',
-      cloth: ['#16301e', '#26301a', '#123034'],
+      cloth: ['#235533', '#41532a', '#1c555c'],
     },
     {
       name: 'Måneformørkelse',
@@ -203,7 +203,7 @@ export const FAMILY: Record<Cls, Family[]> = {
       lore: 'Den natten månen ble borte, var det noen som tok den.',
       metal: '#c4c8ea',
       trim: '#8f7aff',
-      cloth: ['#14102a', '#1c1030', '#0e1430'],
+      cloth: ['#221a4d', '#301957', '#162157'],
     },
   ],
   archer: [
