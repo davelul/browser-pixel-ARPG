@@ -103,7 +103,7 @@ export const MAPS: Record<MapId, MapDef> = {
       // blue hour: the sky is the big soft light, the sun only a last streak across roofs and stones
       sun: [-0.86, 0.42, 0.28],
       sunCol: [0.62, 0.36, 0.32],
-      hi: [0.17, 0.26, 0.45],
+      hi: [0.145, 0.225, 0.4],
       lo: [0.055, 0.075, 0.15],
       fog: [0.045, 0.075, 0.15],
       fogR: [20, 42, 0.92],
