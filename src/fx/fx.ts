@@ -24,6 +24,7 @@ export const DISC = {
   SCORCH: 11,
   SWIRL: 12,
   RAYS: 13,
+  HOLD: 14,
 } as const;
 interface P {
   x: number;
