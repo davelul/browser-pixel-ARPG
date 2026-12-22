@@ -3137,6 +3137,42 @@ img {
 }
 /* A phone on its side: everything lower, the hero in new gear next to its name */
 @media (max-height: 480px) and (min-width: 641px) {
+  .sp-side {
+    max-height: calc(100dvh - 116px);
+    padding: 12px 14px 0;
+  }
+  .sp-head > img {
+    width: 48px;
+    height: 48px;
+  }
+  .sp-do {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    margin-inline: -14px;
+    padding: 8px 14px;
+  }
+  .sp-do .sp-row span {
+    display: none;
+  }
+  .bd .sp-do button {
+    min-width: 42px;
+    padding-inline: 8px;
+    font-size: 17px;
+  }
+  .p-fresh .heroes {
+    margin-top: 6px;
+  }
+  .p-fresh .fld {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .p-fresh .fld input {
+    height: 40px;
+  }
+  .p-fresh h3 {
+    display: none;
+  }
   .split > .side {
     max-height: calc(100dvh - 134px);
   }
