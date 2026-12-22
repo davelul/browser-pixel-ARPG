@@ -372,6 +372,11 @@ export interface Opts {
   numbers: boolean;
   buzz: boolean;
   auto: boolean;
+  amb: number;
+  bright: number;
+  flash: number;
+  /** Action to key code, only for keys the player has moved. */
+  keys: Record<string, string>;
 }
 export interface Save {
   v: 2;
@@ -412,7 +417,20 @@ const fresh = (): Save => ({
   unlocked: 0,
   tiers: {},
   best: {},
-  opts: { music: 0.7, sfx: 0.85, quality: 2, lines: 2, shake: 1, numbers: true, buzz: true, auto: true },
+  opts: {
+    music: 0.7,
+    sfx: 0.85,
+    amb: 0.7,
+    quality: 2,
+    lines: 2,
+    bright: 1,
+    flash: 1,
+    shake: 1,
+    numbers: true,
+    buzz: true,
+    auto: true,
+    keys: {},
+  },
   seen: {},
   shop: { seed: 0, items: [] },
   kills: 0,

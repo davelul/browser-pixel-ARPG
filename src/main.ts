@@ -1,5 +1,6 @@
 import '@fontsource/jersey-15/latin-400.css';
 import './style.css';
+import './ui/title.css';
 import { Sound } from './audio';
 import { Pipeline } from './engine/pipeline';
 import { Game } from './game/game';

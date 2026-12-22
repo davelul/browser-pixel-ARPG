@@ -17,6 +17,8 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 | Bruk, snakk, åpne | Knappen som dukker opp | G | Opp på krysset |
 | Utstyr, meny | Øverst til høyre | I, Esc | Select, Start |
 
+Tastene på PC kan byttes under Innstillinger, Styring.
+
 ## Kart og bosser
 
 | Kart | Boss | Gåten |
@@ -52,9 +54,10 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
-- `src/world`: byen, de fem kartene og tingene bossgåtene bruker.
+- `src/world`: byen, de fem kartene og tingene bossgåtene bruker. `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
+- `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
 - `src/ui`, `src/audio.ts`: HUD, menyer, styring, lyd og musikk.

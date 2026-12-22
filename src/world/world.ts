@@ -33,7 +33,7 @@ export class GameMap {
     ground.layers.set(LAYER.MAIN);
     this.group.add(ground);
     if (def.terrain.basins.length || def.terrain.rise < 0) {
-      const s = def.terrain.rise < 0 ? WORLD - 2 : 46,
+      const s = def.terrain.sheet ?? (def.terrain.rise < 0 ? WORLD - 2 : 46),
         wg = new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2).translate(0, WATER_Y, 0);
       this.water = new THREE.Mesh(wg, waterMat(makeHeightTex(), this.glow));
       this.water.layers.set(LAYER.MAIN);

@@ -894,68 +894,10 @@ img {
   transition: opacity 0.15s;
 }
 
-/* ---- title */
 #screen {
   position: fixed;
   inset: 0;
   z-index: 5;
-}
-.title {
-  position: absolute;
-  inset: 0;
-  padding: calc(var(--t) + 7vh) calc(var(--r) + 24px) calc(var(--b) + 20px) calc(var(--l) + clamp(24px, 7vw, 110px));
-  display: flex;
-  flex-direction: column;
-  gap: 4vh;
-  background: linear-gradient(90deg, #07080cdc, #07080c70 42%, #07080c00 72%);
-}
-.title h1 {
-  font-size: clamp(58px, 17vmin, 150px);
-  line-height: 0.84;
-  color: #fff0c4;
-  text-shadow:
-    0 4px #c8802c,
-    0 9px #4a2614,
-    0 9px 34px #ffa03a90;
-}
-.title h1 small {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 0.27em;
-  color: #e8b868;
-  text-shadow: 2px 2px #1a0e08;
-}
-.title nav {
-  display: grid;
-  gap: 10px;
-  width: min(310px, 100%);
-}
-.title nav button {
-  min-height: 50px;
-  padding: 8px 18px;
-  font-size: 23px;
-  text-align: left;
-  background: #17151fd8;
-  box-shadow:
-    inset 4px 0 0 var(--line),
-    0 0 0 2px #08070b;
-}
-.title nav button:hover,
-.title nav button:focus-visible {
-  box-shadow:
-    inset 8px 0 0 var(--gold),
-    0 0 0 2px #08070b;
-}
-.title nav small {
-  display: block;
-  font-size: 16px;
-  line-height: 1;
-  opacity: 0.75;
-}
-.title footer {
-  margin-top: auto;
-  color: #cfc6b4;
-  text-shadow: 2px 2px #000;
 }
 
 /* ---- panels */
@@ -1220,31 +1162,6 @@ img {
   text-align: center;
   font-size: 22px;
   animation: ult 0.7s steps(3) infinite alternate;
-}
-.opt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  min-height: 46px;
-}
-.opt > span:not(.seg) {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.opt u {
-  width: 52px;
-  text-align: right;
-  color: var(--dim);
-}
-input[type='range'] {
-  width: min(46vw, 220px);
-  height: 44px;
-  accent-color: var(--gold);
-  background: none;
-  touch-action: none;
 }
 .keys {
   display: grid;
@@ -1988,16 +1905,6 @@ input[type='range'] {
     bottom: calc(var(--s) * 3.4 + 30px);
     left: 50%;
   }
-  .title {
-    background: linear-gradient(#07080cd0, #07080c30 45%, #07080cb0);
-  }
-  .title nav {
-    margin-top: auto;
-  }
-  .title footer {
-    margin-top: 0;
-    font-size: 17px;
-  }
 }
 @media (max-height: 480px) {
   .touch #say {
@@ -2020,17 +1927,6 @@ input[type='range'] {
   }
   #streak {
     top: 38%;
-  }
-  .title {
-    padding-top: calc(var(--t) + 16px);
-    gap: 12px;
-  }
-  .title nav {
-    grid-template-columns: 1fr 1fr;
-    width: min(520px, 100%);
-  }
-  .title footer {
-    display: none;
   }
   .hero > img {
     width: 130px;

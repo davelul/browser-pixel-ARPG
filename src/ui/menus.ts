@@ -43,6 +43,9 @@ import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import type { SpotId } from '../world/town';
 import { $, esc, type Hud } from './hud';
 import { icon, img, itemIcon, portrait } from './icons';
+import { BINDS, keyName } from './input';
+import { Logo } from './logo';
+import { settings } from './settings';
 
 type Panel =
   | ''
@@ -141,11 +144,44 @@ export class Menus {
   private el = $('#screen');
   private codeIn = '';
   private wait: 'host' | 'join' | '' = '';
+  private logo = new Logo();
+  /** The title screen opens on the sky and waits for a first press, which also unlocks the sound. */
+  private intro = true;
+  /** Choosing a hero from the title menu only swaps seats by the fire. */
+  private swapOnly = false;
+  private entering = false;
+  private stab = 'lyd';
+  private grab = '';
+  /** Title entry to return to when a page closes. */
+  private last = '';
   constructor(
     private g: Game,
     private hud: Hud,
     private net: Net,
   ) {
+    const wake = (e: Event) => {
+      if (!this.intro || this.cur !== 'title') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      g.snd.unlock();
+      this.begin();
+    };
+    addEventListener('keydown', wake, true);
+    this.el.addEventListener('click', wake);
+    addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') g.front?.aim.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    });
+    // Pointing at a title entry selects it, so mouse, keys and gamepad share one marker
+    this.el.addEventListener('pointerover', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.title nav button');
+      if (e.pointerType === 'mouse' && b && b !== document.activeElement) {
+        b.focus({ preventScroll: true });
+        g.snd.play('hover', 0.5);
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (this.cur === 'options') this.draw();
+    });
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-do]');
       if (b && !(b as HTMLButtonElement).disabled) {
@@ -166,6 +202,7 @@ export class Menus {
         g.settings();
         const u = t.nextElementSibling;
         if (u) u.textContent = `${Math.round(+t.value * 100)} %`;
+        t.style.setProperty('--v', `${(+t.value - +t.min) / (+t.max - +t.min)}`);
       }
       if (t.id === 'name') {
         g.save.name = t.value.trim().slice(0, 12) || 'Eventyrer';
@@ -200,14 +237,28 @@ export class Menus {
     };
   }
   private get closable() {
-    return !['title', 'pick', 'lost'].includes(this.cur);
+    return this.swapOnly || !['title', 'pick', 'lost'].includes(this.cur);
   }
   private get host() {
     return this.g.isHost;
   }
 
+  /** The first press: the camera sinks from the sky to the fire and the menu fades in. */
+  private begin() {
+    const g = this.g;
+    this.intro = false;
+    g.snd.play('start');
+    g.snd.play('summon', 0.4, 0.8);
+    this.el.querySelector('.title')?.classList.remove('intro');
+    this.sync();
+    setTimeout(() => {
+      if (this.cur === 'title') this.focus();
+    }, 700);
+  }
+
   // ---- opening and closing
   open(p: Panel, push = false) {
+    this.grabKey('');
     if (push && this.cur) this.back.push(this.cur);
     else if (!push) this.back = [];
     this.cur = p;
@@ -217,6 +268,8 @@ export class Menus {
     this.focus();
   }
   close(all = false) {
+    this.grabKey('');
+    this.swapOnly = false;
     const p = all ? undefined : this.back.pop();
     if (this.cur) this.g.snd.play('ui', 0.7, 0.8);
     if (p) {
@@ -226,10 +279,11 @@ export class Menus {
       this.focus();
       return;
     }
-    this.cur = this.g.mode === 'title' ? 'title' : '';
+    this.cur = this.g.mode === 'title' && !this.entering ? 'title' : '';
     this.back = [];
     this.sync();
     this.draw();
+    if (this.cur) this.focus();
   }
   private sync() {
     const g = this.g,
@@ -239,9 +293,17 @@ export class Menus {
     g.paused = on && g.mode === 'run';
     $('#hud').classList.toggle('hide', g.mode === 'title');
     document.body.classList.toggle('menu', on);
+    document.body.classList.toggle('front', !!g.front);
+    if (g.front && !this.entering)
+      g.front.view = this.cur === 'title' ? (this.intro ? 'intro' : 'menu') : this.cur === 'pick' ? 'pick' : 'panel';
   }
   private key(k: string) {
     const g = this.g;
+    if (this.entering) return;
+    if (this.intro && this.cur === 'title') {
+      this.begin();
+      return;
+    }
     if (!this.cur) {
       if (g.cine.on) {
         g.input.any++;
@@ -264,12 +326,16 @@ export class Menus {
   private focus() {
     if (this.g.input.mode === 'touch') return;
     const b =
-      this.el.querySelector<HTMLElement>('.main:not(:disabled)') ?? this.el.querySelector<HTMLElement>('.bd [data-do]:not(:disabled)');
+      (this.last && this.cur === 'title' ? this.el.querySelector<HTMLElement>(`[data-do="${this.last}"]`) : null) ??
+      this.el.querySelector<HTMLElement>('.main:not(:disabled)') ??
+      this.el.querySelector<HTMLElement>('.tabs .on') ??
+      this.el.querySelector<HTMLElement>('.bd [data-do]:not(:disabled)');
     b?.focus({ preventScroll: true });
   }
   /** Move the focus with a gamepad or the arrow keys: nearest button in the pushed direction. */
   update(dt: number) {
-    if (!this.cur || this.g.input.mode === 'touch') return;
+    this.logo.update(dt);
+    if (!this.cur || this.intro || this.grab || this.g.input.mode === 'touch') return;
     this.navT -= dt;
     const p = navigator.getGamepads?.().find((q) => q?.connected),
       i = this.g.input,
@@ -291,7 +357,7 @@ export class Menus {
       return;
     }
     if (a instanceof HTMLInputElement && a.type === 'range' && x) {
-      a.value = `${+a.value + x * 0.1}`;
+      a.value = `${+a.value + x * 0.05}`;
       a.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
@@ -334,7 +400,9 @@ export class Menus {
   }
   /** The town has loaded after a mission. */
   arrived(id: MapId) {
-    if (this.cur) this.close(true);
+    if (this.entering && id === 'town') this.welcome();
+    else if (this.cur) this.close(true);
+    this.sync();
     if (id === 'town' && this.res && this.g.mode === 'town') {
       this.shown = 0;
       const seen = this.res;
@@ -360,12 +428,19 @@ export class Menus {
     }, 1700);
   }
   private enter() {
+    if (this.entering) return;
+    this.entering = true;
+    this.intro = false;
+    this.close(true);
+    this.g.input.menu = this.g.locked = true;
+    this.g.snd.play('summon', 0.7, 1.2);
+    this.g.enterTown();
+  }
+  private welcome() {
     const g = this.g;
-    g.enterTown();
+    this.entering = false;
     this.close(true);
     this.hud.keys();
-    $('#hud').classList.remove('hide');
-    g.snd.play('summon', 0.7, 1.2);
     this.hud.card({ t: 'Lyktheim', s: 'Den siste lysende byen', k: 'map', c: '#ffcf7a', n: 'Velkommen' });
     if (!g.save.unlocked)
       setTimeout(() => {
@@ -375,6 +450,7 @@ export class Menus {
 
   /** Opened through a friend's link: go straight to the room. */
   invite(code: string) {
+    this.intro = false;
     this.codeIn = code
       .toUpperCase()
       .replace(/[^A-Z]/g, '')
@@ -399,7 +475,9 @@ export class Menus {
         this.close();
         return;
       case 'open':
-        ok();
+        ok('ui');
+        g.snd.play('open');
+        if (this.cur === 'title') this.last = s;
         if (a === 'pick' && this.wait) this.wait = '';
         this.open(a as Panel, true);
         return;
@@ -412,8 +490,16 @@ export class Menus {
         this.sel = null;
         ok('tick');
         break;
+      case 'change':
+        ok();
+        this.last = s;
+        this.open('pick', true);
+        this.swapOnly = true;
+        this.draw();
+        return;
       case 'play':
         ok();
+        this.last = '';
         if (!v.seen.hero) {
           this.open('pick', true);
           return;
@@ -426,6 +512,10 @@ export class Menus {
         g.swap(a as Cls);
         this.hud.keys();
         if (this.cur === 'pick') {
+          if (this.swapOnly) {
+            this.close();
+            return;
+          }
           if (this.back.includes('coop')) {
             this.back = [];
             this.open('coop', true);
@@ -516,6 +606,25 @@ export class Menus {
         g.snd.play('tick');
         break;
       }
+      case 'stab':
+        this.grabKey('');
+        this.stab = a;
+        ok('tick');
+        break;
+      case 'full':
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void document.documentElement.requestFullscreen().catch(() => {});
+        return;
+      case 'bind':
+        this.grabKey(this.grab === a ? '' : a);
+        ok('tick');
+        break;
+      case 'unbind':
+        v.opts.keys = {};
+        g.settings();
+        this.hud.keys();
+        ok();
+        break;
       case 'wipe':
         try {
           localStorage.removeItem('slimskogen.v2');
@@ -681,6 +790,29 @@ export class Menus {
     }
     this.draw();
   }
+  /** Wait for a key and give it to an action. If another action had it, the two trade places. */
+  private grabKey(a: string) {
+    const g = this.g,
+      i = g.input;
+    this.grab = a;
+    i.grab = !a
+      ? null
+      : (code) => {
+          if (code !== 'Escape' && !/^(Arrow|F\d|Meta|OS|KeyP$|KeyJ$)/.test(code)) {
+            const own = g.save.opts.keys,
+              was = i.code(a),
+              other = BINDS.find(([b]) => b !== a && i.code(b) === code)?.[0];
+            own[a] = code;
+            if (other) own[other] = was;
+            for (const [b, , d] of BINDS) if (own[b] === d) delete own[b];
+            g.settings();
+            this.hud.keys();
+            g.snd.play('equip', 0.7);
+          } else g.snd.play('tick');
+          this.grabKey('');
+          this.draw();
+        };
+  }
   private can(q: Record<string, number>) {
     const v = this.g.save;
     return v.gold >= q.gold && v.mats.gel >= q.gel && v.mats.core >= q.core;
@@ -730,8 +862,10 @@ export class Menus {
       head = this.closable;
     e.dataset.p = p;
     const v = this.g.save;
-    if (p === 'title') e.innerHTML = this.title();
-    else
+    if (p === 'title') {
+      e.innerHTML = this.title();
+      e.querySelector('.title')!.prepend(this.logo.el);
+    } else
       e.innerHTML = `<div class="back"><section class="pan p-${p}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'Dere kom dere hjem' : 'Du kom deg hjem') : (TITLES[p] ?? 'Velg helten din')}</h2>${['smith', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(['gel', 'core', 'herb'] as Mat[]).map((m) => img(m) + v.mats[m]).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
     const bd = e.querySelector('.bd');
     if (bd && was) {
@@ -751,7 +885,7 @@ export class Menus {
       case 'tavern':
         return this.room();
       case 'options':
-        return this.options();
+        return settings(this.g, this.stab, this.grab);
       case 'help':
         return this.help();
       case 'pause':
@@ -779,7 +913,7 @@ export class Menus {
   private title() {
     const s = this.g.save,
       c = s.chars[s.cls];
-    return `<div class="title"><h1><small>Lyktene i</small>Slimskogen</h1><nav>${btn('play', s.seen.hero ? `Fortsett<small>${CLASS[s.cls].n}, nivå ${c.lvl}</small>` : 'Spill', { c: 'main' })}${btn('open:coop', 'Spill sammen')}${btn('open:options', 'Innstillinger')}${btn('open:help', 'Slik spiller du')}</nav><footer>Fem mørke kart. Fem bosser. Én til fire spillere.</footer></div>`;
+    return `<div class="title ${this.intro ? 'intro' : ''}"><p class="press">${this.g.input.mode === 'touch' ? 'Trykk for å begynne' : 'Trykk en tast for å begynne'}</p><nav aria-label="Hovedmeny">${btn('play', s.seen.hero ? `<b>Fortsett</b><small>${CLASS[s.cls].n}, nivå ${c.lvl}</small>` : '<b>Nytt spill</b><small>Velg helten din</small>', { c: 'main' })}${btn('open:coop', 'Spill sammen')}${s.seen.hero ? btn('change', 'Bytt helt') : ''}${btn('open:options', 'Innstillinger')}${btn('open:help', 'Slik spiller du')}</nav></div>`;
   }
   private heroes() {
     const g = this.g;
@@ -809,18 +943,9 @@ export class Menus {
     if (s === 'opening' || s === 'joining') return `<p class="wait">${s === 'opening' ? 'Åpner et rom' : `Kobler til ${n.code}`} …</p>`;
     return `${err}${name}<div class="two"><div><h3>Lag et rom</h3><p class="dim">Du får en kode på fire bokstaver som du deler med opptil tre venner.</p>${btn('host', 'Åpne rom', { c: 'main' })}</div><div><h3>Bli med en venn</h3><label class="fld">Romkode<input id="code" value="${esc(this.codeIn)}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>${btn('join', 'Bli med')}</div></div><button class="mini" data-do="open:${g.mode === 'title' ? 'pick' : 'mirror'}">${img(g.save.cls === 'mage' ? 'staff' : 'attack')}Du spiller ${CLASS[g.save.cls].n.toLowerCase()}. Bytt helt</button><p class="dim">Best sammen: magikeren fryser, tenner og lader fiendene. Ridderen slår til og utløser alt på én gang.</p>`;
   }
-  private options() {
-    const o = this.g.save.opts,
-      sl = (k: 'music' | 'sfx' | 'shake', t: string) =>
-        `<label class="opt">${t}<span><input type="range" min="0" max="1" step="0.05" value="${o[k]}" data-opt="${k}"><u>${Math.round(o[k] * 100)} %</u></span></label>`,
-      seg = (k: 'quality' | 'lines', t: string, l: string[]) =>
-        `<div class="opt">${t}<span class="seg">${l.map((q, i) => btn(`opt:${k}:${i}`, q, { c: o[k] === i ? 'on' : '' })).join('')}</span></div>`,
-      tg = (k: 'numbers' | 'buzz' | 'auto', t: string) =>
-        `<div class="opt">${t}<span class="seg">${btn(`opt:${k}:x`, o[k] ? 'På' : 'Av', { c: o[k] ? 'on' : '' })}</span></div>`;
-    return `${sl('music', 'Musikk')}${sl('sfx', 'Lydeffekter')}${seg('lines', 'Pikselstørrelse', ['Grov', 'Middels', 'Fin', 'Finest'])}${seg('quality', 'Lys og skygger', ['Enkel', 'God', 'Full'])}<p class="dim">Hakker spillet, velg grovere piksler først.</p>${sl('shake', 'Kameraristing')}${tg('numbers', 'Skadetall')}${tg('auto', 'Slå automatisk når du står nær (mobil)')}${tg('buzz', 'Vibrasjon')}<div class="row">${btn('open:reset', 'Slett lagret spill')}</div>`;
-  }
   private help() {
     const m = this.g.input.mode,
+      K1 = (a: string) => keyName(this.g.input.code(a)),
       K =
         m === 'touch'
           ? [
@@ -841,15 +966,15 @@ export class Menus {
                 ['Opp på krysset', 'Bruk'],
               ]
             : [
-                ['WASD', 'Gå'],
-                ['Venstre musknapp', 'Slå. Hold inne for kombo'],
-                ['Mellomrom eller høyreklikk', 'Byks. Du kan ikke skades midt i bykset'],
-                ['Q, E, R', 'Evner'],
-                ['F', 'Den store evnen'],
-                ['C', 'Drikk. Bruker tre månegress'],
-                ['G', 'Bruk'],
-                ['I', 'Utstyr'],
-                ['T', 'Si noe til laget'],
+                [['up', 'left', 'down', 'right'].map(K1).join(' '), 'Gå'],
+                ['Venstre museknapp', 'Slå. Hold inne for kombo'],
+                [`${K1('dash')} eller høyreklikk`, 'Byks. Du kan ikke skades midt i bykset'],
+                [['a0', 'a1', 'a2'].map(K1).join(', '), 'Evner'],
+                [K1('ult'), 'Den store evnen'],
+                [K1('potion'), 'Drikk. Bruker tre månegress'],
+                [K1('use'), 'Bruk'],
+                [K1('bag'), 'Utstyr'],
+                [K1('emote'), 'Si noe til laget'],
               ];
     return `<dl class="keys">${K.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><h3>Samspill</h3><p>Magi legger en tilstand på fienden. Et slag med stål utløser den. Det virker alene også, men gjør 50 % mer når to spillere samarbeider.</p><ul class="syn">${Object.values(
       SYNERGY,
