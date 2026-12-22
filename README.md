@@ -1,6 +1,6 @@
 # Slimskogen
 
-Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, slår deg gjennom bølger av monstre og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
+Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
 Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` til https://davelul.github.io/browser-pixel-ARPG/.
 
@@ -87,7 +87,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
-- `src/world`: de fem kartene og tingene bossgåtene bruker. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
+- `src/world`: de fem kartene og tingene bossgåtene bruker. `zones.ts` sier hvordan et kart henger sammen: fire områder med hvert sitt mål (bølger, reir, vokte lykten eller felle vokteren), stiene mellom dem, en valgfri avstikker og bossarenaen i midten. `wilds.ts` bygger kartene, `sites.ts` har landemerkene, og `terrain.ts` regner ut bakken og hvor man kan gå. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør). `title.ts` er tittelskjermen: leirbålet, himmelen og kameraet der.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.

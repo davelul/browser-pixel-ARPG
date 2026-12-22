@@ -30,7 +30,6 @@ export const TITLE_MAP: MapDef = {
   bossSub: '',
   hint: '',
   lvl: 1,
-  waves: 0,
   foes: [],
   colour: '#7df0b0',
   terrain: {

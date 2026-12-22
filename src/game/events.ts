@@ -88,6 +88,12 @@ export type Ev =
   | { t: 'wave'; n: number; of: number; cursed: boolean }
   | { t: 'boss'; id: number }
   | { t: 'bossdead'; x: number; z: number }
+  /** The next place to go (go), or the task that starts there (do). i past the last zone is the boss. */
+  | { t: 'zone'; i: number; s: 'go' | 'do' }
+  /** A detour was found (0) or emptied (1). */
+  | { t: 'side'; i: number; s: number }
+  /** Everyone fell: stand up again where place i begins. */
+  | { t: 'again'; i: number }
   | { t: 'clear'; n: number }
   | { t: 'win' }
   | { t: 'lose' }

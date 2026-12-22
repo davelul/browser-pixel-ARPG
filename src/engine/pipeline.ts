@@ -303,7 +303,8 @@ export class Pipeline {
       px = (s.right - s.left) * G.uShadowPx.value;
     const x = Math.round(t.x / px) * px,
       y = Math.round(t.y / px) * px;
-    s.position.add(new THREE.Vector3(x, y, 0).applyQuaternion(s.quaternion));
+    // Slide along the light as well, or the far ends of a big map would leave the depth range.
+    s.position.add(new THREE.Vector3(x, y, t.z + 45).applyQuaternion(s.quaternion));
     s.updateMatrixWorld();
     G.uShadowMat.value.multiplyMatrices(s.projectionMatrix, s.matrixWorldInverse);
   }

@@ -10,18 +10,20 @@ import type { Pipeline } from '../engine/pipeline';
 import { clamp, damp, rnd } from '../engine/util';
 import { deathBurst, Jelly, Jointed, Pieces } from '../entities/bodies';
 import '../entities/bosses';
+import '../entities/nests';
 import { Enemy, ENEMIES } from '../entities/enemy';
 import { prepare } from '../entities/models';
 import type { Cls, Gear } from '../entities/gear';
-import { DISC, Fx, Ribbon, SHAPE } from '../fx/fx';
+import { DISC, Fx, Ribbon, SHAPE, type Disc } from '../fx/fx';
 import type { Input } from '../ui/input';
 import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { Prop } from '../world/props';
-import { heightAt, waterDepth } from '../world/terrain';
+import { edgeAt, heightAt, waterDepth } from '../world/terrain';
 import { TownLife } from '../world/life';
 import { TitleScene } from '../world/title';
 import { POND, SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
+import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
 import { Control } from './control';
 import { mendTalents, SYNERGY } from './data';
@@ -137,6 +139,8 @@ export class Game {
   bossE: Enemy | null = null;
   wave = 0;
   waveMax = 0;
+  /** Where the journey stands: place i is being fought for (do) or walked to (go). Past the last is the boss. */
+  quest: { i: number; s: 'go' | 'do'; sides: number[] } = { i: 0, s: 'go', sides: [] };
   won = false;
   locked = false;
   /** Something better just went into the bag. One press puts it on. */
@@ -166,6 +170,8 @@ export class Game {
   private eyeT = 0;
   private pity = 0;
   private bossY = 0;
+  /** The circle of light to stand in while a lantern catches. */
+  private ring: Disc | null = null;
 
   constructor(
     public pipe: Pipeline,
@@ -476,6 +482,8 @@ export class Game {
         break;
       }
       case 'clear': {
+        const z = this.map.def.journey?.zones[e.n];
+        if (z) this.relight(V(z.x, heightAt(z.x, z.z), z.z));
         this.loot.vacuum();
         this.onEvent('clear', e.n);
         this.slowmo(0.55);
@@ -484,6 +492,26 @@ export class Game {
         else if (m.hp < m.max * 0.6) this.healMe(m.max * 0.15, true);
         break;
       }
+      case 'zone': {
+        const J = this.map.def.journey;
+        this.quest.i = e.i;
+        this.quest.s = e.s;
+        this.wave = 0;
+        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
+        if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
+          const z = J.zones[e.i];
+          this.ring = this.fx.disc(DISC.BUBBLE, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(2.2, 1.4, 0.5));
+        }
+        this.onEvent('zone', e);
+        break;
+      }
+      case 'side':
+        this.quest.sides[e.i] = e.s + 1;
+        this.onEvent('side', e);
+        break;
+      case 'again':
+        this.restart(e.i);
+        break;
       case 'boss':
         this.bossIntro(find(e.id)!);
         break;
@@ -537,7 +565,7 @@ export class Game {
         break;
       }
       case 'pdrop':
-        for (const p of this.props) if ((!e.k || p.kind === e.k) && !(p.kind === 'chest' && !p.s)) p.remove();
+        for (const p of this.props) if ((e.k ? p.kind === e.k : p.kind !== 'beacon') && !(p.kind === 'chest' && !p.s)) p.remove();
         break;
       case 'phit': {
         this.props.find((p) => p.id === e.id)?.bump();
@@ -678,12 +706,15 @@ export class Game {
     if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
     this.wave = 0;
+    this.ring = null;
+    this.quest = { i: 0, s: 'go', sides: (MAPS[id].journey?.sides ?? []).map(() => 0) };
     this.won = false;
     this.slow = this.stop = 0;
     this.pipe.low = 0;
     this.pipe.hurt = 0;
     const town = id === 'town',
-      me = this.me;
+      me = this.me,
+      from = town ? { x: 0, z: 0 } : this.entry(0);
     me.model.group.visible = id !== 'title';
     if (id === 'title')
       this.front = new TitleScene(
@@ -708,8 +739,8 @@ export class Game {
       h.end();
       h.alive = true;
       h.place(
-        town ? 1.6 + Math.cos(a) * i : Math.cos(a) * Math.min(1, i) * 1.4 + 0.6,
-        town ? 4.8 + Math.sin(a) * i : Math.sin(a) * Math.min(1, i) * 1.4 + 0.6,
+        town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
+        town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
         0.785,
       );
       h.inv = 0;
@@ -751,20 +782,102 @@ export class Game {
     }
     this.onEvent('map', MAPS[id]);
   }
+  /** Where the heroes stand when place i begins: at its start, or at the way in after a defeat. */
+  private entry(i: number) {
+    const J = this.map.def.journey;
+    if (!J || !i) return J ? J.zones[0] : { x: 0, z: 0 };
+    const pts = J.paths[i - 1].pts;
+    return { x: pts[5][0], z: pts[5][1] };
+  }
+  private restart(i: number) {
+    this.enemies.forEach((e) => e.dispose());
+    this.enemies = [];
+    this.bossE = null;
+    this.snd.boss = false;
+    this.haz.clear();
+    this.combat.clear();
+    this.fx.reset();
+    this.ring = null;
+    this.props = this.props.filter((p) => {
+      if (p.kind === 'beacon' || (p.kind === 'chest' && !p.s)) return true;
+      p.dispose();
+      return false;
+    });
+    this.map.gate(this.map.gates.length - 1, false);
+    this.quest.i = i;
+    this.quest.s = 'go';
+    this.quest.sides = this.quest.sides.map((s) => (s === 1 ? 0 : s));
+    this.wave = 0;
+    this.slow = this.stop = 0;
+    const at = this.entry(i);
+    [...this.heroes.values()].forEach((h, k) => {
+      h.end();
+      h.alive = true;
+      h.revive = 0;
+      h.place(at.x + (k ? Math.cos(k * 1.57) * 1.3 : 0.9), at.z + (k ? Math.sin(k * 1.57) * 1.3 : 0.9), 0.785);
+      h.inv = 2;
+      this.puffAt(h.pos, [2.4, 1.7, 0.7]);
+    });
+    this.me.hp = this.me.max;
+    this.me.phoenix = true;
+    this.camAt.copy(this.me.pos).setY(0.75);
+    this.pipe.target.copy(this.camAt);
+    this.pipe.fade = 1;
+    this.snd.play('level', 0.7);
+    this.onEvent('zone', { t: 'zone', i, s: 'go' });
+  }
+  /** Try the place that beat us once more, with everything found so far. */
+  retry() {
+    if (this.isHost) this.host.again();
+  }
+  /** A lantern takes flame, and the light rolls out over the place it belongs to. */
+  private relight(p: THREE.Vector3) {
+    if (this.ring) {
+      this.fx.endDisc(this.ring, 0.6);
+      this.ring = null;
+    }
+    const c = p.clone().setY(p.y + 2.1);
+    this.fx.flash(c, 15, 1.4, [5, 3.4, 1.4]);
+    this.fx.disc(DISC.WAVE, p, 13, 1.5, new THREE.Color(2.6, 1.8, 0.7));
+    this.fx.disc(DISC.WAVE, p, 7, 1, new THREE.Color(3, 2.2, 1));
+    this.fx.parts.burst(60, c, 5, 7, { life: 1.6, grav: 5, drag: 0.7, s0: 0.14, s1: 0.03, r: 3, g: 2.1, b: 0.8 });
+    this.snd.play('level', 0.9, 0.8);
+    this.shake(6);
+    const b = this.fx.beam(new THREE.Color(2.2, 1.5, 0.6));
+    b.position.copy(p);
+    let t = 0;
+    this.jobs.push((dt) => {
+      t += dt;
+      b.scale.set(2.2 * Math.min(1, t * 6), 18, 1);
+      b.material.uniforms.uK.value = Math.max(0, 1.2 - t * 0.55);
+      if (t < 2.2) return true;
+      this.fx.drop({ m: b });
+      return false;
+    });
+  }
   private arrive() {
     const d = this.map.def,
       me = this.me,
-      land = V(-this.map.R * 0.62, 1.4, -this.map.R * 0.62),
+      z0 = d.journey?.zones[1] ?? { x: -this.map.R * 0.62, z: -this.map.R * 0.62 },
+      far = V(z0.x - me.pos.x, 0, z0.z - me.pos.z),
+      land = V(me.pos.x, 1.4, me.pos.z).add(far.setLength(Math.min(15, far.length()))),
       here = V(me.pos.x, 0.9, me.pos.z);
     this.pipe.fade = 1;
     if (this.quick) return;
     this.onEvent('card', { t: d.name, s: d.sub, k: 'map', c: d.colour, n: TIER_NAME(this.tier) });
     this.cine.play(
       [
-        { T: 2.1, from: land, to: land.clone().lerp(V(0, 0.8, 0), 0.3), zoom: [1.25, 1.05], pitch: [0.36, 0.5], yaw: [0.95, 0.85] },
+        {
+          T: 2.1,
+          from: land,
+          to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
+          zoom: [1.25, 1.05],
+          pitch: [0.36, 0.5],
+          yaw: [0.95, 0.85],
+        },
         {
           T: 1.5,
-          from: land.clone().lerp(V(0, 0.8, 0), 0.3),
+          from: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
           to: here,
           zoom: [1.05, 1.18],
           pitch: [0.5, 0.6283],
@@ -798,6 +911,15 @@ export class Game {
       p = V(e.pos.x, 1.4, e.pos.z);
     this.bossE = e;
     this.bossY = 0;
+    // The way back closes. Anyone still on the road is pulled in, so nobody stands outside.
+    this.map.gate(this.map.gates.length - 1, true);
+    const m = this.me,
+      L = Math.hypot(m.pos.x, m.pos.z),
+      In = this.map.R - 3;
+    if (L > In) {
+      m.place((m.pos.x / L) * In, (m.pos.z / L) * In, Math.atan2(-m.pos.x, -m.pos.z));
+      this.puffAt(m.pos, TINT(d.colour));
+    }
     e.body.mesh.visible = false;
     this.snd.play('horn', 1, 0.6);
     this.snd.boss = true;
@@ -1218,15 +1340,15 @@ export class Game {
     this.run = null;
     this.loot.sweep();
     r.style = Math.round(this.me.best);
-    const par = 230 + r.tier * 20,
+    const par = 780 + r.tier * 60,
       k = clamp(
         62 +
           r.style * 5 -
-          r.hurt * 1.6 -
+          r.hurt * 0.75 -
           Math.max(0, (r.t - par) / par) * 40 -
           r.downs * 14 +
-          Math.min(12, r.syn * 0.4) +
-          r.perfect * 0.6 +
+          Math.min(12, r.syn * 0.2) +
+          Math.min(14, r.perfect * 0.4) +
           r.cursed * 3,
         0,
         100,
@@ -1529,7 +1651,7 @@ export class Game {
     this.haz.update(dt);
     this.jobs = this.jobs.filter((j) => j(dt));
     this.pieces.update(dt);
-    this.loot.update(dt, me.pos, me.alive, this.map.R);
+    this.loot.update(dt, me.pos, me.alive, (p, r) => this.map.keep(p, r));
     this.props = this.props.filter((p) => {
       if (!p.update(dt, this.fx)) return true;
       p.dispose();
@@ -1550,7 +1672,7 @@ export class Game {
       me.model.group.visible = false;
       this.front.update(dt, this.save.cls);
     }
-    this.map.update(dt);
+    this.map.update(dt, this.fx, this.pipe.target);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
     this.passives(dt);
     this.look();
@@ -1625,7 +1747,7 @@ export class Game {
         w.r.col.set(0.4, 1.7, 3.0);
         this.scene.add(w.r.mesh);
       }
-      const done = w.t > 0.85 || Math.hypot(w.p.x, w.p.z) > this.map.R;
+      const done = w.t > 0.85 || edgeAt(w.p.x, w.p.z) > 0.5;
       if (done) {
         w.r.mesh.removeFromParent();
         w.r.mesh.geometry.dispose();
@@ -1720,7 +1842,9 @@ export class Game {
       P.zoom *= 1 + this.punched;
       const w = me.pos.clone();
       if (b && !b.dead) w.lerp(b.pos, 0.2);
-      this.camAt.set(w.x * 0.9 + Math.sin(me.face) * 0.35, w.y * 0.5 + 0.75, w.z * 0.9 + Math.cos(me.face) * 0.35);
+      // Lean a little towards the middle of a round arena. Out on the road there is no middle.
+      const k = 0.9 + 0.1 * clamp((Math.hypot(w.x, w.z) - this.map.R + 3) / 8, 0, 1);
+      this.camAt.set(w.x * k + Math.sin(me.face) * 0.35, w.y * 0.5 + 0.75, w.z * k + Math.cos(me.face) * 0.35);
       P.target.lerp(this.camAt, damp(6.5, f));
     }
     this.q *= Math.exp(-9 * f);
@@ -1747,7 +1871,11 @@ export class Game {
 
   // ------------------------------------------------------------------ snapshots
   snapshot() {
-    return { h: [...this.heroes.values()].map((h) => h.snap()), e: this.enemies.map((e) => e.pack()), w: [this.host.left, this.wave] };
+    return {
+      h: [...this.heroes.values()].map((h) => h.snap()),
+      e: this.enemies.map((e) => e.pack()),
+      w: [this.host.left, this.wave, this.host.prog, this.host.nests],
+    };
   }
   readHeroes(s: HeroSnap[]) {
     for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, this.clock);
@@ -1756,6 +1884,14 @@ export class Game {
     for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, this.clock);
   }
   remoteLeft = 0;
+  /** What the host last told us: monsters left, wave, lantern progress, nests left. */
+  remote: number[] = [];
+  get prog() {
+    return this.isHost ? this.host.prog : (this.remote[2] ?? 0);
+  }
+  get nests() {
+    return this.isHost ? this.host.nests : (this.remote[3] ?? 0);
+  }
   get left() {
     return this.isHost ? this.host.left : this.remoteLeft;
   }

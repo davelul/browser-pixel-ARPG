@@ -177,7 +177,7 @@ export class Enemy {
     this.last.copy(this.pos);
     this.body = d.jelly ? new Jelly(kind, ...d.jelly) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
     this.body.mesh.position.copy(this.pos);
-    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.9, d.h);
+    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7, d.h);
   }
   get dmg() {
     return this.def.dmg * (1.15 + (this.lvl - 1) * 0.15) * (this.affix ? 1.3 : 1);
@@ -375,6 +375,7 @@ export class Enemy {
       wz = p.z;
     if (this.born > 1.2) {
       if (!this.def.fly && !this.def.boss && this.kind !== 'ghost' && this.kind !== 'maw') w.map.collide(p, this.r * 0.8, this.r);
+      else if (!this.def.boss) w.map.keep(p, this.r * 0.5);
       else {
         const L = Math.hypot(p.x, p.z),
           R = w.map.R - this.r * 0.5;

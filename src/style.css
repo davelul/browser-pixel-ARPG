@@ -509,7 +509,7 @@ img {
 #streak {
   position: absolute;
   right: 16px;
-  top: 45%;
+  top: max(45%, 340px);
   font-size: 21px;
   color: var(--gold);
   text-shadow:
@@ -528,7 +528,7 @@ img {
 #style {
   position: absolute;
   right: 16px;
-  top: 25%;
+  top: max(25%, 226px);
   width: 150px;
   text-align: right;
   opacity: 0;
@@ -2057,7 +2057,7 @@ img {
 }
 @media (max-width: 760px) and (orientation: portrait) {
   #wave {
-    top: 92px;
+    top: 176px;
     right: 12px;
     left: auto;
     transform: none;
@@ -2071,14 +2071,14 @@ img {
     top: 160px;
   }
   #style {
-    top: 27%;
+    top: 31%;
     width: 120px;
   }
   #style b {
     font-size: 48px;
   }
   #streak {
-    top: 39%;
+    top: 43%;
   }
   .touch #say {
     bottom: calc(var(--s) * 3.4 + 92px);

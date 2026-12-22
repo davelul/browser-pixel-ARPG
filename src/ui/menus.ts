@@ -356,6 +356,7 @@ export class Menus {
   /** Move the focus with a gamepad or the arrow keys: nearest button in the pushed direction. */
   update(dt: number) {
     this.logo.update(dt);
+    if (this.cur === 'lost' && !this.g.allDown()) this.close(true);
     if (!this.cur || this.intro || this.grab || this.g.input.mode === 'touch') return;
     this.navT -= dt;
     const p = navigator.getGamepads?.().find((q) => q?.connected),
@@ -566,9 +567,8 @@ export class Menus {
         return;
       case 'retry':
         if (g.run) {
-          const r = g.run;
           this.close(true);
-          g.travel(r.map, r.tier);
+          g.retry();
         }
         return;
       case 'home':
@@ -1088,7 +1088,7 @@ export class Menus {
       return `<li><button data-do="mission:${id}" class="${id === this.map ? 'on' : ''}" ${open(i) ? '' : 'disabled'} style="--c:${m.colour}"><i>${open(i) ? i + 1 : img('lock')}</i><b>${open(i) ? m.name : '???'}</b><small>${open(i) ? (t ? `${'★'.repeat(Math.min(5, t))} Klart` : 'Nytt') : 'Klar kartet før'}</small></button></li>`;
     }).join(
       '',
-    )}</ol><div class="info" style="--c:${d.colour}"><div class="view v-${this.map}"><h3>${d.name}</h3><span>${d.sub}</span></div><p>${d.story}</p><p class="stat"><span>${img('skull')}${d.bossName}</span><span>${img('attack')}${d.waves} bølger</span><span class="${hard > 4 ? 'dn' : ''}">Nivå ${lv}</span>${b ? `<span>${img('clock')}${time(b.t)}, karakter ${b.g}</span>` : ''}</p>${tiers > 1 ? `<div class="seg tiers">${Array.from({ length: tiers }, (_, i) => btn(`tier:${i}`, TIERS[i], { c: this.tier === i ? 'on' : '' })).join('')}</div>` : ''}${hard > 4 ? '<p class="err">Dette blir tøft. Smeden og læremesteren kan hjelpe deg først.</p>' : ''}${this.host ? btn('go', this.g.coop ? `Dra sammen (${this.g.heroes.size})` : 'Dra ut', { c: 'main' }) : '<p class="dim">Verten velger oppdraget.</p>'}</div></div>`;
+    )}</ol><div class="info" style="--c:${d.colour}"><div class="view v-${this.map}"><h3>${d.name}</h3><span>${d.sub}</span></div><p>${d.story}</p><p class="stat"><span>${img('skull')}${d.bossName}</span><span>${img('attack')}${d.journey?.zones.length ?? 0} områder</span><span class="${hard > 4 ? 'dn' : ''}">Nivå ${lv}</span>${b ? `<span>${img('clock')}${time(b.t)}, karakter ${b.g}</span>` : ''}</p>${tiers > 1 ? `<div class="seg tiers">${Array.from({ length: tiers }, (_, i) => btn(`tier:${i}`, TIERS[i], { c: this.tier === i ? 'on' : '' })).join('')}</div>` : ''}${hard > 4 ? '<p class="err">Dette blir tøft. Smeden og læremesteren kan hjelpe deg først.</p>' : ''}${this.host ? btn('go', this.g.coop ? `Dra sammen (${this.g.heroes.size})` : 'Dra ut', { c: 'main' }) : '<p class="dim">Verten velger oppdraget.</p>'}</div></div>`;
   }
 
   // ---- items
@@ -1276,6 +1276,6 @@ export class Menus {
   }
   private lostBody() {
     const g = this.g;
-    return `<p>Bølge ${Math.max(1, g.wave)} av ${g.waveMax || g.map.def.waves}. Du beholder gull, erfaring og alt du fant.</p>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? btn('retry', 'Prøv igjen', { c: 'main' }) + btn('home', 'Til Lyktheim') : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
+    return `<p>${g.map.def.journey?.zones[g.quest.i]?.name ?? g.map.def.bossName} holdt stand. Prøv igjen herfra, eller ta med alt du fant hjem.</p>${g.bossE ? `<p class="hint">${g.map.def.hint}</p>` : ''}<div class="row">${g.isHost ? btn('retry', 'Prøv igjen', { c: 'main' }) + btn('home', 'Til Lyktheim') : '<p class="dim">Verten velger om dere prøver igjen.</p>' + btn('leave', 'Forlat laget')}</div>`;
   }
 }

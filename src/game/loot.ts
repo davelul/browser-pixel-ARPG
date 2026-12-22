@@ -131,7 +131,7 @@ export class Loot {
     this.drops.forEach((d) => this.remove(d));
     this.drops = [];
   }
-  update(dt: number, hero: THREE.Vector3, alive: boolean, R: number) {
+  update(dt: number, hero: THREE.Vector3, alive: boolean, keep: (p: { x: number; z: number }, r: number) => void) {
     const to = new THREE.Vector3();
     this.drops = this.drops.filter((d) => {
       d.t += dt;
@@ -152,12 +152,7 @@ export class Loot {
       } else if (!d.land) {
         d.v.y -= 15 * dt;
         p.addScaledVector(d.v, dt);
-        const L = Math.hypot(p.x, p.z),
-          Q = R - 0.8;
-        if (L > Q) {
-          p.x *= Q / L;
-          p.z *= Q / L;
-        }
+        keep(p, 0.8);
         if (p.y < h && d.v.y < 0) {
           p.y = h;
           if (waterDepth(p.x, p.z) > 0.03) this.fx.ripple(p.x, p.z, 0.4);
