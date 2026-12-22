@@ -1,5 +1,29 @@
 import * as THREE from 'three';
 import { merge, part, PAT, roughen, type PartOpts } from '../engine/util';
+import {
+  blade,
+  box,
+  cone,
+  cyl,
+  folds,
+  formBeard,
+  formCuirass,
+  formFoot,
+  formFore,
+  formHair,
+  formHand,
+  formHead,
+  formShin,
+  formShoe,
+  formThigh,
+  formTorso,
+  formUpper,
+  lathe,
+  paint,
+  sheet,
+  sph,
+  tor,
+} from './heroform';
 
 export type Cls = 'knight' | 'mage';
 export type WeaponKind = 'sword' | 'axe' | 'hammer' | 'staff' | 'scythe';
@@ -19,19 +43,6 @@ export interface Look {
   k?: WeaponKind;
 }
 type G = THREE.BufferGeometry;
-const cyl = (a: number, b: number, h: number, n = 10) => new THREE.CylinderGeometry(a, b, h, n, 1);
-const sph = (r: number, w = 12, h = 8, t0 = 0, t1 = Math.PI) => new THREE.SphereGeometry(r, w, h, 0, Math.PI * 2, t0, t1);
-const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
-const cone = (r: number, h: number, n = 6) => new THREE.ConeGeometry(r, h, n);
-/** Turned shape. `gap` leaves an opening at the front, in radians. */
-const lathe = (p: [number, number][], n = 14, gap = 0) =>
-  new THREE.LatheGeometry(
-    p.map(([x, y]) => new THREE.Vector2(x, y)),
-    n,
-    gap / 2,
-    Math.PI * 2 - gap,
-  );
-const tor = (r: number, t: number, n = 14) => new THREE.TorusGeometry(r, t, 5, n);
 const ringY = (r: number, t: number, y: number, n = 16) => tor(r, t, n).rotateX(1.571).translate(0, y, 0);
 const oct = (r: number, sy = 1.2) => new THREE.OctahedronGeometry(r, 0).scale(0.8, sy, 0.8);
 const M: PartOpts = { metal: 1 },
@@ -49,7 +60,7 @@ const SKIN: Record<Cls, string> = { knight: '#dc9f78', mage: '#ecc4a6' };
 const flesh = new WeakSet<G>();
 /** A piece of bare body. */
 const body = (g: G, col: string) => {
-  const q = part(g, col);
+  const q = g.attributes.aCol ? paint(g, col) : part(g, col);
   flesh.add(q);
   return q;
 };
@@ -66,14 +77,6 @@ const fur = (r: number, t: number, y: number, col = FUR, seed = 2) =>
   part(roughen(tor(r, t, 16).rotateX(1.571), 0.5, 11, seed).translate(0, y, 0), col, H);
 
 // ------------------------------------------------------------------ weapons
-/** Extruded blade from half-width samples, so every sword gets its own outline. */
-function blade(pts: [number, number][], col: string, o: PartOpts, d = 0.022, y0 = 0.1) {
-  const s = new THREE.Shape([
-    ...pts.map(([w, y]) => new THREE.Vector2(w, y)),
-    ...[...pts].reverse().map(([w, y]) => new THREE.Vector2(-w, y)),
-  ]);
-  return part(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, y0, -d / 2), col, o);
-}
 function sword(L: Look): G {
   const S: PartOpts = { metal: 0.85 },
     g: G[] = [],
@@ -140,7 +143,7 @@ function sword(L: Look): G {
     s.quadraticCurveTo(-0.34, 0.62, 0.16, 1.24);
     s.quadraticCurveTo(-0.08, 0.62, 0.07, 0);
     g.push(
-      part(new THREE.ExtrudeGeometry(s, { depth: 0.024, bevelEnabled: false }).translate(0, 0.1, -0.012), '#dff2ff', S),
+      part(sheet(s, 0.024).translate(0, 0.1, -0.012), '#dff2ff', S),
       part(new THREE.TorusGeometry(0.62, 0.014, 4, 14, 1.3).rotateZ(2.45).translate(0.5, 0.7, 0), '#6ff0ff', { emis: 2 }),
     );
   } else if (L.uniq === 'volcano') {
@@ -325,15 +328,7 @@ function sword(L: Look): G {
 }
 /** Outline in the XY plane, for axe heads and scythe blades. */
 const plate = (p: [number, number][], d: number, col: string, o: PartOpts) =>
-  part(
-    new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: false }).translate(
-      0,
-      0,
-      -d / 2,
-    ),
-    col,
-    o,
-  );
+  part(sheet(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), d, 0.012).translate(0, 0, -d / 2), col, o);
 function shaft(g: G[], L: Look, len: number, r = 0.026) {
   const c = L.v >= 5 ? dark(L.metal, 0.55) : L.v === 4 ? '#3c4654' : '#6b4a2c';
   g.push(
@@ -778,126 +773,35 @@ const weapon = (L: Look, cls: Cls): G =>
 
 // ------------------------------------------------------------------ the body under the clothes
 function head(cls: Cls, hair: 'full' | 'cap' | 'none' = 'full'): G[] {
-  const g: G[] = [],
-    skin = SKIN[cls],
-    HA = cls === 'mage' ? '#d8d4cc' : '#6a3a1e';
-  g.push(
-    part(sph(0.145, 14, 10).scale(0.95, 1.08, 1).translate(0, 0.12, 0.01), skin),
-    part(cone(0.028, 0.06, 4).rotateX(1.4).translate(0, 0.1, 0.165), dark(skin, 0.9)),
-    part(cyl(0.065, 0.07, 0.1, 9).translate(0, -0.03, -0.01), dark(skin, 0.88)),
-  );
+  const skin = SKIN[cls],
+    old = cls === 'mage',
+    HA = old ? '#e4e0d8' : '#6a3a1e',
+    g: G[] = [formHead(cls, skin, HA).clone()];
   for (const s of [-1, 1])
     g.push(
-      part(box(0.034, 0.04, 0.02).translate(s * 0.055, 0.13, 0.15), cls === 'mage' ? '#2a3a6a' : '#1a1418'),
+      part(sph(0.0205, 12, 8).translate(s * 0.05, 0.13, 0.1175), '#cfc6ba'),
       part(
-        box(0.05, 0.018, 0.03)
-          .rotateZ(-s * 0.15)
-          .translate(s * 0.057, 0.172, 0.142),
-        dark(HA, 0.8),
+        sph(0.0125, 10, 6)
+          .scale(1, 1.1, 0.6)
+          .translate(s * 0.049, 0.129, 0.1345),
+        old ? '#3a6ac0' : '#4a2c18',
+      ),
+      part(sph(0.0036, 6, 4).translate(s * 0.045, 0.1345, 0.1425), '#ffffff', { emis: 0.8 }),
+      part(
+        box(0.056, old ? 0.021 : 0.016, 0.022)
+          .rotateZ(-s * (old ? 0.26 : 0.12))
+          .rotateY(s * 0.42)
+          .translate(s * 0.055, 0.172, 0.135),
+        old ? '#f0ece4' : dark(HA, 0.75),
         H,
       ),
-      part(
-        sph(0.03, 6, 5)
-          .scale(0.5, 1, 0.8)
-          .translate(s * 0.14, 0.12, 0),
-        dark(skin, 0.92),
-      ),
     );
-  if (cls === 'mage')
-    g.push(
-      part(
-        cone(0.105, 0.36, 9)
-          .rotateX(Math.PI - 0.12)
-          .translate(0, -0.09, 0.1),
-        '#e6e2da',
-        C,
-      ),
-      part(box(0.13, 0.03, 0.05).translate(0, 0.066, 0.155), '#f0ece4', C),
-    );
-  else g.push(part(sph(0.12, 12, 6, 1.75, 1.0).scale(1.02, 1.0, 1.05).translate(0, 0.105, 0.022), dark(HA, 0.85), H));
-  if (hair !== 'none') g.push(part(sph(0.16, 12, 8, 0, 1.75).scale(1, 1.02, 1.04).rotateX(-0.38).translate(0, 0.135, -0.012), HA, H));
-  if (hair === 'full') {
-    if (cls === 'mage')
-      g.push(part(box(0.22, 0.2, 0.07).translate(0, 0.02, -0.11), HA, H), part(sph(0.07, 8, 6).translate(0, 0.33, -0.05), HA, H));
-    else
-      for (const [x, z, r] of [
-        [0, 0.09, 0.3],
-        [0.07, 0.05, -0.4],
-        [-0.07, 0.06, 0.6],
-        [0.02, -0.03, 0.1],
-        [-0.05, -0.06, 0.4],
-      ])
-        g.push(part(cone(0.055, 0.14, 5).rotateX(0.7).rotateY(r).translate(x, 0.29, z), HA, H));
-  }
+  if (old) g.push(paint(formBeard(), '#e8e4dc', H));
+  if (hair !== 'none') g.push(paint(formHair(cls, hair === 'cap'), HA, H));
   return g;
 }
 /** A knight who has carried things, and a mage who has read about it. */
-function skinTorso(cls: Cls): G[] {
-  const c = SKIN[cls],
-    d = dark(c, 0.82),
-    k = cls === 'mage',
-    g: G[] = [
-      part(
-        lathe(
-          k
-            ? [
-                [0.135, 0],
-                [0.15, 0.1],
-                [0.165, 0.24],
-                [0.18, 0.36],
-                [0.14, 0.46],
-                [0.06, 0.52],
-              ]
-            : [
-                [0.155, 0],
-                [0.165, 0.1],
-                [0.215, 0.26],
-                [0.235, 0.37],
-                [0.18, 0.47],
-                [0.07, 0.53],
-              ],
-          16,
-        ).scale(1, 1, 0.72),
-        c,
-      ),
-      part(box(0.02, 0.02, 0.02).translate(0, 0.07, k ? 0.108 : 0.118), dark(c, 0.6)),
-    ];
-  if (k) {
-    g.push(part(sph(0.11, 10, 7).scale(1.05, 0.9, 0.6).translate(0, 0.1, 0.06), c));
-    for (const y of [0.23, 0.29])
-      for (const s of [-1, 1])
-        g.push(
-          part(
-            box(0.08, 0.012, 0.02)
-              .rotateZ(s * 0.25)
-              .translate(s * 0.07, y, 0.122),
-            d,
-          ),
-        );
-  } else {
-    for (const s of [-1, 1])
-      g.push(
-        part(
-          sph(0.1, 10, 7)
-            .scale(1, 0.72, 0.45)
-            .translate(s * 0.09, 0.345, 0.128),
-          c,
-        ),
-        part(
-          box(0.15, 0.014, 0.02)
-            .rotateZ(s * 0.14)
-            .translate(s * 0.09, 0.272, 0.155),
-          d,
-        ),
-        part(box(0.018, 0.018, 0.02).translate(s * 0.105, 0.325, 0.166), dark(c, 0.68)),
-      );
-    g.push(part(box(0.014, 0.2, 0.02).translate(0, 0.17, 0.128), d));
-    for (const y of [0.13, 0.2]) g.push(part(box(0.11, 0.012, 0.02).translate(0, y, 0.128), d));
-    // an old scar, for character
-    g.push(part(box(0.1, 0.012, 0.02).rotateZ(0.8).translate(-0.12, 0.38, 0.165), '#f0c4a8'));
-  }
-  return g;
-}
+const skinTorso = (cls: Cls): G[] => [body(formTorso(cls), SKIN[cls])];
 /** White shorts with red hearts for the knight, striped ones for the mage. */
 function shorts(cls: Cls, c = '#f0ece4', dot = '#d8283c') {
   const h: G[] = [
@@ -1358,10 +1262,7 @@ function chest(L: Look, cls: Cls): Piece {
     return {
       torso: skinTorso(cls),
       hips: [],
-      ua: [
-        body(cyl(cls === 'mage' ? 0.052 : 0.072, cls === 'mage' ? 0.044 : 0.058, 0.3, 9).translate(0, -0.14, 0), skin),
-        body(sph(cls === 'mage' ? 0.062 : 0.09, 9, 6), skin),
-      ],
+      ua: [body(formUpper(cls), skin)],
       fa: [],
     };
   const neck = body(cyl(0.066, 0.075, 0.08, 9).translate(0, 0.53, 0), dark(skin, 0.88));
@@ -1395,29 +1296,39 @@ function chest(L: Look, cls: Cls): Piece {
     const skirt = (len: number, w: number, gap: number, col = c, hem = L.trim, ho: PartOpts = GC) =>
       h.push(
         part(
-          lathe(
-            [
-              [0.17, 0.08],
-              [0.18, 0],
-              [0.18 + w * 0.36, -len * 0.3],
-              [0.18 + w * 0.75, -len * 0.64],
-              [0.18 + w, -len],
-            ],
-            18,
-            gap,
+          folds(
+            lathe(
+              [
+                [0.17, 0.08],
+                [0.18, 0],
+                [0.18 + w * 0.36, -len * 0.3],
+                [0.18 + w * 0.75, -len * 0.64],
+                [0.18 + w, -len],
+              ],
+              64,
+              gap,
+            ),
+            9,
+            0.1,
+            len,
           ),
           col,
           pat,
         ),
         part(
-          lathe(
-            [
-              [0.18 + w, -len + 0.06],
-              [0.195 + w, -len],
-              [0.17 + w, -len - 0.01],
-            ],
-            18,
-            gap,
+          folds(
+            lathe(
+              [
+                [0.18 + w, -len + 0.06],
+                [0.195 + w, -len],
+                [0.17 + w, -len - 0.01],
+              ],
+              64,
+              gap,
+            ),
+            9,
+            0.1,
+            len,
           ),
           hem,
           ho,
@@ -1606,29 +1517,55 @@ function chest(L: Look, cls: Cls): Piece {
       }
     }
   } else {
+    // skirt of overlapping hoops below a breastplate
+    if (v >= 3)
+      for (let i = 0; i < 3; i++)
+        h.push(
+          part(
+            lathe(
+              [
+                [0.186 + i * 0.013, 0.075 - i * 0.052],
+                [0.2 + i * 0.013, 0.045 - i * 0.052],
+                [0.21 + i * 0.013, 0.008 - i * 0.052],
+                [0.2 + i * 0.013, 0.002 - i * 0.052],
+              ],
+              30,
+              i === 2 ? 0.7 : 0,
+            ).scale(1, 1, 0.84),
+            i % 2 ? dark(m, 0.82) : m,
+            M,
+          ),
+        );
     const o: PartOpts = v === 0 ? C : v === 1 ? H : v === 2 ? { metal: 0.6, pat: PAT.HIDE } : M,
       main = v === 0 ? c : m,
       dk = dark(main, 0.7),
       k = v <= 1 ? 0.93 : v === 6 ? 1.05 : 1;
-    g.push(
-      part(
-        lathe(
-          [
-            [0.17 * k, 0],
-            [0.2 * k, 0.1],
-            [0.255 * k, 0.24],
-            [0.27 * k, 0.36],
-            [0.22 * k, 0.47],
-            [0.1, 0.53],
-          ],
-          16,
-        ).scale(1, 1, 0.8),
-        main,
-        o,
-      ),
-    );
+    if (o === M) g.push(paint(formCuirass().clone().scale(k, 1, k), main, o));
+    else
+      g.push(
+        part(
+          lathe(
+            [
+              [0.17 * k, 0],
+              [0.2 * k, 0.1],
+              [0.255 * k, 0.24],
+              [0.27 * k, 0.36],
+              [0.22 * k, 0.47],
+              [0.1, 0.53],
+            ],
+            16,
+          ).scale(1, 1, 0.8),
+          main,
+          o,
+        ),
+      );
     // arms: bare for the poorest, sleeves above that
-    if (v <= 1) ua.push(body(cyl(0.072, 0.058, 0.3, 9).translate(0, -0.14, 0), skin), part(sph(0.092, 9, 6), v ? m : c, v ? H : C));
+    if (v <= 1)
+      ua.push(
+        body(formUpper(cls), skin),
+        part(sph(0.1, 14, 9, 0, 1.75), v ? m : c, v ? H : C),
+        part(ringY(0.097, 0.012, -0.018), dark(v ? m : c, 0.7), v ? H : C),
+      );
     else
       ua.push(
         part(cyl(0.078, 0.066, 0.3, 9).translate(0, -0.14, 0), v === 2 ? '#767e88' : v === 6 ? c : '#2a313d', v === 2 ? o : C),
@@ -1973,6 +1910,36 @@ function shoulder(L: Look, cls: Cls): { l: G[]; r: G[] } {
       part(sph(0.14 * s, 10, 5, 0.9, 1.1).translate(0, -0.08, 0), dark(m, 0.7), M),
     );
   }
+  if (v >= 2) {
+    const s = v === 2 ? 0.92 : v === 3 ? 1.02 : 1.13;
+    for (let i = 0; i < 2; i++)
+      p.push(
+        part(
+          sph(0.163 * s, 22, 8, 1.15, 0.5)
+            .scale(1 - i * 0.07, 1, 1 - i * 0.07)
+            .translate(0, -0.05 - i * 0.052, 0),
+          i ? dark(m, 0.72) : dark(m, 0.88),
+          M,
+        ),
+        part(
+          tor((0.156 - i * 0.012) * s, 0.0055, 24)
+            .rotateX(1.571)
+            .translate(0, -0.062 - i * 0.053, 0),
+          v === 5 ? dark(m, 0.5) : L.trim,
+          M,
+        ),
+      );
+    for (let i = 0; i < 9; i++)
+      p.push(
+        part(
+          sph(0.0085, 8, 5)
+            .translate(0, 0.012, 0.172 * s)
+            .rotateY(i * 0.698),
+          v === 5 ? BONE : L.trim,
+          M,
+        ),
+      );
+  }
   if (v === 3) p.push(part(box(0.03, 0.1, 0.2).translate(0.03, 0.16, 0), L.trim, M));
   if (v === 4) {
     p.push(part(roughen(sph(0.19, 12, 7, 0, 1.5), 0.45, 10, 4).translate(0, 0.0, 0), '#8d8f98', H));
@@ -2020,11 +1987,19 @@ function gloves(L: Look, cls: Cls): { fa: G[]; hand: G[] } {
   const v = L.v,
     m = L.metal,
     skin = SKIN[cls],
-    k = cls === 'mage' ? 0.8 : 1,
     f: G[] = [],
     h: G[] = [];
-  const palm = (c: string, o: PartOpts = {}, s = 1) => h.push(part(box(0.1 * s, 0.11 * s, 0.11 * s), c, o));
-  const arm = () => f.push(body(cyl(0.058 * k, 0.048 * k, 0.27, 9).translate(0, -0.13, 0), skin), body(sph(0.06 * k, 8, 6), skin));
+  const palm = (c: string, o: PartOpts = {}, s = 1) =>
+    h.push(
+      paint(
+        formHand()
+          .clone()
+          .scale(s * 1.06, s * 1.06, s * 1.06),
+        c,
+        o,
+      ),
+    );
+  const arm = () => f.push(body(formFore(cls), skin));
   if (v < 0) {
     arm();
     palm(skin, {}, 0.92);
@@ -2128,19 +2103,8 @@ function legs(L: Look, cls: Cls, robe: boolean): { hips: G[]; thigh: G[]; shin: 
     t: G[] = [],
     s: G[] = [],
     bare = () => {
-      t.push(
-        body(cyl(0.092 * k, 0.07 * k, 0.42, 9).translate(0, -0.2, 0), skin),
-        body(sph(0.072 * k, 8, 6).translate(0, -0.41, 0.004), skin),
-      );
-      s.push(
-        body(cyl(0.068 * k, 0.05 * k, 0.4, 9).translate(0, -0.2, 0), skin),
-        body(
-          sph(0.06 * k, 8, 6)
-            .scale(1, 1.6, 0.9)
-            .translate(0, -0.13, -0.022),
-          skin,
-        ),
-      );
+      t.push(body(formThigh(cls), skin));
+      s.push(body(formShin(cls), skin));
     };
   if (v < 0 || L.uniq === 'briefs') {
     const q = v < 0 ? shorts(cls) : shorts('knight', c, '#ffd84a');
@@ -2381,17 +2345,17 @@ function boots(L: Look, cls: Cls): { shin: G[]; foot: G[] } {
     f: G[] = [],
     skin = SKIN[cls];
   if (v < 0) {
-    f.push(body(box(0.095, 0.06, 0.22).translate(0, 0.035, 0.05), skin), body(sph(0.052, 8, 6).translate(0, 0.075, -0.02), skin));
-    for (let i = 0; i < 4; i++) f.push(body(sph(0.017, 5, 4).translate(-0.034 + i * 0.023, 0.03, 0.168 - i * 0.004), skin));
+    f.push(body(formFoot(cls), skin));
     return { shin: s, foot: f };
   }
   const shaft = (r: number, len: number, c: string, o: PartOpts) =>
       s.push(part(cyl(r, 0.07, len, 9).translate(0, -0.4 + len / 2, 0), c, o)),
     shoe = (c: string, o: PartOpts, toe = c) =>
       f.push(
-        part(box(0.135, 0.1, 0.28).translate(0, 0.05, 0.05), c, o),
-        part(box(0.12, 0.07, 0.1).translate(0, 0.045, 0.2), toe, o),
-        part(box(0.14, 0.03, 0.31).translate(0, 0.012, 0.05), '#15181f'),
+        paint(formShoe(), c, o),
+        ...(toe === c ? [] : [part(sph(0.07, 16, 9, 0, 1.6).scale(0.98, 0.78, 1.12).translate(0, 0.036, 0.168), toe, o)]),
+        part(cyl(0.066, 0.068, 0.022, 14).scale(1, 1, 1.25).translate(0, 0.012, 0.155), '#15181f'),
+        part(cyl(0.056, 0.058, 0.034, 14).translate(0, 0.016, -0.045), '#15181f'),
       );
   if (cls === 'mage') {
     const c = [L.cloth, LE, '#6a4a30', L.cloth, '#e8f0f6', '#2a1a1c', L.cloth][v];

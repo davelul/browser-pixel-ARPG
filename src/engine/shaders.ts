@@ -184,7 +184,10 @@ void main(){
     ao=.6+.4*smoothstep(-.1,.5,vP.y);
   } else if(pat==3||pat==11){ // woven cloth, 11 takes the wearer's colour
     if(pat==11) alb=uCloth*(dot(vCol,vec3(.6)));
-    alb*=.84+.26*cut(.5,fract(vL.x*17.))*cut(.5,fract(vL.y*17.)); alb*=.9+.2*noise(vL.xy*7.+vL.z*5.);
+    vec2 u=vec2(vL.x+vL.z*.8,vL.y-vL.z*.35)*62.; float tw=smoothstep(.15,.85,abs(fract(u.x*.5+floor(u.y)*.25)*2.-1.)),th=smoothstep(.0,.35,fract(u.y)); // twill
+    alb*=.88+.16*tw*th; alb*=.82+.34*noise(vL.xy*5.+vL.z*4.); float fz=pow(1.-max(dot(N,uView),0.),2.); alb*=1.+.45*fz;
+  } else if(pat==0&&metal>.5){ // hammered and brushed plate, with the odd scratch
+    float n=noise(vL.xy*9.+vL.z*8.),b=noise(vec2(vL.x*14.+vL.z*11.,vL.y*70.)); alb*=.80+.22*n+.18*b; N=normalize(N+(vec3(n,b,noise(vL.zy*11.+3.))-.5)*.13); alb*=1.+.3*smoothstep(.035,.0,abs(noise(vL.yx*vec2(6.,17.)+vL.z*9.)-.5))*cut(.6,n);
   } else if(pat==4){ alb=uTrim; }
   else if(pat==5){ add=uBlade*(.8+.2*sin(uTime*5.+vL.y*9.)); alb=mix(alb,uBlade*.5+.5,.35); }
   else if(pat==6){ add=vCol*emis*(.75+.25*sin(uTime*2.2+vP.x)); }
