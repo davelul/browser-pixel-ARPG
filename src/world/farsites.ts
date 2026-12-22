@@ -23,7 +23,7 @@ const ST: PartOpts = { pat: PAT.STONE },
   SF: PartOpts = { pat: PAT.STONE, flat: true },
   MA: PartOpts = { pat: PAT.MARBLE },
   GL: PartOpts = { pat: PAT.GLYPH },
-  IC: PartOpts = { pat: PAT.GLACIER, flat: true },
+  IC: PartOpts = { pat: PAT.ICE, flat: true },
   PL: PartOpts = { pat: PAT.PLANK },
   CL: PartOpts = { pat: PAT.CLOTH },
   AU: PartOpts = { metal: 1 },
@@ -188,7 +188,7 @@ const tri = ([a, b]: [number, number], y: number): C3 => [a, heightAt(a, b) + y,
 export function frozenGiant(k: Kit, x: number, z: number, ry: number, s = 1) {
   const C = '#8fb4cc',
     D = '#6f94b4',
-    O: PartOpts = { pat: PAT.GLACIER },
+    O: PartOpts = { pat: PAT.ICE },
     g = [
       part(roughen(sph(2.1, 24, 16).scale(1.25, 0.85, 0.95), 0.22, 1.5, 4).translate(0, 0.3, -0.8), D, O),
       ...[-1, 1].flatMap((q) => [
