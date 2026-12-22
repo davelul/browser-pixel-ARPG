@@ -318,6 +318,8 @@ export class Host implements Arena {
     this.wave = 0;
     this.prog = this.sent = 0;
     this.stray.clear();
+    // Heroes come back halfway down the road, so the ambush there is spent.
+    this.sprung.add(this.zi);
     this.g.emit({ t: 'again', i: this.zi });
     if (this.zi < this.zones.length) this.setProp(this.beacons[this.zi], 0);
     for (const q of this.sides) if (q.s === 1) q.s = 0;

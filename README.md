@@ -1,6 +1,6 @@
 # Slimskogen
 
-Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, slår deg gjennom bølger av monstre og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
+Isometrisk action-RPG i høyoppløst pixel art for én til fire spillere, laget med Three.js. Du starter i byen Lyktheim, velger oppdrag i porten, kjemper deg gjennom fire områder på et stort kart og løser gåten til bossen på slutten. Alt av grafikk, lyd og musikk lages i koden.
 
 Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` til https://davelul.github.io/browser-pixel-ARPG/.
 
@@ -52,7 +52,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Slik henger det sammen
 
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
-- `src/world`: byen, de fem kartene og tingene bossgåtene bruker.
+- `src/world`: byen, de fem kartene og tingene bossgåtene bruker. `zones.ts` sier hvordan et kart henger sammen: fire områder med hvert sitt mål (bølger, reir, vokte lykten eller felle vokteren), stiene mellom dem, en valgfri avstikker og bossarenaen i midten. `wilds.ts` bygger kartene, `sites.ts` har landemerkene, og `terrain.ts` regner ut bakken og hvor man kan gå.
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
