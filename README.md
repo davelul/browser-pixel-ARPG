@@ -95,6 +95,8 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
   Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene. `weapons.ts` er tabellen over våpentypene, `impact.ts` er balanse, kast og krasj, og `talents.ts` er talentene som gjør noe mer enn å endre et tall.
+- `src/combat/spells.ts` er evnene man lærer av bosser og på høyere nivåer. `fuse.ts` er formlene, altså det som skjer når to evner med ulikt element brukes rett etter hverandre. Reglene for begge (låser, former, bruk på lager, formelboken) ligger i `src/game/spells.ts`, tallene i `src/game/data.ts`, og skjermen hos runemesteren i `src/ui/runes.ts`.
+  - Ny evne: en rad i `ABILITIES` (med `boss` når en boss lærer den bort, ellers `lvl`), to former i `FORMS`, en `Move` i `combat/spells.ts` og et ikon i `ui/spellicons.ts`.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
