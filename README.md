@@ -74,7 +74,7 @@ Heltene starter i undertøyet med en pinne i hånden. Det er ti plasser: våpen,
 
 Hver helt har sju familier av utstyr, fra skrot, nattøy, tyvegods og fugleskremselklær til Solgarde, Stjernefall, Måneformørkelse og Nordlys. Familien bestemmer formen og kommer med nivået. Sjeldenheten bestemmer hvor mange egenskaper gjenstanden har og hvor mye den lyser. Vanlige ting heter det de er, magiske får et tilnavn, og fra sjelden og opp får hver gjenstand sitt eget navn. De 31 legendariske endrer en regel i spillet, og hver boss har sin egen. Alle navn, familier og legendariske ting ligger i `src/game/catalog.ts`.
 
-Det er få funn, men de skal være verdt å stoppe for: episke ting har alltid en egen kraft, og hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
+Det er rundt tre funn per tur når helten først er kledd, og de skal være verdt å stoppe for: sjeldne og bedre ting har alltid en egen kraft, noen episke er en byttehandel (mer av noe, mot en pris), og en legendarisk kommer omtrent hver sjette til åttende seier. Den vokser med helten. Sjansene ligger i `RARITY` i `items.ts` og `prize()` i `game.ts`. Hvert kart har et sett på fire deler med bonus for to og fire (`src/game/powers.ts`, virkningene i `src/combat/powers.ts`). Resten av byttet er materialer som selges for gull, tre slag per kart (`src/game/goods.ts`). Smeden kan løfte en gammel favoritt opp til heltens nivå.
 
 | Butikk | Selger |
 | --- | --- |

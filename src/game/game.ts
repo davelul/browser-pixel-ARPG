@@ -6,7 +6,18 @@ import { showBreak, showSlam } from '../combat/impact';
 import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
 import '../combat/rogue';
 import '../combat/archer';
-import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
+import {
+  powerCoin,
+  powerGuard,
+  powerHurt,
+  powerKill,
+  powerPerfect,
+  powerReset,
+  powerRise,
+  powerTick,
+  ravens,
+  slime,
+} from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
 import { G, MAX_FEET, MAX_PUSH, WATER_Y } from '../engine/globals';
@@ -40,6 +51,7 @@ import {
   BAG,
   fits,
   gearOf,
+  growLegends,
   load,
   GOODS,
   HAUL,
@@ -207,7 +219,6 @@ export class Game {
   private streakT = 0;
   private styleT = 0;
   private eyeT = 0;
-  private pity = 0;
   private bossY = 0;
   /** The circle of light to stand in while a lantern catches. */
   private ring: Disc | null = null;
@@ -319,6 +330,7 @@ export class Game {
     if (i >= 0) s.bag.splice(i, 1);
     if (old) s.bag.push(old);
     eq[it.slot] = it;
+    growLegends(this.char);
     it.isNew = false;
     this.refit();
     const c = new THREE.Color(it.rar ? RARITY[it.rar].col : '#ffffff'),
@@ -1365,29 +1377,15 @@ export class Game {
           this.combat.blast(me, p.x, p.z, r, hit);
         });
       if (S.uniq.has('fire'))
-        boom(2.6, {
-          mul: 0.6,
+        boom(2.8, {
+          mul: 2.2,
           el: 'fire',
           kb: 6,
           power: true,
           quiet: true,
           st: { burn: 2.5 },
         });
-      if (S.uniq.has('crown') && Math.random() < 0.3)
-        this.combat.shot(me, {
-          x: p.x,
-          y: p.y + 0.5,
-          z: p.z,
-          a: rnd(6.28),
-          sp: 6,
-          r: 0.4,
-          life: 3.4,
-          home: 9,
-          grav: 14,
-          hop: 4,
-          look: 'slime',
-          hit: { mul: 1.6, el: 'phys', kb: 7, stop: 0.03 },
-        });
+      if (S.uniq.has('crown')) slime(this, me, p);
     }
     if (v.b === me.id && S.t('wildfire') && v.b)
       this.combat.later(0.12, () => {
@@ -1458,7 +1456,7 @@ export class Game {
       this.feel(0.05, 6);
       if (this.run) this.run.syn++;
     }
-    if (v.p === me.id && me.sheet.uniq.has('bond')) this.emit({ t: 'heal', p: me.id, k: 0.03 });
+    if (v.p === me.id && me.sheet.uniq.has('bond')) this.emit({ t: 'heal', p: me.id, k: 0.06 });
   }
 
   // ------------------------------------------------------------------ loot and progress
@@ -1472,7 +1470,7 @@ export class Game {
     const cls = this.save.cls,
       eq = this.char.eq,
       lvl = Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
-      k = 0.1 + luck + styleOf(this.me.style) * 0.12 + this.tier * 0.5 + ++this.pity * 0.03 + (this.heroes.size - 1) * 0.15,
+      k = luck + styleOf(this.me.style) * 0.05 + this.tier * 0.3 + (this.heroes.size - 1) * 0.05,
       opts: RollOpts = {
         cls,
         slots: this.wanted(),
@@ -1481,12 +1479,13 @@ export class Game {
         ...o,
       };
     let it = rollItem(lvl, k, opts);
+    // Another go at something useful, but never at something rarer
+    opts.minRar = opts.maxRar = it.rar;
     for (let i = 0; i < 4; i++) {
       const w = eq[it.slot];
       if (!w || it.uniq || it.set || (it.pow && it.pow.id !== w.pow?.id) || score(it) > score(w)) break;
       it = rollItem(lvl, k, opts);
     }
-    if (it.rar >= 4) this.pity = 0;
     return it;
   }
   /** Empty slots come first, then the ones with the weakest or oldest gear. */
@@ -1508,6 +1507,21 @@ export class Game {
       set: id,
       slot: pick(left.length ? left : SETS[id].slots),
     });
+  }
+  /**
+   * The one thing a boss leaves behind. Each win without a legendary makes the next one likelier, so a hero sees about
+   * two on the way through all ten lands. The boss's own comes first.
+   */
+  private prize(id: Land) {
+    const s = this.save,
+      dry = s.dry ?? 0;
+    s.dry = dry + 1;
+    if (Math.random() < 0.05 + dry * 0.03 + this.tier * 0.04) {
+      s.dry = 0;
+      const own = (Object.keys(UNIQUE) as Unique[]).find((u) => UNIQUE[u].boss === id);
+      return this.roll(own && !this.owned().has(own) ? { uniq: own } : { minRar: 4, boss: id, slots: undefined });
+    }
+    return Math.random() < 0.4 + this.tier * 0.1 ? this.setPiece() : this.roll({ minRar: 2, maxRar: 3 });
   }
   private good(tier: 0 | 1 | 2, at: THREE.Vector3, n = 1, up = 1) {
     const haul = HAUL[this.map.def.id as Land];
@@ -1532,19 +1546,7 @@ export class Game {
     if (boss) {
       this.good(2, p, 1 + this.tier, up);
       for (let i = 0; i < 3; i++) this.good(1, p, 1, up);
-      l.drop('item', p, 1, this.setPiece(), c, up);
-      // the boss has one legendary of its own, and gives it up more easily while the hero lacks it
-      const own = (Object.keys(UNIQUE) as Unique[]).find((u) => UNIQUE[u].boss === id);
-      l.drop(
-        'item',
-        p,
-        1,
-        own && Math.random() < (this.owned().has(own) ? 0.05 : 0.35 + this.tier * 0.1)
-          ? this.roll({ uniq: own })
-          : this.roll({ minRar: 2, boss: id }, 1),
-        c,
-        up,
-      );
+      l.drop('item', p, 1, this.prize(id), c, up);
     } else {
       if (Math.random() < 0.08 * Math.min(L, 4) * more) this.good(0, p);
       if (Math.random() < (e.affix ? 0.2 : e.kind === 'gold' ? 1 : 0.008) * more) this.good(1, p);
@@ -1552,8 +1554,7 @@ export class Game {
       const first = FIRST_FINDS[this.save.kills],
         gift = first && !this.char.eq[first] ? first : null;
       if (gift) l.drop('item', p, 1, this.roll({ slot: gift, minRar: 0 }), c);
-      else if (Math.random() < (e.affix ? 0.12 : e.kind === 'gold' ? 0.25 : 0.0035 * L))
-        l.drop('item', p, 1, this.roll({}, e.affix ? 0.6 : 0), c);
+      else if (Math.random() < (e.affix ? 0.045 : e.kind === 'gold' ? 0.15 : 0)) l.drop('item', p, 1, this.roll({}, e.affix ? 0.8 : 0), c);
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
   }
@@ -1580,9 +1581,9 @@ export class Game {
         this.snd.play('coin', 0.4, 0.8 + i * 0.05);
       });
     for (let i = 0; i < 3; i++) this.combat.later(0.4 + i * 0.12, () => this.good(i ? 0 : 1, at, i ? 2 : 1, 1.3));
-    if (this.won || Math.random() < 0.6)
+    if (this.won || Math.random() < 0.3)
       this.combat.later(0.9, () => {
-        this.loot.drop('item', at, 1, this.roll({ minRar: this.won ? 2 : 1 }, 1), c, 1.35);
+        this.loot.drop('item', at, 1, this.roll({ maxRar: 3 }, this.won ? 0.8 : 0.4), c, 1.35);
         this.snd.play('mat', 0.8, 1.2);
       });
   }
@@ -1593,6 +1594,7 @@ export class Game {
     while (c.xp >= xpNeed(c.lvl)) {
       c.xp -= xpNeed(c.lvl);
       c.lvl++;
+      growLegends(c);
       this.recalc(true);
       const p = this.me.pos;
       this.snd.play('level');
@@ -1652,7 +1654,7 @@ export class Game {
         this.onEvent('offer', this.offer);
       }
     } else if (k === 'coin') {
-      if (this.me.sheet.uniq.has('andvare')) this.healMe(this.me.max * 0.006, true);
+      powerCoin(this, this.me);
       const v = Math.max(1, Math.round(n * (1 + this.me.sheet.s.gold / 100) * (1 + styleOf(this.me.style) * 0.08)));
       s.gold += v;
       if (r) r.gold += v;
@@ -1790,7 +1792,7 @@ export class Game {
       s.gold += bonus;
       r.gold += bonus;
       if (g === 'S') {
-        const it = this.roll({ minRar: 2 }, 2);
+        const it = this.roll({ minRar: 2, maxRar: 3 });
         it.isNew = true;
         if (s.bag.length < BAG) s.bag.push(it);
         r.found.push(it);
@@ -1835,7 +1837,7 @@ export class Game {
     }
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
-    let d = Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * rnd(0.9, 1.1));
+    let d = Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * powerGuard(h) * rnd(0.9, 1.1));
     if (h.guard === 0) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);
@@ -1887,22 +1889,13 @@ export class Game {
     if (S.uniq.has('thorn') && !pool)
       this.combat.later(0.05, () => {
         this.fx.disc(DISC.WAVE, h.pos, 2.8, 0.4, new THREE.Color(1.4, 2.6, 0.6));
-        this.combat.blast(h, h.pos.x, h.pos.z, 2.8, {
-          mul: 1.4,
+        this.combat.blast(h, h.pos.x, h.pos.z, 3.2, {
+          mul: 5,
           el: 'phys',
           kb: 7,
           power: true,
           quiet: true,
         });
-      });
-    if (S.uniq.has('spore'))
-      this.combat.zone(h, 'poison', h.pos.x, h.pos.z, 2.4, 3, 0.5, {
-        mul: 0.35,
-        el: 'arcane',
-        kb: 0,
-        quiet: true,
-        power: true,
-        st: { slow: 0.6 },
       });
     if (h.hp > 0 && h.hp < h.max * 0.25 && h.standCd <= 0) {
       if (S.t('stand')) {
@@ -1926,8 +1919,9 @@ export class Game {
       h.hp = 0;
       if (S.uniq.has('phoenix') && h.phoenix) {
         h.phoenix = false;
-        h.hp = h.max * 0.5;
+        h.hp = h.max;
         h.inv = 2;
+        powerRise();
         this.snd.play('legend');
         this.pop(h.pos, 'PHOENIX!', '#ffb03a', 1.6);
         this.combat.boom(h.pos, 4.5, 'fire', 2);
@@ -1958,26 +1952,14 @@ export class Game {
     powerPerfect(this, h);
     classPerfect(this, h);
     if (S.uniq.has('raven')) {
-      const near = this.enemies
-        .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
-        .sort((a, b) => a.dist(h.pos) - b.dist(h.pos))
-        .slice(0, 6);
-      near.forEach((o, i) =>
-        this.combat.later(0.08 + i * 0.05, () =>
-          this.combat.shot(h, {
-            x: h.pos.x,
-            y: h.pos.y + 1,
-            z: h.pos.z,
-            a: Math.atan2(o.pos.x - h.pos.x, o.pos.z - h.pos.z),
-            sp: 13,
-            r: 0.35,
-            life: 0.8,
-            home: 6,
-            look: 'shard',
-            hit: { mul: 0.9, el: 'arcane', kb: 3, power: true, quiet: true },
-          }),
-        ),
-      );
+      const near = this.enemies.filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8).sort((a, b) => a.dist(h.pos) - b.dist(h.pos));
+      if (near.length)
+        ravens(
+          this,
+          h,
+          Array.from({ length: 6 }, (_, i) => near[i % near.length]),
+          0.9,
+        );
     }
     if (S.t('dance')) this.healMe(h.max * 0.05 * S.t('dance'), true);
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
@@ -2215,11 +2197,11 @@ export class Game {
     }
     powerTick(this, me, dt);
     classTick(this, me, dt);
-    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
+    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 2) this.healMe(me.max * 0.04 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];
       if (e) {
-        this.eyeT = 3;
+        this.eyeT = 2;
         const a = Math.atan2(e.pos.x - me.pos.x, e.pos.z - me.pos.z),
           l = this.fx.laser(new THREE.Color(3, 0.4, 0.9), 0.26);
         let t = 0;
@@ -2233,10 +2215,11 @@ export class Game {
           return false;
         });
         this.combat.line(me, me.pos.x, me.pos.z, a, 10, 0.4, {
-          mul: 1.3,
+          mul: 2.5,
           el: 'arcane',
           kb: 3,
           power: true,
+          quiet: true,
         });
         this.snd.play('beam', 0.5, 1.4);
       }

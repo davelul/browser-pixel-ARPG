@@ -4,7 +4,7 @@ import { POWERS, powerText, SLOT_NAME, STAT_NAME, statOf, UNIQUE, type Item, typ
 export function perks(it?: Item): { t: string; deal: boolean }[] {
   if (!it) return [];
   const out = it.uniq ? [{ t: UNIQUE[it.uniq].text, deal: false }] : [];
-  if (it.pow) out.push({ t: powerText(it.pow), deal: !!(POWERS[it.pow.id] as { deal?: boolean }).deal });
+  if (it.pow) out.push({ t: powerText(it.pow), deal: !!POWERS[it.pow.id].deal });
   return out;
 }
 /** The same as lines of a menu. */

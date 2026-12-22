@@ -231,7 +231,7 @@ export class Hero implements Victim {
     if (this.shield > 0) this.shield = Math.max(0, this.shield - dt * this.max * 0.03);
     this.stab -= dt;
     this.markT -= dt;
-    const cap = 1 + (this.sheet?.uniq.has('wind') ? 1 : 0) + (this.sheet?.t('secondstep') ? 1 : 0);
+    const cap = 1 + (this.sheet?.uniq.has('wind') ? 2 : 0) + (this.sheet?.t('secondstep') ? 1 : 0);
     if (this.dashes < cap) {
       this.dashT -= dt;
       if (this.dashT <= 0) {

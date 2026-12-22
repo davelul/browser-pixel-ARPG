@@ -16,6 +16,7 @@ import { GOAL } from '../world/zones';
 import { Chart, guide } from './chart';
 import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
+import { reveal } from './reveal';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
@@ -197,6 +198,7 @@ export class Hud {
           .join('')}</span>`,
       );
       this.picture(row, it);
+      reveal(g, it);
       $('#bagBtn').classList.add('new');
     } else if (e === 'offer') {
       const it = d as Item | null,
