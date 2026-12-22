@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { powerDash } from './powers';
 import { clamp, rnd, seeded } from '../engine/util';
 import { CLIPS, type ClipName } from '../entities/anim';
 import { pieceGeo } from '../entities/gear';
@@ -1085,6 +1086,7 @@ const dash: Move = function* (h, g, a) {
     }
   }
   if (h.mine && h.sheet.t('barrier')) h.shield = Math.max(h.shield, h.max * 0.1 * h.sheet.t('barrier'));
+  if (h.mine) powerDash(g, h, from);
   if (h.sheet?.uniq.has('ember') || h.sheet?.t('firewalk'))
     for (const k of [0.15, 0.55, 0.95])
       g.combat.zone(h, 'fire', from.x + (h.pos.x - from.x) * k, from.z + (h.pos.z - from.z) * k, 0.95, 2.6, 0.5, {
