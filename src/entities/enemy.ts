@@ -26,9 +26,9 @@ export interface PropRef {
 }
 export type Affix = 'rask' | 'splitt' | 'vern' | '';
 export const AFFIX: Record<Exclude<Affix, ''>, { name: string; col: string }> = {
-  rask: { name: 'Rask', col: '#7fe6ff' },
-  splitt: { name: 'Eksplosiv', col: '#ff9a4a' },
-  vern: { name: 'Beskyttet', col: '#c8a8ff' },
+  rask: { name: 'Swift', col: '#7fe6ff' },
+  splitt: { name: 'Explosive', col: '#ff9a4a' },
+  vern: { name: 'Shielded', col: '#c8a8ff' },
 };
 export interface SpawnOpts {
   scale?: number;
@@ -296,7 +296,7 @@ export class Enemy {
   resist(el: string, dx: number, dz: number): [number, string] {
     if (this.shield > 0) return [0.08, 'BESKYTTET'];
     let k = this.vuln > 0 ? 2 : 1;
-    if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'TÅKE'];
+    if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'MIST'];
     if (this.kind === 'golem' && !this.combat && this.an !== 'stun' && dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35)
       return [0.35 * k, 'PANSER'];
     const front = dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35;
@@ -701,16 +701,20 @@ const D = (
   o: Partial<EnemyDef> = {},
 ): EnemyDef => ({ name, hp, dmg, speed, xp, loot, r, h, goo, gore, brain, ...o });
 export const ENEMIES: Record<string, EnemyDef> = {
-  green: D('Skogslim', 26, 8, 1, 6, 1, 0.52, 1.0, '#6fe02c', 'goo', slime({ reach: 2.5 }), { jelly: ['#6fe02c', '#10a832', '#06b04a'] }),
-  pink: D('Bærslim', 14, 6, 1.45, 5, 0.8, 0.38, 0.8, '#ff4fa0', 'goo', slime({ reach: 2.6 }), { jelly: ['#ff4fa0', '#8c1468', '#5a0b52'] }),
-  blue: D('Tåkeslim', 30, 9, 0.8, 9, 1.3, 0.56, 1.1, '#38b4ff', 'goo', slime({ reach: 2.2, spit: true, shy: true }), {
+  green: D('Forest Slime', 26, 8, 1, 6, 1, 0.52, 1.0, '#6fe02c', 'goo', slime({ reach: 2.5 }), {
+    jelly: ['#6fe02c', '#10a832', '#06b04a'],
+  }),
+  pink: D('Berry Slime', 14, 6, 1.45, 5, 0.8, 0.38, 0.8, '#ff4fa0', 'goo', slime({ reach: 2.6 }), {
+    jelly: ['#ff4fa0', '#8c1468', '#5a0b52'],
+  }),
+  blue: D('Mist Slime', 30, 9, 0.8, 9, 1.3, 0.56, 1.1, '#38b4ff', 'goo', slime({ reach: 2.2, spit: true, shy: true }), {
     jelly: ['#38b4ff', '#1240a8', '#e9fbff'],
   }),
-  gold: D('Gullslim', 40, 5, 1.6, 25, 9, 0.46, 0.9, '#ffc93a', 'goo', slime({ reach: 0, run: true }), {
+  gold: D('Gold Slime', 40, 5, 1.6, 25, 9, 0.46, 0.9, '#ffc93a', 'goo', slime({ reach: 0, run: true }), {
     jelly: ['#ffc93a', '#b8680c', '#fff3b0'],
   }),
-  core: D('Kjerneslim', 52, 0, 1, 4, 0.4, 0.44, 0.9, '#ffb84a', 'goo', coreBrain, { jelly: ['#ffb84a', '#c84a14', '#fff6c0'] }),
-  sporeling: D('Sporling', 26, 9, 2.7, 7, 1, 0.34, 0.95, '#b05ad8', 'spore', function* (e, w) {
+  core: D('Core Slime', 52, 0, 1, 4, 0.4, 0.44, 0.9, '#ffb84a', 'goo', coreBrain, { jelly: ['#ffb84a', '#c84a14', '#fff6c0'] }),
+  sporeling: D('Sporeling', 26, 9, 2.7, 7, 1, 0.34, 0.95, '#b05ad8', 'spore', function* (e, w) {
     yield* chase(e, w, 1.4);
     yield* turn(e, w, 0.9);
     const h = e.target(w);
@@ -736,7 +740,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.1, 2.0) / e.fast;
     yield 0.4;
   }),
-  frog: D('Myrfrosk', 44, 11, 1.8, 11, 1.4, 0.5, 0.85, '#8fc84a', 'goo', function* (e, w) {
+  frog: D('Bog Frog', 44, 11, 1.8, 11, 1.4, 0.5, 0.85, '#8fc84a', 'goo', function* (e, w) {
     const h = e.target(w);
     if (!h) {
       yield 0.4;
@@ -775,7 +779,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     w.sound('hop', 0.2, 0.7);
     yield* air(e);
   }),
-  caster: D('Soppkaster', 38, 12, 0.7, 12, 1.5, 0.55, 1.7, '#8a6ae0', 'spore', function* (e, w) {
+  caster: D('Shroom Lobber', 38, 12, 0.7, 12, 1.5, 0.55, 1.7, '#8a6ae0', 'spore', function* (e, w) {
     yield* hover(e, w, 4, 7.5, rnd(0.8, 1.6));
     if (!w.token(e)) return;
     const h = e.target(w);
@@ -795,7 +799,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     }
     yield rnd(1.4, 2.2) / e.fast;
   }),
-  bones: D('Beinkriger', 40, 13, 2.1, 10, 1.1, 0.38, 1.75, '#d8ceb2', 'bone', function* (e, w) {
+  bones: D('Bone Warrior', 40, 13, 2.1, 10, 1.1, 0.38, 1.75, '#d8ceb2', 'bone', function* (e, w) {
     yield* chase(e, w, 1.5);
     yield* turn(e, w, 1.1);
     const h = e.target(w);
@@ -814,7 +818,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     yield 0.3;
   }),
   ghost: D(
-    'Gjenferd',
+    'Wraith',
     34,
     12,
     2.0,
@@ -861,7 +865,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  hound: D('Gravhund', 28, 12, 4.3, 9, 1, 0.42, 0.95, '#6a7ab0', 'bone', function* (e, w) {
+  hound: D('Grave Hound', 28, 12, 4.3, 9, 1, 0.42, 0.95, '#6a7ab0', 'bone', function* (e, w) {
     yield* hover(e, w, 3.2, 5.2, rnd(0.6, 1.4));
     if (e.cd > 0 || !w.token(e)) return;
     const h = e.target(w);
@@ -880,7 +884,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.5, 2.6) / e.fast;
     yield 0.35;
   }),
-  imp: D('Gloimp', 28, 12, 3.0, 10, 1.1, 0.32, 1.1, '#ff7a2a', 'magma', function* (e, w) {
+  imp: D('Ember Imp', 28, 12, 3.0, 10, 1.1, 0.32, 1.1, '#ff7a2a', 'magma', function* (e, w) {
     yield* hover(e, w, 3.4, 6.5, rnd(0.7, 1.5));
     if (!w.token(e)) return;
     const h = e.target(w);
@@ -914,7 +918,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
       yield* air(e);
     }
   }),
-  golem: D('Magmagolem', 130, 21, 1.15, 26, 3, 0.85, 2.3, '#ff6a1a', 'magma', function* (e, w) {
+  golem: D('Magma Golem', 130, 21, 1.15, 26, 3, 0.85, 2.3, '#ff6a1a', 'magma', function* (e, w) {
     yield* chase(e, w, 1.9);
     yield* turn(e, w, 1.6);
     const h = e.target(w);
@@ -930,7 +934,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.4, 2.4) / e.fast;
   }),
   bat: D(
-    'Askebat',
+    'Ash Bat',
     22,
     11,
     3.8,
@@ -960,7 +964,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  stalker: D('Skyggevandrer', 40, 16, 3.1, 13, 1.4, 0.38, 1.95, '#a04aff', 'void', function* (e, w) {
+  stalker: D('Shadow Walker', 40, 16, 3.1, 13, 1.4, 0.38, 1.95, '#a04aff', 'void', function* (e, w) {
     yield* chase(e, w, 4.2, 5);
     if (e.cd > 0 || !w.token(e)) {
       yield* hover(e, w, 3, 5, 0.5);
@@ -987,7 +991,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.6, 2.8) / e.fast;
   }),
   watcher: D(
-    'Vaktøye',
+    'Watching Eye',
     36,
     15,
     1.6,
@@ -1023,7 +1027,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  maw: D('Gapet', 74, 19, 2.8, 18, 2, 0.6, 1.5, '#c03a6a', 'void', function* (e, w) {
+  maw: D('The Maw', 74, 19, 2.8, 18, 2, 0.6, 1.5, '#c03a6a', 'void', function* (e, w) {
     e.act('down');
     e.hidden = true;
     e.ghost = 1;

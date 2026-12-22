@@ -545,7 +545,7 @@ export const hvy = (h: Hero, n: number, mul: number, o: Partial<Hit>): Hit => {
 /** What a fully loaded heavy blow does on top, whatever its shape. */
 export const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
   if (n === 3) {
-    g.pop(h.pos, 'PERFEKT TYNGDE!', '#ffe9a0', 1.15);
+    g.pop(h.pos, 'PERFECT WEIGHT!', '#ffe9a0', 1.15);
     g.snd.play('perfect', 0.7);
     if (h.mine) g.gainStyle(9);
   }

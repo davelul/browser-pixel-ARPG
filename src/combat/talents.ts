@@ -107,7 +107,7 @@ export function talentCast(g: Game, h: Hero, id: string) {
   }
   if (Math.random() < t('lucky') * 0.12) {
     h.cd[id] = 0.4;
-    g.pop(h.pos, 'KLAR IGJEN!', '#a8f4ff', 1.1);
+    g.pop(h.pos, 'READY AGAIN!', '#a8f4ff', 1.1);
     g.snd.play('tick', 1, 1.6);
   }
   if (t('stormcall'))

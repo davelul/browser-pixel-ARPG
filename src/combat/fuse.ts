@@ -236,8 +236,8 @@ export function fuseCast(g: Game, h: Hero, e: FuseEv) {
       g.recalc();
       g.slowmo(0.35);
       g.snd.play('reveal', 1);
-      g.onEvent('say', { t: `Ny formel: ${F.name}. ${EL_NAME[F.a]} og ${EL_NAME[F.b].toLowerCase()} hører sammen.`, c: F.col });
-    } else if (fuseLevel(had + 1) > fuseLevel(had)) g.onEvent('say', { t: `${F.name} er nå på nivå ${fuseLevel(had + 1)}.`, c: F.col });
+      g.onEvent('say', { t: `New formula: ${F.name}. ${EL_NAME[F.a]} and ${EL_NAME[F.b].toLowerCase()} belong together.`, c: F.col });
+    } else if (fuseLevel(had + 1) > fuseLevel(had)) g.onEvent('say', { t: `${F.name} is now level ${fuseLevel(had + 1)}.`, c: F.col });
   }
   MIX[e.k](g, h, p, (o, m = 1) => ({ mul: F.mul * k * m, el: F.a, power: true, ...o }));
 }

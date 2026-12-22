@@ -40,7 +40,7 @@ game.onEvent = (e, d) => {
       menus.lost();
       break;
     case 'loading':
-      $('#fade span').textContent = `${(d as MapDef).id === 'town' ? 'Hjem til' : 'Mot'} ${(d as MapDef).name} …`;
+      $('#fade span').textContent = `${(d as MapDef).id === 'town' ? 'Home to' : 'To'} ${(d as MapDef).name} …`;
       $('#fade').className = 'text';
       break;
     case 'map':

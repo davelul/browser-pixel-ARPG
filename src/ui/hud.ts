@@ -17,7 +17,7 @@ import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
+export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
 const FONT = 'Grenze, serif';
 
 /** Everything drawn on top of the fight. */
@@ -147,7 +147,7 @@ export class Hud {
     const e = $('#card');
     e.className = d.k;
     e.style.setProperty('--c', d.c);
-    e.innerHTML = `<em>${d.n || (d.k === 'boss' ? 'En skygge våkner' : d.k === 'win' ? 'Lyktene brenner igjen' : 'Oppdrag')}</em><b>${[...d.t].map((ch, i) => `<i style="animation-delay:${i * 0.035}s">${ch === ' ' ? '&nbsp;' : ch}</i>`).join('')}</b><span>${d.s}</span>`;
+    e.innerHTML = `<em>${d.n || (d.k === 'boss' ? 'A shadow awakens' : d.k === 'win' ? 'The lanterns burn again' : 'Mission')}</em><b>${[...d.t].map((ch, i) => `<i style="animation-delay:${i * 0.035}s">${ch === ' ' ? '&nbsp;' : ch}</i>`).join('')}</b><span>${d.s}</span>`;
     void e.offsetWidth;
     e.classList.add('go');
   }
@@ -155,14 +155,14 @@ export class Hud {
     const g = this.g;
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
-      if (w.cursed) this.banner('Forbannet kamp', 'De er mange, og de er sinte', '#ff8a8a');
+      if (w.cursed) this.banner('Cursed fight', 'There are many, and they are angry', '#ff8a8a');
       else if (g.map.def.journey?.zones[g.quest.i]?.goal === 'hunt') {
-        if (w.n === w.of) this.banner('Vokteren kommer', 'Fell den, så er stedet deres', '#ffb84a');
-      } else if (w.of > 1 && w.n > 1) this.banner(`Bølge ${w.n} av ${w.of}`, w.n === w.of ? 'Den siste her' : '');
+        if (w.n === w.of) this.banner('The guardian is coming', 'Defeat it and the place is yours', '#ffb84a');
+      } else if (w.of > 1 && w.n > 1) this.banner(`Wave ${w.n} of ${w.of}`, w.n === w.of ? 'The last one here' : '');
     } else if (e === 'clear') {
       const J = g.map.def.journey!,
         next = J.zones[(d as number) + 1];
-      this.banner('Lykten brenner', next ? `Veien til ${next.name} er åpen` : 'Noe stort rører på seg', '#ffe08a');
+      this.banner('The lantern is lit', next ? `The way to ${next.name} is open` : 'Something big is stirring', '#ffe08a');
     } else if (e === 'zone') {
       const q = d as { i: number; s: string },
         z = g.map.def.journey?.zones[q.i];
@@ -170,12 +170,12 @@ export class Hud {
     } else if (e === 'side') {
       const q = d as { i: number; s: number },
         c = g.map.def.journey!.sides[q.i];
-      this.banner(c.name, q.s ? 'Skatten er din' : 'Noen vokter det som ligger her', q.s ? '#ffe08a' : '#d8a8ff');
-    } else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
+      this.banner(c.name, q.s ? 'The treasure is yours' : 'Someone guards what lies here', q.s ? '#ffe08a' : '#d8a8ff');
+    } else if (e === 'level') this.banner(`Level ${d}`, 'New talent point in Lanternheim', '#ffe08a');
     else if (e === 'streak') {
       const n = d as number;
       if (n >= 4) {
-        $('#streak').innerHTML = `<b>${n}</b> på rad`;
+        $('#streak').innerHTML = `<b>${n}</b> in a row`;
         $('#streak').classList.add('on');
         this.sT = 1.5;
       }
@@ -198,10 +198,10 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Better ${SLOT_NAME[it.slot].toLowerCase()}. Wear</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
-    } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
+    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
@@ -224,7 +224,7 @@ export class Hud {
     } else if (e === 'boss') {
       $('#boss span').textContent = (d as MapDef).bossName;
       $('#boss').style.setProperty('--c', (d as MapDef).colour);
-    } else if (e === 'win') this.say('Plukk opp det du vil ha. Porten hjem er åpen.', '#ffe08a');
+    } else if (e === 'win') this.say('Pick up what you want. The portal home is open.', '#ffe08a');
     else if (e === 'party') this.last.pt = null;
     else if (e === 'map') {
       $('#say').classList.remove('on');
@@ -370,17 +370,17 @@ export class Hud {
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
       z = J.zones[g.quest.i];
-    if (to) return two(z ? z.name : 'Siste kamp', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m igjen` : 'Du er framme');
+    if (to) return two(z ? z.name : 'Final fight', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m to go` : 'You are here');
     if (!z) return '';
     if (z.goal === 'hold') {
-      const n = `${Math.floor(g.prog * 100)} %`;
-      return g.hold?.in ? two('Hold ut i ringen', `Flammen vokser, ${n}`) : two('Stå i ringen', `Flammen synker, ${n}`);
+      const n = `${Math.floor(g.prog * 100)}%`;
+      return g.hold?.in ? two('Hold out in the ring', `The flame grows, ${n}`) : two('Stand in the ring', `The flame fades, ${n}`);
     }
-    if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
-    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
+    if (z.goal === 'nests' && g.nests) return two('Destroy the nests', `${g.nests} left`);
+    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lure out the guardian' : 'Defeat the guardian', `${g.left} left`);
     return two(
-      z.goal === 'waves' ? `Bølge ${Math.max(1, g.wave)} av ${z.n}` : 'Rydd opp',
-      g.left ? `${g.left} igjen` : 'Neste bølge samler seg',
+      z.goal === 'waves' ? `Wave ${Math.max(1, g.wave)} of ${z.n}` : 'Clear them out',
+      g.left ? `${g.left} left` : 'The next wave is gathering',
     );
   }
 
@@ -650,7 +650,7 @@ export class Hud {
       }
       this.text(`${Math.floor(g.prog * 100)}`, q.x, Y, S * 0.95, '#fff4d8');
       if (!h.me) {
-        if (!h.in) this.text('Stå i ringen', q.x, Y - r - S * 0.95, S * (1 + 0.06 * Math.sin(t * 6)), '#ffd86a');
+        if (!h.in) this.text('Stand in the ring', q.x, Y - r - S * 0.95, S * (1 + 0.06 * Math.sin(t * 6)), '#ffd86a');
         // and a mark on the ground inside the ring, on the side the hero comes from
         const p = g.me.pos,
           L = Math.hypot(p.x - h.x, p.z - h.z) || 1,

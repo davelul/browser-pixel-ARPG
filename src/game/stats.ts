@@ -111,5 +111,5 @@ export function sheet(c: Char, cls: Cls, brew: BrewId | '' = ''): Sheet {
 export const rankMul = (r: number) => 1 + (r - 1) * 0.18;
 export const cooldown = (id: string, r: number, cdr: number) => ABILITIES[id].cd * (1 - (r - 1) * 0.04) * (1 - cdr / 100);
 export const STYLE = ['', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS'],
-  STYLE_TXT = ['', 'Dugelig', 'Rask', 'Brutal', 'Aldeles rått', 'Strålende', 'Sinnssykt', 'Sagnomsust'];
+  STYLE_TXT = ['', 'Decent', 'Quick', 'Brutal', 'Savage', 'Superb', 'Insane', 'Legendary'];
 export const styleOf = (v: number) => Math.min(7, v < 8 ? 0 : 1 + Math.floor(Math.pow((v - 8) / 22, 0.8)));

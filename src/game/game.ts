@@ -469,7 +469,7 @@ export class Game {
           if (!h) {
             this.puffAt(n.pos, [1.6, 1.4, 1]);
             this.snd.play('summon', 0.6, 1.4);
-            this.onEvent('toast', { t: `${e.name} er med!`, c: '#a5f56a' });
+            this.onEvent('toast', { t: `${e.name} joined!`, c: '#a5f56a' });
           }
         }
         this.onEvent('party');
@@ -477,7 +477,7 @@ export class Game {
       }
       case 'leave': {
         const h = hero(e.p);
-        if (h) this.onEvent('toast', { t: `${h.name} dro`, c: '#c9d0d4' });
+        if (h) this.onEvent('toast', { t: `${h.name} left`, c: '#c9d0d4' });
         this.dropHero(e.p);
         break;
       }
@@ -531,7 +531,7 @@ export class Game {
           this.snd.play('stagger');
           this.feel(0.12, 12);
           this.shock(c, 1);
-          this.pop(c.setY(c.y + 1), 'LAMMET! Dobbel skade', '#ffe08a', 1.4);
+          this.pop(c.setY(c.y + 1), 'STUNNED! Double damage', '#ffe08a', 1.4);
         }
         break;
       }
@@ -690,7 +690,7 @@ export class Game {
           if (this.run && h.mine) this.run.downs++;
           if (this.coop)
             this.onEvent('toast', {
-              t: h.mine ? 'Du er slått ned. En venn kan reise deg.' : `${h.name} er nede! Stå ved siden av for å hjelpe.`,
+              t: h.mine ? 'You are down. A friend can help you up.' : `${h.name} is down! Stand next to them to help.`,
               c: '#ff8a7a',
             });
         }
@@ -1266,8 +1266,8 @@ export class Game {
           pitch: [0.44, 0.6283],
           at: () =>
             this.onEvent('card', {
-              t: 'Seier',
-              s: `${d.bossName} er beseiret`,
+              t: 'Victory',
+              s: `${d.bossName} is defeated`,
               k: 'win',
               c: '#ffd86a',
             }),
@@ -1591,7 +1591,7 @@ export class Game {
       if (fresh.length)
         this.combat.later(1.6, () =>
           this.onEvent('say', {
-            t: `Ny evne hos runemesteren: ${fresh.map((a) => a.name).join(' og ')}`,
+            t: `New ability at the runemaster: ${fresh.map((a) => a.name).join(' and ')}`,
             c: '#ffe08a',
           }),
         );
@@ -1629,7 +1629,7 @@ export class Game {
         const v = sellPrice(it);
         s.gold += v;
         this.onEvent('toast', {
-          t: `Sekken er full. ${it.name} ble solgt for ${v} gull.`,
+          t: `Your bag is full. ${it.name} sold for ${v} gold.`,
           c: '#ff8a7a',
         });
       } else s.bag.push(it);
@@ -1763,7 +1763,7 @@ export class Game {
         const a = taughtBy(s.cls, i);
         if (a.length)
           this.onEvent('say', {
-            t: `${this.map.def.bossName} har lært deg noe: ${a.map((q) => q.name).join(' og ')}. Snakk med runemesteren.`,
+            t: `${this.map.def.bossName} taught you something: ${a.map((q) => q.name).join(' and ')}. Talk to the runemaster.`,
             c: '#ffe08a',
           });
       }
@@ -1899,7 +1899,7 @@ export class Game {
         h.standCd = 40;
         h.shield = h.max * 0.4;
         this.snd.play('epic');
-        this.pop(h.pos, 'SISTE SKANSE', '#7ac8ff', 1.2);
+        this.pop(h.pos, 'LAST STAND', '#7ac8ff', 1.2);
       }
       if (S.t('escape')) {
         h.standCd = 40;
@@ -1919,7 +1919,7 @@ export class Game {
         h.hp = h.max * 0.5;
         h.inv = 2;
         this.snd.play('legend');
-        this.pop(h.pos, 'FØNIKS!', '#ffb03a', 1.6);
+        this.pop(h.pos, 'PHOENIX!', '#ffb03a', 1.6);
         this.combat.boom(h.pos, 4.5, 'fire', 2);
         this.combat.blast(h, h.pos.x, h.pos.z, 4.5, {
           mul: 4,
@@ -1993,7 +1993,7 @@ export class Game {
     if (this.isHost) this.travel('town');
     else {
       this.link?.send({ t: 'home' });
-      this.onEvent('toast', { t: 'Verten tar dere tilbake …', c: '#c9d0d4' });
+      this.onEvent('toast', { t: 'The host is taking you back …', c: '#c9d0d4' });
     }
   }
   private look() {
@@ -2012,10 +2012,10 @@ export class Game {
       if (q)
         n = {
           kind: 'prop',
-          txt: q.kind === 'chest' ? 'Åpne kisten' : 'Løft forbannelsen: farligere bølge, mer loot',
+          txt: q.kind === 'chest' ? 'Open the chest' : 'Lift the curse: a harder wave, more loot',
           id: q.id,
         };
-      else if (this.won) n = { kind: 'home', txt: 'Tilbake til Lyktheim' };
+      else if (this.won) n = { kind: 'home', txt: 'Back to Lanternheim' };
     }
     if (n?.txt !== this.near?.txt || n?.id !== this.near?.id) {
       this.near = n;
@@ -2430,7 +2430,7 @@ const TINT = (h: string): [number, number, number] => {
   const c = new THREE.Color(h);
   return [0.4 + c.r * 2.8, 0.4 + c.g * 2.8, 0.4 + c.b * 2.8];
 };
-const TIER_NAME = (t: number) => ['', 'Mareritt', 'Pinsel', 'Avgrunn', 'Avgrunn II', 'Avgrunn III'][t] ?? '';
+const TIER_NAME = (t: number) => ['', 'Nightmare', 'Torment', 'Abyss', 'Abyss II', 'Abyss III'][t] ?? '';
 function* dying(h: Hero): Script {
   h.model.play('die', 1, true);
   h.trail = false;
