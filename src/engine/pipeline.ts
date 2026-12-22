@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, LAYER, MAX_FEET, MAX_LIGHTS, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
+import { G, LAYER, MAX_CASTERS, MAX_FEET, NO_BOUNCE, NO_SHADE, NO_SOFT, WATER_Y } from './globals';
 import { NOISE } from './shaders';
 import { clamp } from './util';
 
@@ -35,7 +35,7 @@ void main(){ vec3 c=vec3(0); float w=0.;
  * they send back. Then it walks towards the nearest lamps to see if something stands in between.
  */
 const GI_FS = /* glsl */ `precision highp float; in vec2 vUv; layout(location=0) out vec4 oG; layout(location=1) out vec4 oS;
-uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uLP[${MAX_LIGHTS}],uFeet[${MAX_FEET}]; uniform vec4 uLS;
+uniform highp sampler2D uDepth; uniform sampler2D uNrm,uLit; uniform mat4 uInvVP; uniform vec3 uView,uBR,uBU; uniform vec2 uSpan; uniform float uTaps,uLamps,uWalk,uLod; uniform vec4 uSP[${MAX_CASTERS}],uFeet[${MAX_FEET}]; uniform vec4 uLS;
 float D(vec2 u){ return textureLod(uDepth,u,0.).r; }
 void main(){
   float z=D(vUv); if(z>.9999){ oG=vec4(0,0,0,1); oS=vec4(1); return; }
@@ -52,7 +52,7 @@ void main(){
   float feet=1.; if(N.y>.3) for(int i=0;i<${MAX_FEET};i++){ vec4 f=uFeet[i]; if(f.w<=0.) break; vec3 q=P-f.xyz; float e=dot(q.xz,q.xz)/(f.w*f.w); if(e<1.&&abs(q.y)<.35){ e=1.-e; feet*=1.-.92*smoothstep(0.,.85,e); } }
   float open=clamp(1.-occ*4.4/uTaps,0.,1.); oG=vec4(min(lit*1.15,vec3(3.)),(open*open*(3.-2.*open)*.9+.1)*feet);
   vec4 s=vec4(1);
-  for(int k=0;k<4;k++){ if(float(k)>=uLamps) break; vec3 L=uLP[k].xyz-P; float len=length(L); if(uLS[k]<=0.||len>uLP[k].w) continue;
+  for(int k=0;k<4;k++){ if(float(k)>=uLamps) break; vec3 L=uSP[k].xyz-P; float len=length(L); if(uLS[k]<=0.||len>uSP[k].w) continue;
     float far=min(len-.42,3.6),hid=0.; if(far<.1) continue; L/=len; vec2 du=vec2(dot(L,uBR),dot(L,uBU))/uSpan; float dz=dot(L,uView);
     for(float i=0.;i<uWalk;i++){ float t=(i+j)/uWalk; t=(.06+.94*t*t)*far; vec2 u=vUv+du*t; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) break; float q=(z-D(u))*89.9-dz*t; hid=max(hid,smoothstep(.02,.09,q)*smoothstep(1.3,.7,q)*(1.-.45*t/3.6)); }
     s[k]=1.-hid; }
@@ -281,10 +281,10 @@ export class Pipeline {
       uBU: G.uBU,
       uSpan: span,
       uTaps: { value: 12 },
-      uLamps: { value: 4 },
+      uLamps: G.uLamps,
       uWalk: { value: 10 },
       uLod: { value: 1 },
-      uLP: G.uLP,
+      uSP: G.uSP,
       uFeet: G.uFeet,
       uLS: G.uLS,
     });
@@ -770,7 +770,7 @@ export class Pipeline {
     this.resize();
     this.mVol.uniforms.uSteps.value = [8, 10, this.mobile ? 10 : 16][q];
     this.mGi.uniforms.uTaps.value = this.mobile || q < 2 ? 9 : 12;
-    this.mGi.uniforms.uLamps.value = this.mobile || q < 2 ? 2 : 4;
+    G.uLamps.value = this.mobile || q < 2 ? 2 : 4;
     this.mGi.uniforms.uWalk.value = this.mobile || q < 2 ? 7 : 9;
     const n = [1024, this.mobile ? 1280 : 1536, this.mobile ? 1280 : 3072][q];
     if (n !== this.shadow.width) {
