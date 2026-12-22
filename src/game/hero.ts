@@ -11,7 +11,7 @@ import type { Sheet } from './stats';
 import { Track, type Timeline } from './track';
 
 export type Script = Generator<void, void, void>;
-/** A knight or a mage. The owner's machine decides, the others replay the same scripts from the network. */
+/** One of the four heroes. The owner's machine decides, the others replay the same scripts from the network. */
 export class Hero implements Victim {
   model: HeroModel;
   ghosts: Ghosts;
@@ -44,9 +44,43 @@ export class Hero implements Victim {
   solid = true;
   guard = 1;
   private brk = true;
-  buff = { rune: 0, shout: 0, blood: 0, haste: 0, rip: 0, chain: 0, revenge: 0, avatar: 0, parry: 0, rite: 0, ragna: 0, rime: 0 };
+  buff = {
+    rune: 0,
+    shout: 0,
+    blood: 0,
+    haste: 0,
+    rip: 0,
+    chain: 0,
+    revenge: 0,
+    avatar: 0,
+    parry: 0,
+    rite: 0,
+    ragna: 0,
+    rime: 0,
+    veil: 0,
+    lure: 0,
+    night: 0,
+    ember: 0,
+    storm: 0,
+    hunt: 0,
+  };
   /** Form of each ability in use, known on every machine because it travels with the cast. */
   forms: Record<string, number> = {};
+  /** Cuts the rogue has gathered, spent by the heavy attack. */
+  points = 0;
+  /** Seconds left in which a blow out of hiding counts as one. */
+  stab = 0;
+  /** Where the enemies think this hero is, while hidden or while a shadow draws them. */
+  decoy = new THREE.Vector3();
+  /** The marked enemy, for how long, and what it has taken since. */
+  mark = 0;
+  markT = 0;
+  tally = 0;
+  /** Hits in a row on the same enemy. */
+  rowId = 0;
+  rowN = 0;
+  /** When a finisher last struck, by the game's clock. */
+  finAt = -9;
   /** What life-giving hits can still give. It fills up slowly, so a crowd is no fountain. */
   private well = 0.05;
   /** Hit stop for one body only, used in co-op where time itself cannot stop. */
@@ -80,7 +114,7 @@ export class Hero implements Victim {
     private g: Game,
   ) {
     this.model = new HeroModel(cls, gear);
-    this.ghosts = new Ghosts(this.model, new THREE.Color(cls === 'mage' ? '#b48cff' : '#7ac8ff'));
+    this.ghosts = new Ghosts(this.model, new THREE.Color({ knight: '#7ac8ff', mage: '#b48cff', rogue: '#c05aff', archer: '#8affb0' }[cls]));
     this.tint();
     g.scene.add(this.model.group, this.ribbon.mesh, this.ghosts.group);
   }
@@ -98,6 +132,10 @@ export class Hero implements Victim {
     this.face = f;
     this.track.clear();
     this.model.lift = 0;
+  }
+  /** How many cuts there is room for. Only the rogue counts them. */
+  get pointCap() {
+    return this.cls !== 'rogue' ? 0 : this.sheet?.t('sixth') ? 7 : 5;
   }
   get speed() {
     const s = this.sheet?.s;
@@ -191,7 +229,9 @@ export class Hero implements Victim {
     this.hurtT += dt;
     if (this.flowT < 0) this.flow = 0;
     if (this.shield > 0) this.shield = Math.max(0, this.shield - dt * this.max * 0.03);
-    const cap = this.sheet?.uniq.has('wind') ? 2 : 1;
+    this.stab -= dt;
+    this.markT -= dt;
+    const cap = 1 + (this.sheet?.uniq.has('wind') ? 1 : 0) + (this.sheet?.t('secondstep') ? 1 : 0);
     if (this.dashes < cap) {
       this.dashT -= dt;
       if (this.dashT <= 0) {
@@ -209,6 +249,7 @@ export class Hero implements Victim {
       };
     m.update(dt, p, this.face, this.alive ? this.vel : ZERO, this.trail ? step : undefined);
     this.ribbon.update(dt);
+    this.model.fade += ((this.buff.veil > 0 ? 0.3 : 1) - this.model.fade) * Math.min(1, dt * 12);
     this.ghosts.update(dt);
     if (this.actId === 'dash' && (this.ghostT -= dt) <= 0) {
       this.ghostT = 0.04;
