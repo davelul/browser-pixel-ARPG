@@ -82,7 +82,7 @@ const feathers = (s: number, n: number, x0: number, x1: number, l0: number, l1: 
 /** Storm harpy. */
 export const harpe: Model = {
   glow: [0.8, 1.1, 2.6],
-  rim: [0.2, 0.18, 0.36],
+  rim: [0.5, 0.42, 0.34],
   springs: [['tail', 1, 0.1, 0.3], ...list(3, (i): [string, number, number, number] => ['h' + i, 2, 0.12, 0.4])],
   bones: () => [
     [
@@ -182,8 +182,8 @@ export const harpe: Model = {
             '#7a74a8',
             FE,
           ),
-          ...feathers(s, 7, 0.02, 0.42, 0.32, 0.46, [VIO, NIGHT], 0.1),
-          ...feathers(s, 6, 0.04, 0.4, 0.17, 0.22, ['#9690c0', '#7a74a8'], 0.1).map((g) => g.translate(0, 0.022, 0)),
+          ...feathers(s, 7, 0.02, 0.42, 0.32, 0.46, ['#b8a8d8', '#8c80b8'], 0.1),
+          ...feathers(s, 6, 0.04, 0.4, 0.17, 0.22, ['#e8e0f4', '#c4b8e0'], 0.1).map((g) => g.translate(0, 0.022, 0)),
         ],
       ],
       [
@@ -202,8 +202,8 @@ export const harpe: Model = {
             '#7a74a8',
             FE,
           ),
-          ...feathers(s, 9, 0.03, 0.4, 0.46, 0.62, [NIGHT, VIO], 1.15),
-          ...feathers(s, 6, 0.03, 0.36, 0.22, 0.24, ['#9690c0', '#7a74a8'], 0.9).map((g) => g.translate(0, 0.022, 0)),
+          ...feathers(s, 9, 0.03, 0.4, 0.46, 0.62, ['#f0c878', '#e8e0f0'], 1.15),
+          ...feathers(s, 6, 0.03, 0.36, 0.22, 0.24, ['#e8e0f4', '#c4b8e0'], 0.9).map((g) => g.translate(0, 0.022, 0)),
           ...range(3, (i) => spike([s * (0.36 - i * 0.03), 0, 0.02], [s * 0.05, -0.02, 0.09], 0.014, '#e0a840', B, 0, 4)),
         ],
       ],
@@ -286,7 +286,7 @@ export const harpe: Model = {
           )
             .rotateX(0.5)
             .rotateZ((i - 2) * 0.26),
-          i % 2 ? VIO : NIGHT,
+          i % 2 ? '#f0c878' : '#b8a8d8',
           FE,
         ),
       ),

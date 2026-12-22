@@ -461,8 +461,8 @@ export const yeti: Model = {
 
 /** Isvette: a frozen maiden, mask and hands only, wrapped in rime. Splinters circle her. */
 export const isvette: Model = {
-  glow: [0.5, 1.6, 2.8],
-  rim: [0.16, 0.34, 0.55],
+  glow: [0.4, 1.3, 2.4],
+  rim: [0.02, 0.08, 0.4],
   springs: [...list(7, (i): Spring => ['v' + i, 1, 0.11, 0.4]), ...list(5, (i): Spring => ['h' + i, 2, 0.08, 0.4])],
   bones: () => [
     [
@@ -473,7 +473,7 @@ export const isvette: Model = {
       0,
       [
         clay(0.026)
-          .ball([0, 0.16, 0], [0.13, 0.15, 0.09], '#cfeaff', { ...IC, k: 0.05 })
+          .ball([0, 0.16, 0], [0.13, 0.15, 0.09], '#1e3670', { ...SK, k: 0.05 })
           .limb(
             [
               [0, 0.08, 0, 0.09],
@@ -481,13 +481,13 @@ export const isvette: Model = {
               [0, -0.42, -0.04, 0.07],
               [0, -0.8, -0.12, 0.012],
             ],
-            ICE,
-            { ...IC, k: 0.07 },
+            '#1a2f66',
+            { ...SK, k: 0.07 },
           )
           .both((s, c) =>
             c
-              .ball([s * 0.15, 0.24, 0], [0.06, 0.05, 0.055], '#e2f4ff', { ...IC, k: 0.04 })
-              .ball([s * 0.055, 0.16, 0.07], [0.05, 0.05, 0.04], '#e2f4ff', { ...IC, k: 0.03 }),
+              .ball([s * 0.15, 0.24, 0], [0.06, 0.05, 0.055], '#2c4c90', { ...SK, k: 0.04 })
+              .ball([s * 0.055, 0.16, 0.07], [0.05, 0.05, 0.04], '#2c4c90', { ...SK, k: 0.03 }),
           )
           .bake({ low: DEEP }),
         part(oct(0.05).scale(0.8, 1.4, 0.6).translate(0, 0.2, 0.12), '#b8f0ff', GL(2.6)),
@@ -547,7 +547,7 @@ export const isvette: Model = {
             [(i - 2) * 0.03, -0.18, -0.08, 0.038],
             [(i - 2) * 0.05, -0.4 - (i % 2) * 0.07, -0.1, 0.006],
           ],
-          i % 2 ? '#bfe4ff' : '#e6f5ff',
+          i % 2 ? '#1c3f86' : '#3468b4',
           SN,
           6,
         ),
@@ -569,7 +569,7 @@ export const isvette: Model = {
                 [0, -0.13, 0, 0.032],
                 [0, -0.26, 0, 0.026],
               ],
-              '#d8efff',
+              '#3a74c0',
               IC,
             ),
           ],
@@ -629,8 +629,8 @@ export const isvette: Model = {
             )
               .rotateX(-0.22)
               .rotateY(a),
-            i % 2 ? '#9cccf2' : '#c8e6ff',
-            { ...IC, emis: 0.1 },
+            i % 2 ? '#182a5c' : '#24407e',
+            { pat: PAT.CLOTH },
           ),
         ],
       ];
