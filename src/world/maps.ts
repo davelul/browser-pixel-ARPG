@@ -4,7 +4,7 @@ import { merge, part, PAT, roughen } from '../engine/util';
 import type { Kit } from './kit';
 import { V } from './kit';
 import type { TerrainDef } from './terrain';
-import { buildTown } from './town';
+import { buildTown, POND } from './town';
 
 export type MapId = 'town' | 'sol' | 'sopp' | 'grav' | 'gloed' | 'avgrunn';
 type C3 = [number, number, number];
@@ -77,8 +77,8 @@ export const MAPS: Record<MapId, MapDef> = {
     waves: 0,
     foes: [],
     colour: '#ffcf7a',
-    terrain: { seed: 3, arena: 14.5, basins: [], rough: 0.35, rise: 1.0 },
-    grass: 7000,
+    terrain: { seed: 3, arena: 21, basins: [[POND[0], POND[1], POND[2], POND[3], 0.3, -Math.PI / 4]], rough: 0.3, rise: 0.5 },
+    grass: 15000,
     ambient: 'town',
     music: 0,
     look: {
@@ -87,7 +87,7 @@ export const MAPS: Record<MapId, MapDef> = {
       hi: [0.2, 0.25, 0.46],
       lo: [0.12, 0.12, 0.2],
       fog: [0.07, 0.085, 0.16],
-      fogR: [19, 36, 0.9],
+      fogR: [24, 42, 0.9],
       sky: ['#3a3f6a', '#d89a6a'],
       env: ['#141526', '#c79a86'],
       grass: GRASS.sol,
