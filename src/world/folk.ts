@@ -431,9 +431,10 @@ function bones(d: Dress): Bone[] {
     ],
   ];
   const leg = (): [G[], G[]] => [
-    [part(cyl(0.082, 0.07, 0.4, 8, [0, -0.19, 0]), pants, C)],
+    // a skirt hides everything above the boots
+    d.skirt ? [] : [part(cyl(0.082, 0.07, 0.4, 8, [0, -0.19, 0]), pants, C)],
     [
-      part(cyl(0.068, 0.06, 0.2, 8, [0, -0.09, 0]), pants, C),
+      ...(d.skirt ? [] : [part(cyl(0.068, 0.06, 0.2, 8, [0, -0.09, 0]), pants, C)]),
       part(cyl(0.075, 0.068, 0.24, 8, [0, -0.26, 0]), boots, HIDE),
       part(torus(0.076, 0.016, [0, 0, 0], 9).rotateX(1.57).translate(0, -0.15, 0), dark(boots, 0.7)),
       part(ball(0.08, [0, -0.37, 0.045], [0.9, 0.62, 1.55]), boots, HIDE),

@@ -16,7 +16,7 @@ import { MAPS, MISSIONS, type MapId } from '../world/maps';
 import { Prop } from '../world/props';
 import { heightAt, waterDepth } from '../world/terrain';
 import { TownLife } from '../world/life';
-import { POND, SPOTS, type Spot } from '../world/town';
+import { SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
 import { Cine } from './cine';
 import { Control } from './control';
@@ -1334,16 +1334,11 @@ export class Game {
       p.dispose();
       return false;
     });
-    // the pond is the only water in town, so the mirrored picture is drawn only near it
-    if (this.life) this.pipe.reflect = Math.hypot(this.pipe.target.x - POND[0], this.pipe.target.z - POND[1]) < 17;
-    this.life?.update(
-      dt,
-      me.pos,
-      this.near?.spot?.id ?? null,
-      this.pipe.target,
-      { x: this.pipe.cam.right, y: this.pipe.cam.top },
-      this.mode === 'town' && !locked,
-    );
+    if (this.life) {
+      const half = { x: this.pipe.cam.right, y: this.pipe.cam.top };
+      this.life.update(dt, me.pos, this.near?.spot?.id ?? null, this.pipe.target, half, this.mode === 'town' && !locked);
+      this.pipe.reflect = this.life.wet(this.pipe.target, half);
+    }
     this.map.update(dt);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
     this.passives(dt);
