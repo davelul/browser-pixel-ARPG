@@ -1830,6 +1830,8 @@ img {
   color: #f4ecd8;
 }
 .det.talent {
+  /* Above the "eller" signs in the tree that scrolls behind it. */
+  z-index: 2;
   position: sticky;
   bottom: -2px;
   min-height: 92px;
