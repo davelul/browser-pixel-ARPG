@@ -75,6 +75,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/engine`: rendering. Scenen tegnes i lav oppløsning, og kameraet låses til hele piksler. Så kommer konturer, lysstråler gjennom skyggekartet, bloom og fargegradering før bildet skaleres opp.
 - `src/world`: de fem kartene og tingene bossgåtene bruker. Byen ligger i `town.ts` (plan, steder og roller), `buildings.ts`, `decor.ts`, `folk.ts` (innbyggere og dyr) og `life.ts` (det de gjør).
 - `src/entities`: heltene med synlig utstyr, monstrene, bossene og hvordan de går i stykker.
+  Monstrene ligger i `monsters/`: `sculpt.ts` smelter enkle former sammen til én hud med innbakte skygger, og hver type lages én gang når kartet lastes.
 - `src/combat`: evnene, treff, synergier og varslede angrep fra fiendene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WATER_Y } from '../engine/globals';
-import { angDiff, clamp, damp, rnd, smooth } from '../engine/util';
+import { angDiff, clamp, damp, rnd } from '../engine/util';
 import type { Haz } from '../combat/hazards';
 import type { Fx } from '../fx/fx';
 import { heightAt, waterDepth } from '../world/terrain';
@@ -162,8 +162,9 @@ export class Enemy {
       (affix ? 3.4 : 1);
     this.pos.set(x, heightAt(x, z), z);
     this.last.copy(this.pos);
-    this.body = d.jelly ? new Jelly(...d.jelly, !!d.boss) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
+    this.body = d.jelly ? new Jelly(kind, ...d.jelly) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
     this.body.mesh.position.copy(this.pos);
+    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.9, d.h);
   }
   get dmg() {
     return this.def.dmg * (1.15 + (this.lvl - 1) * 0.15) * (this.affix ? 1.3 : 1);
@@ -266,8 +267,13 @@ export class Enemy {
     this.mv += (clamp(sp / Math.max(1, this.def.speed), 0, 1.2) - this.mv) * damp(10, dt);
     this.walk += Math.min(sp, 9) * dt * (0.62 / Math.max(0.35, this.def.h * this.scale * 0.55));
     this.airK += ((this.y > 0.05 ? 1 : 0) - this.airK) * damp(18, dt);
-    const wind = this.at < this.wd ? smooth(0, this.wd, this.at) : 0,
-      hit = this.at >= this.wd && this.wd > 0.02 ? Math.exp(-(this.at - this.wd) * 5.5) : 0,
+    // Draw back, hold, then swing so that the blow lands exactly when the damage does
+    const sw = Math.min(0.085, this.wd * 0.25),
+      go = this.wd - sw,
+      k = clamp((this.at - go) / sw, 0, 1),
+      blow = this.wd > 0.06,
+      wind = !blow ? 0 : this.at < go ? 1 - (1 - this.at / go) ** 2.6 : 1 - k * k,
+      hit = !blow || this.at < go ? 0 : k < 1 ? k * k : Math.exp(-Math.max(0, this.at - this.wd - 0.07) * 6),
       m: Motion = {
         t: this.combat ? this.seed : this.time,
         walk: this.walk,
@@ -276,6 +282,7 @@ export class Enemy {
         hit,
         an: this.stun > 0 && this.def.boss ? 'stun' : this.an,
         at: this.at,
+        wd: this.wd,
         seed: this.seed,
         air: this.airK,
       };
@@ -289,7 +296,7 @@ export class Enemy {
     f.z += ((this.shock > 0 ? 0.7 : 0) - f.z) * near;
     f.w += (this.ghost - f.w) * damp(7, dt);
     this.body.shield(this.shield > 0 ? 1 : 0);
-    this.body.update(dt, m, this.vy, this.def.jelly ? this.r : this.scale, this.attacking > 0 ? 1 : 0);
+    this.body.update(dt, m, this.vy, this.def.jelly ? this.r : this.scale, this.attacking > 0 || this.kind === 'king' ? 1 : 0);
     M.visible = !(this.hidden && this.ghost > 0.98);
   }
 

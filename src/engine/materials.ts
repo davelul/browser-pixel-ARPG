@@ -25,14 +25,21 @@ export const solidUniforms = () => ({
   uCut: { value: 0 },
   /** burn, freeze, shock, ghost */
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** Coloured light along the silhouette, for monsters. */
+  uRim: { value: new THREE.Color(0, 0, 0) },
+  /** Size of the warts on a toadstool cap. */
+  uDot: { value: 1 },
 });
 export type SolidU = ReturnType<typeof solidUniforms>;
 export const solidMat = (u = solidUniforms()) => mk(S.solidVert, S.solidFrag, u);
 export const depthMat = mk(S.solidVert, S.depthFrag);
 /** Solid material whose parts follow a palette of bone matrices. */
 export const boneMats = (u: SolidU, bones: THREE.Matrix4[]) => {
+  // A few fixed sizes, so that most monsters share one compiled program
+  const n = [16, 32, 48, 64].find((q) => q >= bones.length) ?? bones.length;
+  bones = [...bones, ...Array.from({ length: n - bones.length }, () => new THREE.Matrix4())];
   const b = { uBones: { value: bones } },
-    d = { defines: { BONES: bones.length } };
+    d = { defines: { BONES: n } };
   return { mat: mk(S.solidVert, S.solidFrag, { ...u, ...b }, d), dep: mk(S.solidVert, S.depthFrag, b, d) };
 };
 export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
@@ -73,6 +80,10 @@ export const slimeUniforms = () => ({
   uPhase: { value: 0 },
   uShield: { value: 0 },
   uWob: { value: 0.03 },
+  /** Which slime it is, for what floats inside. */
+  uSort: { value: 0 },
+  uMouth: { value: 0 },
+  uRim: { value: new THREE.Color(0, 0, 0) },
   uLean: { value: new THREE.Vector2() },
   uInv: { value: new THREE.Matrix4() },
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
