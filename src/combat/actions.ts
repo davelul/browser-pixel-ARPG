@@ -1323,8 +1323,11 @@ const doom: Move = function* (h, g, a) {
   u.uFlash.value = 0.42;
   const m = new THREE.Mesh(pieceGeo('sword', h.gear.sword, 'knight'), mat);
   m.layers.set(LAYER.REFLECT);
-  m.scale.set(11, 6.5, 11);
-  m.rotation.set(Math.PI, 0.78, 0);
+  m.scale.set(8.5, 6.5, 8.5);
+  // Axes and hammers are built longer below the grip than swords, so measure how deep the head should go.
+  m.geometry.computeBoundingBox();
+  const rest = m.geometry.boundingBox!.max.y * 6.5 - 1.1;
+  m.rotation.set(Math.PI, -0.78, 0);
   m.position.set(p.x, 26, p.z);
   g.fx.loose(m);
   yield* until(h, 0.62, () => {
@@ -1346,9 +1349,9 @@ const doom: Move = function* (h, g, a) {
     }
   });
   yield* until(h, 0.16, (t) => {
-    m.position.y = p.y + 4.4 + (1 - Math.min(1, t / 0.16)) * 20;
+    m.position.y = p.y + rest + (1 - Math.min(1, t / 0.16)) * 20;
   });
-  m.position.y = p.y + 4.4;
+  m.position.y = p.y + rest;
   const glow = g.fx.beam(new THREE.Color(1.8, 1.2, 0.4));
   glow.position.copy(p);
   let gt = 0;

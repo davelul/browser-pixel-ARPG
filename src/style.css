@@ -451,6 +451,8 @@ img {
   box-shadow: 0 0 0 3px #08070b;
 }
 #quick {
+  /* Above titles and notes: it is a button, and it does not stay long. */
+  z-index: 1;
   position: absolute;
   left: 50%;
   bottom: calc(var(--b, 0px) + 176px);
@@ -2073,14 +2075,14 @@ img {
     top: 160px;
   }
   #style {
-    top: 31%;
+    top: 232px;
     width: 120px;
   }
   #style b {
     font-size: 48px;
   }
   #streak {
-    top: 43%;
+    top: 338px;
   }
   .touch #say {
     bottom: calc(var(--s) * 3.4 + 92px);
