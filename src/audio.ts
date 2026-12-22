@@ -67,6 +67,7 @@ interface Scene {
 
 export class Sound {
   private c?: AudioContext;
+  private low?: OfflineAudioContext;
   private fx!: GainNode;
   private mus!: GainNode;
   private amb!: GainNode;
@@ -95,7 +96,7 @@ export class Sound {
   /** Where the listener stands. Sounds with a place are panned and fade from here. */
   ear = { x: 0, z: 0 };
 
-  constructor() {
+  constructor(private lean = false) {
     // Safari only counts the end of a touch as a gesture, others the start. Any of them will do.
     const go = () => this.unlock();
     for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, go, { capture: true, passive: true });
@@ -190,10 +191,17 @@ export class Sound {
     this.raw.delete(n); // decoding empties it, and the browser cache keeps the file
     if (!b) return null;
     try {
-      return await this.c!.decodeAudioData(b);
+      return await (this.lean ? this.small() : this.c!).decodeAudioData(b);
     } catch {
       return null;
     }
+  }
+  /**
+   * Decoded sound is the largest thing the game keeps in memory, and phones close pages that use too much. The files
+   * hold next to nothing above 16 kHz, so a phone keeps them at 32 kHz instead of 48.
+   */
+  private small() {
+    return (this.low ??= new OfflineAudioContext(2, 1, 32000));
   }
   /** Decoders shift MP3 by different amounts. The click at 0.1 s tells by how much. */
   private async sheet(i: number, n: string) {
@@ -223,16 +231,23 @@ export class Sound {
     if (old) {
       this.to(old.out, 0, 0.45);
       if (old.amb) this.to(old.amb.g, 0, 0.45);
-      setTimeout(() => {
-        for (const l of [...Object.values(old.stems), old.amb]) {
-          l?.s.stop();
-          l?.s.disconnect();
-          l?.g.disconnect();
-        }
-        old.out.disconnect();
-      }, 2600);
+      setTimeout(
+        () => {
+          for (const l of [...Object.values(old.stems), old.amb]) {
+            l?.s.stop();
+            l?.s.disconnect();
+            l?.g.disconnect();
+          }
+          old.stems = {};
+          old.amb = undefined;
+          old.out.disconnect();
+        },
+        this.lean ? 1500 : 2600,
+      );
     }
-    void this.fill(S);
+    // A phone lets go of the old music before it unpacks the new.
+    if (old && this.lean) setTimeout(() => this.cur === S && void this.fill(S), 1600);
+    else void this.fill(S);
   }
   private async fill(S: Scene) {
     const c = this.c!,

@@ -83,6 +83,8 @@ const GRAV = 14,
 let nextId = 1;
 export const ANIMS = ['', 'squash', 'atk', 'cast', 'stun', 'up', 'down', 'toll', 'charge', 'shut', 'roar', 'dive'];
 
+/** How much an affix makes a monster grow. */
+const BIG = 1.32;
 export class Enemy {
   id = nextId++;
   body: Body;
@@ -161,12 +163,12 @@ export class Enemy {
     x: number,
     z: number,
     public lvl: number,
-    n: number,
+    readonly n: number,
     scale = 1,
     public affix: Affix = '',
   ) {
     const d = (this.def = ENEMIES[kind]),
-      el = affix ? 1.32 : 1;
+      el = affix ? BIG : 1;
     this.scale = scale * el;
     this.r = d.r * this.scale;
     this.max = this.hp =
@@ -179,6 +181,10 @@ export class Enemy {
     this.body = d.jelly ? new Jelly(kind, ...d.jelly) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
     this.body.mesh.position.copy(this.pos);
     if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7, d.h);
+  }
+  /** The size it was asked for, before an affix made it bigger. */
+  get size() {
+    return this.scale / (this.affix ? BIG : 1);
   }
   get dmg() {
     // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.

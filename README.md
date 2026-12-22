@@ -72,6 +72,8 @@ Hver helt har sju familier av utstyr, fra skrot og nattøy til Solgarde og Stjer
 
 Spillerne kobles direkte sammen med WebRTC gjennom PeerJS. Den som åpner rommet er vert: maskinen styrer monstrene, mens hver spiller styrer sin egen helt og får sin egen loot. PeerJS sin gratis romtjeneste brukes bare til å finne hverandre. Med `?peer=vert:port` kan du bruke en egen.
 
+Man kan bli med når som helst, også midt i et oppdrag. Verten sender da kartet og alt som har skjedd på turen (`story` i `game.ts`), så ny tilstand som varer utover et øyeblikk må legges til der. Faller en gjest ut, prøver spillet å koble til igjen i 30 sekunder. Lastes siden på nytt, går den rett tilbake til samme rom.
+
 For å prøve co-op lokalt: kjør `npm run room` og `npm run dev`, og åpne spillet med `?peer=127.0.0.1:9100` i to faner.
 
 ## Utvikling
@@ -111,4 +113,5 @@ En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn',
 - Korte effekter hentes fra `Fx` (`disc`, `beam`, `laser`) og leveres tilbake med `fx.drop()`. Ikke lag nye materialer eller ny geometri per treff.
 - Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
 - Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
+- Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz, og musikken fra forrige sted slippes før den neste pakkes ut.
 - I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

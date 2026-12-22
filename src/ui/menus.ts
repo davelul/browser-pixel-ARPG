@@ -427,7 +427,11 @@ export class Menus {
   /** The town has loaded after a mission. */
   arrived(id: MapId) {
     if (this.entering && id === 'town') this.welcome();
-    else if (this.cur) this.close(true);
+    else {
+      // Someone who joins a team on the road never sees the town first
+      this.entering = false;
+      if (this.cur) this.close(true);
+    }
     this.sync();
     if (id === 'town' && this.res && this.g.mode === 'town') {
       this.shown = 0;
@@ -483,6 +487,14 @@ export class Menus {
       .slice(0, 4);
     this.open('coop', true);
     if (!this.g.save.seen.hero) this.open('pick', true);
+  }
+
+  /** The page was loaded again in the middle of a game with friends: straight back to them. */
+  rejoin(code: string, now: boolean) {
+    this.invite(code);
+    if (!now || this.cur !== 'coop') return;
+    this.wait = 'join';
+    void this.net.join(code, true);
   }
 
   // ---- actions

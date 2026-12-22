@@ -164,8 +164,9 @@ export class Game {
   private kickV = new THREE.Vector2();
   private punch = 0;
   private punched = 0;
-  private pending: { id: MapId; tier: number; n: number } | null = null;
+  private pending: { id: MapId; tier: number; n: number; re?: boolean } | null = null;
   private backlog: Ev[] = [];
+  private keepT = 10;
   private streak = 0;
   private streakT = 0;
   private styleT = 0;
@@ -516,7 +517,7 @@ export class Game {
         this.restart(e.i);
         break;
       case 'boss':
-        this.bossIntro(find(e.id)!);
+        this.bossIntro(find(e.id)!, e.q);
         break;
       case 'bossdead':
         this.bossOutro(V(e.x, heightAt(e.x, e.z), e.z));
@@ -536,8 +537,19 @@ export class Game {
         break;
       }
       case 'map': {
-        this.pending = { id: e.id, tier: e.tier, n: 0 };
+        this.pending = { id: e.id, tier: e.tier, n: 0, re: e.re };
         this.onEvent('loading', MAPS[e.id]);
+        break;
+      }
+      case 'put': {
+        const h = hero(e.p);
+        this.cine.stop();
+        if (this.run) this.run.t = Math.max(this.run.t, e.s);
+        if (h) {
+          h.place(e.x, e.z);
+          h.inv = 3;
+          this.puffAt(h.pos, [2.4, 1.7, 0.7]);
+        }
         break;
       }
       case 'prop': {
@@ -682,8 +694,54 @@ export class Game {
   travel(id: MapId, tier = 0) {
     if (this.isHost && !this.pending) this.emit({ t: 'map', id, tier, seed: 1 });
   }
-  private loadMap(id: MapId, tier: number) {
-    if (this.run && this.mode === 'run') this.finish();
+  /** On the way to another place. */
+  get busy() {
+    return !!this.pending;
+  }
+  /** Where the team is, for someone who joins now. */
+  whereabouts(): Extract<Ev, { t: 'map' }> {
+    const q = this.pending;
+    if (q) return { t: 'map', id: q.id, tier: q.tier, seed: 1 };
+    return this.mode === 'run'
+      ? { t: 'map', id: this.map.def.id, tier: this.tier, seed: 1, re: true }
+      : { t: 'map', id: 'town', tier: 0, seed: 1 };
+  }
+  /** A free spot next to someone who is standing, for a hero who joins along the way. */
+  beside() {
+    const h = [...this.heroes.values()].find((o) => o.alive) ?? this.me;
+    return this.map.freeSpot(0.6, 1, 2.5, h.pos.x, h.pos.z);
+  }
+  /** What has happened on this trip so far, told again to a hero who joins along the way. */
+  story(p: number, at: { x: number; z: number }): Ev[] {
+    if (this.pending || this.mode !== 'run') return [];
+    const q = this.quest,
+      out: Ev[] = this.props.filter((o) => !o.gone).map((o) => ({ t: 'prop', id: o.id, k: o.kind, x: o.pos.x, z: o.pos.z, s: o.s }));
+    q.sides.forEach((s, i) => s && out.push({ t: 'side', i, s: s - 1 }));
+    out.push({ t: 'zone', i: q.i, s: q.s });
+    if (this.wave) out.push({ t: 'wave', n: this.wave, of: this.waveMax, cursed: this.host.cursed });
+    for (const e of this.enemies)
+      if (!e.dead)
+        out.push({
+          t: 'spawn',
+          id: e.id,
+          k: e.kind,
+          x: e.pos.x,
+          z: e.pos.z,
+          l: e.lvl,
+          s: e.size,
+          a: e.affix,
+          n: e.n,
+          nd: e.nodrop,
+        });
+    out.push({ t: 'put', p, x: at.x, z: at.z, s: this.run?.t ?? 0 });
+    if (this.bossE) out.push({ t: 'boss', id: this.bossE.id, q: true });
+    if (this.won) out.push({ t: 'win' });
+    return out;
+  }
+  private loadMap(id: MapId, tier: number, re = false) {
+    // Coming back to the trip we fell out of: carry on with it instead of settling up.
+    const kept = re && this.mode === 'run' && this.run?.map === id && !this.run.won ? this.run : null;
+    if (this.run && this.mode === 'run' && !kept) this.finish();
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
     this.bossE = null;
@@ -763,7 +821,7 @@ export class Game {
       this.host.phase = 'off';
       this.life = new TownLife(this.scene, this.map, this.fx, this.snd, this.mobile, this.save.unlocked);
     } else if (id !== 'title') {
-      this.run = {
+      this.run = kept ?? {
         map: id,
         tier,
         t: 0,
@@ -928,7 +986,7 @@ export class Game {
       () => this.onEvent('say', { t: d.story, c: '#e8dfc8' }),
     );
   }
-  private bossIntro(e: Enemy) {
+  private bossIntro(e: Enemy, quiet = false) {
     if (!e) return;
     const d = this.map.def,
       p = V(e.pos.x, 1.4, e.pos.z);
@@ -946,7 +1004,7 @@ export class Game {
     e.body.mesh.visible = false;
     this.snd.play('horn', 1, 0.6);
     this.snd.boss = true;
-    if (this.quick) {
+    if (this.quick || quiet) {
       e.body.mesh.visible = true;
       this.onEvent('boss', d);
       return;
@@ -1626,7 +1684,7 @@ export class Game {
       if (++this.pending.n > 2 && this.pipe.fade >= 1) {
         const q = this.pending;
         this.pending = null;
-        this.loadMap(q.id, q.tier);
+        this.loadMap(q.id, q.tier, q.re);
         const b = this.backlog;
         this.backlog = [];
         b.forEach((e) => this.apply(e));
@@ -1696,6 +1754,11 @@ export class Game {
     }
     this.map.update(dt, this.fx, this.pipe.target);
     if (this.run && this.mode === 'run' && !this.won) this.run.t += dt;
+    // Phones may throw a page away without warning. At most this much is lost.
+    if (this.mode === 'run' && (this.keepT -= dt) <= 0) {
+      this.keepT = 10;
+      store(this.save);
+    }
     this.passives(dt);
     this.look();
     this.light();
