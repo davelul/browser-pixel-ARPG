@@ -934,17 +934,19 @@ export class Game {
     this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
     // The same order on every machine, so nobody comes out on top of somebody else
-    [...this.heroes.values()].sort((a, b) => a.id - b.id).forEach((h, i) => {
-      const a = i * 1.57;
-      h.end();
-      h.alive = true;
-      h.place(
-        town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
-        town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
-        0.785,
-      );
-      h.inv = 0;
-    });
+    [...this.heroes.values()]
+      .sort((a, b) => a.id - b.id)
+      .forEach((h, i) => {
+        const a = i * 1.57;
+        h.end();
+        h.alive = true;
+        h.place(
+          town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
+          town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
+          0.785,
+        );
+        h.inv = 0;
+      });
     me.shield = 0;
     me.ult = town ? 0 : me.ult;
     me.phoenix = true;

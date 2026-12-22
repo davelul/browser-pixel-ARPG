@@ -63,8 +63,8 @@ void main(){
     if(g.x<=0.||g.y<=0.||g.x>=1.||g.y>=1.) continue;
     float f=floor(mod(uT*11.5+float(i)*3.,${COLS}.)); vec2 cell=vec2(${COLS}.,${ROWS}.); vec4 t=texture(uPic,(vec2(f,float(i))+clamp(g,.004,.996))/cell);
     if(t.a<.02) continue; vec3 b=pow(t.rgb/t.a,vec3(.52))*1.08;
-    float al=t.a,up=texture(uPic,(vec2(f,float(i))+clamp(g+(bend-(p-vec2(0.,.07)))*.05/max(r,.12),.004,.996))/cell).a;
-    b=b*(.62+.4*lit)+day*(1.-up)*.8; c=mix(c,b,al*H.w); }
+    float al=t.a,up=texture(uPic,(vec2(f,float(i))+clamp(g+(bend-(p-vec2(0.,.07)))*.03/max(r,.12),.004,.996))/cell).a;
+    b=b*(.62+.4*lit)+day*(1.-up)*.6; c=mix(c,b,al*H.w); }
   c=c/(1.+max(vec3(0.),c-.72)*.75);
   c=mix(c,mix(lit,vec3(1.,.96,.88),.55)*1.15,min(1.,rim*.95));
   float al=max(seen,min(1.,rim)); o=vec4(min(c,1.)*al,al*mix(1.,.55,1.-seen)); }`;
