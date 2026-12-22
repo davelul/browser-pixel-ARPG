@@ -61,6 +61,7 @@ export const PAT = {
   PLASTER: 9,
   BRICK: 10,
   DYED: 11,
+  CRYSTAL: 60,
   BONE: 12,
   MAGMA: 13,
   FUNGUS: 14,

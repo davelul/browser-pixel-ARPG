@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rnd } from '../engine/util';
 import { DISC, SHAPE } from '../fx/fx';
+import { ORB } from '../fx/orbs';
 import type { Ev } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
@@ -149,6 +150,7 @@ const MIX: Record<FuseId, Mix> = {
     g.snd.play('slam', 0.8);
     for (let i = 0; i < 3; i++) g.combat.later(i * 0.09, () => g.fx.chunks.ring(p, 1 + i * 1.3, 6 + i * 4, 1.9 - i * 0.35));
     g.combat.boom(p, 3.4, 'ice', 1.2);
+    g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 3.8, col: [0.9, 2.3, 3.4], life: 0.5, k: 1.2 });
     g.combat.blast(h, p.x, p.z, 4, hit({ el: 'ice', kb: 5, up: 5, po: 5, stop: 0.08, shake: 10, st: { chill: 1.6 } }));
   },
   stasis(g, h, p, hit) {
@@ -179,6 +181,7 @@ const MIX: Record<FuseId, Mix> = {
   },
   singular(g, h, p, hit) {
     g.snd.play('bubble', 1, 0.45);
+    g.fx.disc(DISC.SWIRL, p, 5.5, 1.1, col(1.6, 0.8, 3.2));
     pulse(
       g,
       1.1,
@@ -195,8 +198,7 @@ const MIX: Record<FuseId, Mix> = {
         );
       },
       () => {
-        g.fx.parts.add({ x: p.x, y: p.y + 1, z: p.z, life: 0.06, s0: 1.9, s1: 1.7, shape: SHAPE.GLOW, r: 0.8, g: 0.35, b: 1.5 });
-        g.fx.parts.add({ x: p.x, y: p.y + 1, z: p.z, life: 0.06, s0: 0.8, s1: 0.8, shape: SHAPE.PUFF, add: 0, r: 0.01, g: 0, b: 0.02 });
+        g.fx.orbs.keep(p, { kind: ORB.VOID, x: p.x, y: p.y + 1.1, z: p.z, size: 1.7, col: [1.6, 0.7, 3.2], k: 1.2 });
       },
     );
     g.combat.later(1.12, () => {
@@ -224,6 +226,7 @@ export function fuseCast(g: Game, h: Hero, e: FuseEv) {
     k = 1 + Math.max(0, e.n - 1) * 0.25;
   g.pop(p, F.name.toUpperCase() + '!', F.col, 1.5);
   g.snd.play('syn', 0.9);
+  g.fx.disc(DISC.RAYS, p, 4.5, 0.45, new THREE.Color(F.col).multiplyScalar(2.4));
   if (g.me === h) {
     const b = g.char.book,
       had = b[e.k] ?? 0;
