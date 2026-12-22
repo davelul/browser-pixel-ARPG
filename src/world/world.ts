@@ -27,6 +27,8 @@ export class GameMap {
   lamps: Lamp[];
   table: ReturnType<typeof lampTable>;
   smokes: THREE.Vector3[];
+  lawns: Kit['lawns'];
+  houses: Kit['houses'];
   R: number;
   grass: Grass | null = null;
   solid: SolidU = solidUniforms();
@@ -72,6 +74,8 @@ export class GameMap {
     this.lamps = kit.lamps;
     this.table = lampTable(this.lamps, mapSize());
     this.smokes = kit.smokes;
+    this.lawns = kit.lawns;
+    this.houses = kit.houses;
     if (def.grass)
       this.grass = new Grass(
         this.group,

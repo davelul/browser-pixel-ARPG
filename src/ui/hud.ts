@@ -2,7 +2,7 @@ import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
-import { ABILITIES, spent } from '../game/data';
+import { ABILITIES } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
@@ -15,6 +15,7 @@ import { GOAL } from '../world/zones';
 import { Chart, guide } from './chart';
 import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
+import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
@@ -32,6 +33,7 @@ export class Hud {
   private bubbles = new Map<Hero, { t: number; txt: string }>();
   private rdy: Record<string, number> = {};
   private chart = new Chart();
+  private way: Wayfinder;
   /** Middle and radius of the round map. */
   private spot = { x: 0, y: 0, r: 0 };
   /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
@@ -39,6 +41,7 @@ export class Hud {
   private blank = false;
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
+    this.way = new Wayfinder(g);
     $('#menuBtn').innerHTML = img('gear');
     $('#bagBtn').innerHTML = img('bag');
     $('#chatBtn').innerHTML = img('chat');
@@ -516,6 +519,7 @@ export class Hud {
           x.fillRect(q.x - 26 + i * 11, q.y, 8, 4);
         }
       }
+      if (g.mode !== 'town') this.way.hide();
       if (g.mode === 'run') {
         this.goal(S);
         this.arrows(S);
@@ -523,7 +527,7 @@ export class Hud {
           this.chart.draw(x, g, this.spot.x, this.spot.y, this.spot.r);
         }
       } else {
-        this.signs(S);
+        this.way.draw(x, S, this.spot, (t, a, b, z, c) => this.text(t, a, b, z, c), dt);
         this.barks(S);
       }
     }
@@ -535,54 +539,6 @@ export class Hud {
     }
     x.globalAlpha = 1;
   }
-  /** Names over the people and places in town, and a mark where something is waiting for you. */
-  private signs(S: number) {
-    const g = this.g,
-      x = this.x,
-      q = this.tmp,
-      W = innerWidth,
-      H = innerHeight,
-      c = g.char,
-      free = c.lvl - 1 - spent(g.save.cls, c.talents),
-      hop = Math.abs(Math.sin(performance.now() / 260)) * 6;
-    for (const s of SPOTS) {
-      const at = s.npc ?? s,
-        first = s.id === 'portal' && !g.save.unlocked && g.near?.spot !== s,
-        mark = first || (s.id === 'mentor' && free > 0);
-      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 5.4 : s.id === 'mirror' ? 3.6 : 2.7, z: at.z } as never, q);
-      const near = g.near?.spot === s,
-        out = q.x < 40 || q.x > W - 40 || q.y < 40 || q.y > H - 40;
-      if (!out) {
-        this.text(s.name, q.x, q.y, S * (near ? 1 : 0.82), near ? '#ffe08a' : '#f4ecd8');
-        if (near || Math.hypot(at.x - g.me.pos.x, at.z - g.me.pos.z) < 6) this.text(s.sub, q.x, q.y + S * 0.72, S * 0.62, '#d8c8a0');
-        if (mark) this.text('!', q.x, q.y - S * 1.1 - hop, S * 1.7, '#ffd86a');
-      } else if (first) {
-        const cx = W / 2,
-          cy = H / 2,
-          a = Math.atan2(q.y - cy, q.x - cx),
-          k = Math.min((W / 2 - 60) / Math.abs(Math.cos(a) || 1e-3), (H / 2 - 70) / Math.abs(Math.sin(a) || 1e-3)) - hop,
-          X = cx + Math.cos(a) * k,
-          Y = cy + Math.sin(a) * k;
-        x.save();
-        x.translate(X, Y);
-        x.rotate(a);
-        for (const [col, m] of [
-          ['#08070b', 1.35],
-          ['#ffd86a', 1],
-        ] as const) {
-          x.fillStyle = col;
-          x.beginPath();
-          x.moveTo(S * 0.9 * m, 0);
-          x.lineTo(-S * 0.5 * m, S * 0.75 * m);
-          x.lineTo(-S * 0.2 * m, 0);
-          x.lineTo(-S * 0.5 * m, -S * 0.75 * m);
-          x.fill();
-        }
-        x.restore();
-        this.text(s.name, X + (X < cx ? S * 3 : -S * 3), Y + S * 1.5, S * 0.85, '#ffe08a');
-      }
-    }
-  }
   /** What the townspeople say as you pass. */
   private barks(S: number) {
     const x = this.x,
@@ -591,7 +547,8 @@ export class Hud {
       // keepers have their name overhead, so the words go above it
       const named = SPOTS.some((s) => s.npc?.x === b.at.x && s.npc.z === b.at.z);
       this.g.pipe.toScreen({ x: b.at.x, y: b.at.y + (named ? 2.7 : 2.2), z: b.at.z } as never, q);
-      if (named) q.y -= S * 1.5;
+      if (named) q.y -= S * 3.4;
+      else if (this.way.signsAt.some((s) => Math.abs(s.x - q.x) < S * 7 && Math.abs(s.y - q.y) < S * 2.2)) continue;
       x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
       x.font = `600 ${Math.round(S * 0.8)}px ${FONT}`;
       const w = x.measureText(b.txt).width + 20,
@@ -608,7 +565,6 @@ export class Hud {
     }
     x.globalAlpha = 1;
   }
-  /** Point to friends, bosses and the last few enemies outside the view. */
   /** What to do here, written on the thing itself: a meter over the lantern, a mark over every nest. */
   private goal(S: number) {
     const g = this.g,
