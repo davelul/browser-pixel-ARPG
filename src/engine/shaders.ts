@@ -52,7 +52,8 @@ float shadowAt(vec3 p){
   vec3 m=textureLod(uSoft,c.xy,0.).rgb; if(m.r>=0.&&m.r<.0004) return 1.;
   float far=1.,w=0.;
   if(m.r>.01){ float z=m.g/m.r,d=(c.z-.5)*89.-z;
-    if(d>.05){ float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d); far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.)); w=smoothstep(.7,3.4,(v+d*d)/d); if(w>.99) return far; } }
+    if(d>.05){ float v=max(m.b/m.r-z*z,.03),q=v/(v+d*d); far=1.-m.r*(1.-clamp((q-.1)/.9,0.,1.)); far=smoothstep(.34,.96,far); // firmer than a plain blur, so leaves still draw patterns
+      w=smoothstep(.7,3.4,(v+d*d)/d); if(w>.99) return far; } }
   float o=uShadowPx*.75;
   float near=(texture(uShadowMap,c+vec3(o,o,0))+texture(uShadowMap,c+vec3(-o,o,0))+texture(uShadowMap,c+vec3(o,-o,0))+texture(uShadowMap,c+vec3(-o,-o,0)))*.25;
   return mix(near,far,w);
@@ -64,7 +65,8 @@ float shadowAt(vec3 p){
 vec4 bounceAt(vec3 P,out vec4 lv){
   lv=vec4(1); if(uGIOn<.5||uClipY>-50.) return vec4(0,0,0,1);
   vec2 u=(uGIMat*vec4(P,1.)).xy*.5+.5; if(u.x<0.||u.y<0.||u.x>1.||u.y>1.) return vec4(0,0,0,1);
-  lv=mix(lv,textureLod(uLV,u,0.),uLS); return textureLod(uGI,u,0.);
+  if(uLS.x+uLS.y+uLS.z+uLS.w>0.) lv=mix(lv,textureLod(uLV,u,0.),uLS);
+  return textureLod(uGI,u,0.);
 }
 vec3 envCol(vec3 R){
   float tree=noise(vec2(atan(R.z,R.x)*5.,R.y*3.))*.45;
