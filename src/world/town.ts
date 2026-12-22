@@ -1,16 +1,40 @@
 import * as THREE from 'three';
 import { merge, part, PAT } from '../engine/util';
-import { ball, box, BRICK, bust, CLOTH, cyl, Frame, GOLD, GOODS, hang, house, IRON, PLANK, SIGN, STONE, torus } from './buildings';
+import {
+  ball,
+  box,
+  BRICK,
+  bust,
+  CLOTH,
+  cyl,
+  detail,
+  Frame,
+  GOLD,
+  GOODS,
+  hang,
+  house,
+  IRON,
+  lathe,
+  PLANK,
+  SIGN,
+  spire,
+  STONE,
+  tiles,
+  torus,
+} from './buildings';
 import {
   banner,
   barrel,
   bed,
   bench,
   boat,
+  cityTree,
   crate,
   fountain,
   grandLamp,
+  haul,
   hay,
+  lamp,
   lights,
   parapet,
   pier,
@@ -41,18 +65,18 @@ export interface Spot {
 }
 /** Everything the hero can walk up to and use. */
 export const SPOTS: Spot[] = [
-  { id: 'portal', name: 'Oppdragsporten', sub: 'Dra på oppdrag', verb: 'Velg oppdrag', x: -10.9, z: -10.9, r: 2.6 },
+  { id: 'portal', name: 'Oppdragsporten', sub: 'Dra på oppdrag', verb: 'Velg oppdrag', x: -11.1, z: -11.1, r: 2.6 },
   {
     id: 'smith',
     name: 'Smeden Brage',
     sub: 'Sverd og sliping',
     verb: 'Handle hos smeden',
-    x: -12.3,
-    z: -2.6,
+    x: -11.6,
+    z: -3.8,
     r: 2,
     npc: {
-      x: -14.2,
-      z: -2.6,
+      x: -13.5,
+      z: -3.8,
       face: 1.57,
       act: 'hammer',
       look: {
@@ -76,12 +100,12 @@ export const SPOTS: Spot[] = [
     name: 'Rustningsmaker Sigrun',
     sub: 'Hjelmer og plater',
     verb: 'Se på rustninger',
-    x: -12.6,
-    z: 3.7,
+    x: -10.9,
+    z: 2.0,
     r: 1.9,
     npc: {
-      x: -13.7,
-      z: 3.9,
+      x: -11.9,
+      z: 2.2,
       face: 1.4,
       act: 'talk',
       look: {
@@ -107,12 +131,12 @@ export const SPOTS: Spot[] = [
     name: 'Skredder Liv',
     sub: 'Klær, kapper og støvler',
     verb: 'Se på klær',
-    x: -12.0,
-    z: 8.9,
+    x: -10.5,
+    z: 6.7,
     r: 1.9,
     npc: {
-      x: -13.1,
-      z: 9.1,
+      x: -11.6,
+      z: 6.9,
       face: 1.5,
       act: 'talk',
       look: {
@@ -133,12 +157,12 @@ export const SPOTS: Spot[] = [
     name: 'Stavmaker Eir',
     sub: 'Staver og tryllevåpen',
     verb: 'Se på staver',
-    x: 0.7,
-    z: -12.7,
+    x: -1.0,
+    z: -11.3,
     r: 1.9,
     npc: {
-      x: 0.6,
-      z: -13.8,
+      x: -1.1,
+      z: -12.4,
       face: 0.1,
       act: 'idle',
       look: {
@@ -160,12 +184,12 @@ export const SPOTS: Spot[] = [
     name: 'Gullsmed Alva',
     sub: 'Ringer og smykker',
     verb: 'Se på smykker',
-    x: 6.5,
-    z: -12.3,
+    x: 4.4,
+    z: -11.1,
     r: 1.9,
     npc: {
-      x: 6.6,
-      z: -13.4,
+      x: 4.5,
+      z: -12.2,
       face: 0.1,
       act: 'work',
       look: {
@@ -190,12 +214,12 @@ export const SPOTS: Spot[] = [
     name: 'Urtekona Marit',
     sub: 'Drikker og urter',
     verb: 'Kjøp urter og drikker',
-    x: 11.4,
-    z: -10.2,
+    x: 8.6,
+    z: -10.9,
     r: 1.9,
     npc: {
-      x: 12.5,
-      z: -10.7,
+      x: 9.7,
+      z: -11.7,
       face: 0.2,
       act: 'work',
       look: {
@@ -221,14 +245,14 @@ export const SPOTS: Spot[] = [
   {
     id: 'trader',
     name: 'Kremmer Falk',
-    sub: 'Sjeldne funn langveisfra',
+    sub: 'Kjøper materialer, selger sjeldne funn',
     verb: 'Se hva kremmeren har',
-    x: 15.3,
-    z: 8.9,
+    x: 11.0,
+    z: 7.4,
     r: 2,
     npc: {
-      x: 14.2,
-      z: 9.2,
+      x: 10.2,
+      z: 6.5,
       face: 0.7,
       act: 'talk',
       look: {
@@ -244,7 +268,12 @@ export const SPOTS: Spot[] = [
         sash: '#e8b648',
         belly: 0.12,
       },
-      greet: ['I dag her, i morgen langt vekk!', 'Spør ikke hvor det kommer fra.', 'Sjeldent? Unikt! Nesten ubrukt!'],
+      greet: [
+        'Skinn, malm, slim på glass. Jeg kjøper alt.',
+        'Tøm sekken på bordet, så veier vi.',
+        'Spør ikke hvor det kommer fra. Det gjør ikke jeg heller.',
+        'Sjeldent? Unikt! Nesten ubrukt!',
+      ],
     },
   },
   {
@@ -252,12 +281,12 @@ export const SPOTS: Spot[] = [
     name: 'Runemester Ylva',
     sub: 'Evner',
     verb: 'Lær evner',
-    x: -5.8,
-    z: -12.5,
+    x: -6.4,
+    z: -11.8,
     r: 2,
     npc: {
-      x: -5.9,
-      z: -13.7,
+      x: -6.5,
+      z: -13.0,
       face: 0.1,
       act: 'cast',
       look: {
@@ -280,11 +309,11 @@ export const SPOTS: Spot[] = [
     sub: 'Talenter',
     verb: 'Sett talenter',
     x: -8.7,
-    z: 11.0,
+    z: 9.7,
     r: 1.9,
     npc: {
       x: -9.9,
-      z: 11.5,
+      z: 10.2,
       face: 1.3,
       act: 'talk',
       look: {
@@ -306,12 +335,12 @@ export const SPOTS: Spot[] = [
     name: 'Kroa Den siste lykt',
     sub: 'Spill sammen',
     verb: 'Finn medspillere',
-    x: 14.6,
-    z: 0.2,
+    x: 12.9,
+    z: -9.4,
     r: 2,
     npc: {
-      x: 15.2,
-      z: -0.9,
+      x: 13.6,
+      z: -10.3,
       face: -0.2,
       act: 'idle',
       look: {
@@ -328,30 +357,31 @@ export const SPOTS: Spot[] = [
       greet: ['Sett deg! Første krus er på huset.', 'Ingen bør gå ut i mørket alene.', 'Suppen er varm. Hva den er, vet jeg ikke.'],
     },
   },
-  { id: 'mirror', name: 'Speilet', sub: 'Bytt helt', verb: 'Bytt helt', x: 8.7, z: -5.6, r: 1.6 },
+  { id: 'mirror', name: 'Speilet', sub: 'Bytt helt', verb: 'Bytt helt', x: 3.1, z: 10.6, r: 1.6 },
 ];
 
 /** Walking network: crossroads and which of them are joined. */
 export const PATHS: { x: number; z: number; to: number[] }[] = [
-  { x: 8.0, z: 0.4, to: [1, 7, 8] }, // 0 square, east
-  { x: 5.4, z: 5.2, to: [0, 2] }, // 1 south-east
-  { x: 0, z: 7.8, to: [1, 3, 11] }, // 2 south
-  { x: -6.6, z: 5.8, to: [2, 4, 12, 13] }, // 3 south-west
-  { x: -8.5, z: 0, to: [3, 5, 14] }, // 4 west
-  { x: -6.5, z: -6.3, to: [4, 6, 15] }, // 5 north-west
-  { x: 0, z: -8.7, to: [5, 7, 16] }, // 6 north
-  { x: 5.4, z: -7.9, to: [6, 0, 17] }, // 7 north-east
-  { x: 11.4, z: 1.2, to: [0, 9, 17] }, // 8 tavern street
-  { x: 12.0, z: 4.6, to: [8, 10] }, // 9 above the wagon
-  { x: 8.3, z: 11.0, to: [9, 11] }, // 10 market, street side
-  { x: 1.4, z: 13.4, to: [2, 10] }, // 11 by the pond
-  { x: -7.4, z: 8.6, to: [3, 13] }, // 12 training yard
-  { x: -11.0, z: 6.4, to: [3, 12, 14] }, // 13 tailor's corner
-  { x: -11.4, z: 0.6, to: [4, 13, 18] }, // 14 craftsmen's street
-  { x: -9.4, z: -9.4, to: [5, 16, 18] }, // 15 the gate
-  { x: -2.6, z: -11.7, to: [6, 15, 17] }, // 16 rune street
-  { x: 9.4, z: -10.4, to: [7, 16, 8] }, // 17 herb corner
-  { x: -12.0, z: -6.4, to: [14, 15] }, // 18 by the smithy
+  { x: 7.8, z: 0.6, to: [1, 7, 8] }, // 0 square, east
+  { x: 5.5, z: 5.7, to: [0, 2, 9] }, // 1 south-east
+  { x: 0, z: 7.6, to: [1, 3, 11] }, // 2 south
+  { x: -6.2, z: 5.2, to: [2, 4, 12, 13] }, // 3 south-west
+  { x: -7.9, z: 0, to: [3, 5, 14] }, // 4 west
+  { x: -6.2, z: -6.0, to: [4, 6, 15] }, // 5 north-west
+  { x: 0.4, z: -8.5, to: [5, 7, 16] }, // 6 north
+  { x: 5.2, z: -6.4, to: [6, 0, 17] }, // 7 north-east
+  { x: 11.2, z: -3.5, to: [0, 10] }, // 8 between the market rows
+  { x: 4.2, z: 9.2, to: [1, 11] }, // 9 past the mirror
+  { x: 15.6, z: -7.9, to: [8, 18] }, // 10 the far end of the market
+  { x: 1.4, z: 13.6, to: [2, 9] }, // 11 by the pond
+  { x: -6.6, z: 8.8, to: [3, 13] }, // 12 training yard
+  { x: -9.6, z: 7.4, to: [3, 12, 14] }, // 13 tailor's corner
+  { x: -10.2, z: 0.2, to: [4, 13, 19] }, // 14 craftsmen's street
+  { x: -9.2, z: -9.2, to: [5, 16, 19] }, // 15 the gate
+  { x: -3.6, z: -10.6, to: [6, 15, 17] }, // 16 rune street
+  { x: 6.4, z: -10.2, to: [7, 16, 18] }, // 17 herb corner
+  { x: 11.0, z: -9.6, to: [17, 10] }, // 18 below the tavern
+  { x: -9.8, z: -6.9, to: [14, 15] }, // 19 by the smithy
 ];
 /** Centre and half axes of the pond, lying across the view. */
 export const POND: [number, number, number, number] = [9.8, 16.4, 5.0, 2.7];
@@ -409,14 +439,14 @@ const GUARD: Dress = {
 };
 export const CAST: Role[] = [
   // the gate
-  { look: GUARD, act: 'guard', x: -9.6, z: -13.6, face: 0.9, fixed: true, lines: LINES.guard },
-  { look: { ...GUARD, beard: '#6a3a22' }, act: 'guard', x: -13.6, z: -9.6, face: 0.7, fixed: true, lines: LINES.guard },
+  { look: GUARD, act: 'guard', x: -9.9, z: -13.9, face: 0.9, fixed: true, lines: LINES.guard },
+  { look: { ...GUARD, beard: '#6a3a22' }, act: 'guard', x: -13.9, z: -9.9, face: 0.7, fixed: true, lines: LINES.guard },
   // stall keepers
   {
     look: { top: '#d8c8a0', trim: '#a83a3a', pants: '#5a4a38', apron: '#a84a3a', hat: 'straw', hatC: '#d8b060', beard: '#8a5a34' },
     act: 'talk',
-    x: 10.42,
-    z: 5.0,
+    x: 9.82,
+    z: -5.52,
     face: 0.785,
     fixed: true,
     lines: ['Epler! Nesten uten mark!', 'Plommer fra sørsiden av muren!', 'Tre for prisen av fire!'],
@@ -433,8 +463,8 @@ export const CAST: Role[] = [
       belly: 0.2,
     },
     act: 'work',
-    x: 7.42,
-    z: 8.0,
+    x: 12.32,
+    z: -8.02,
     face: 0.785,
     fixed: true,
     lines: ['Rett fra ovnen!', 'Ta et rundstykke, du ser tynn ut.', 'Brød først. Drager etterpå.'],
@@ -451,8 +481,8 @@ export const CAST: Role[] = [
       hair: '#c8c0b4',
     },
     act: 'talk',
-    x: 4.42,
-    z: 11.0,
+    x: 14.32,
+    z: -2.12,
     face: 0.785,
     fixed: true,
     lines: ['Fersk fisk! Den blunket nettopp!', 'Ikke spør hva slags fisk.', 'Dammen gir, dammen tar.'],
@@ -460,9 +490,9 @@ export const CAST: Role[] = [
   {
     look: { top: '#7a9a5a', trim: '#f0dcb0', skirt: '#c86a8a', apron: '#f0e4d0', hat: 'flowers', hair: '#c87a3a', style: 'long' },
     act: 'talk',
-    x: 10.95,
-    z: -8.3,
-    face: 0.35,
+    x: 16.92,
+    z: -4.72,
+    face: 0.785,
     fixed: true,
     lines: ['En blomst til den du savner?', 'Roser som tåler måneskinn!', 'De lukter bedre enn helter flest.'],
   },
@@ -516,8 +546,8 @@ export const CAST: Role[] = [
   {
     look: { top: '#b8a070', trim: '#7a4a2a', pants: '#5a4a3a', hair: '#7a4a2a', style: 'short', item: 'sword', size: 0.96 },
     act: 'spar',
-    x: -6.6,
-    z: 14.1,
+    x: -8.5,
+    z: 13.1,
     face: 1.57,
     fixed: true,
     lines: ['Au!', 'Den talte ikke!'],
@@ -525,8 +555,8 @@ export const CAST: Role[] = [
   {
     look: { top: '#8a9ab0', trim: '#3a4a6a', pants: '#4a4a54', hair: '#2a2024', style: 'tail', item: 'sword', size: 0.96, skin: '#b87a54' },
     act: 'spar',
-    x: -5.35,
-    z: 14.1,
+    x: -7.25,
+    z: 13.1,
     face: -1.57,
     fixed: true,
     lines: ['Opp med garden!', 'En gang til!'],
@@ -535,8 +565,8 @@ export const CAST: Role[] = [
   {
     look: { top: '#8a4a3a', trim: '#d8c080', pants: '#4a3a30', beard: '#d8803a', style: 'bald', item: 'mug', belly: 0.3 },
     act: 'drink',
-    x: 16.15,
-    z: 2.2,
+    x: 15.899999999999999,
+    z: -8.9,
     face: 1.57,
     fixed: true,
     lines: LINES.drink,
@@ -544,8 +574,8 @@ export const CAST: Role[] = [
   {
     look: { top: '#4a6a5a', trim: '#e8dcc0', pants: '#4a4038', hair: '#4a3020', style: 'short', item: 'mug' },
     act: 'drink',
-    x: 18.15,
-    z: 2.2,
+    x: 17.9,
+    z: -8.9,
     face: -1.57,
     fixed: true,
     lines: LINES.drink,
@@ -553,8 +583,8 @@ export const CAST: Role[] = [
   {
     look: { top: '#6a4a8a', trim: '#e8b648', skirt: '#4a3468', hair: '#c84a2a', style: 'long', item: 'mug' },
     act: 'drink',
-    x: 17.15,
-    z: 1.2,
+    x: 16.9,
+    z: -9.9,
     face: 0,
     fixed: true,
     lines: LINES.drink,
@@ -562,9 +592,9 @@ export const CAST: Role[] = [
   {
     look: { top: '#5a5a64', trim: '#a8b0c0', pants: '#3a3438', cape: '#3a3a44', hat: 'hood', hatC: '#4a4a56', item: 'mug' },
     act: 'drink',
-    x: 12.25,
-    z: -2.3,
-    face: 0.9,
+    x: 18.8,
+    z: -7.2,
+    face: 0,
     fixed: true,
     lines: ['…', 'Du så meg ikke.', 'Det finnes en sjette port. Spør ikke meg.'],
   },
@@ -581,8 +611,8 @@ export const CAST: Role[] = [
       item: 'cloth',
     },
     act: 'hang',
-    x: -12.75,
-    z: 6.35,
+    x: -11.25,
+    z: 4.15,
     face: -1.57,
     fixed: true,
     lines: ['Tørker aldri i denne tåka.', 'Tolv skjorter, og alle er brune.'],
@@ -599,8 +629,8 @@ export const CAST: Role[] = [
       item: 'broom',
     },
     act: 'sweep',
-    x: -2.6,
-    z: -9.2,
+    x: -2.2,
+    z: -8.9,
     face: 0.8,
     fixed: true,
     lines: ['Løv. Alltid løv. Hvor kommer det fra?', 'Tørk av bena, helt.'],
@@ -628,8 +658,8 @@ export const CAST: Role[] = [
       size: 0.92,
     },
     act: 'read',
-    x: -3.55,
-    z: -13.5,
+    x: -4.0,
+    z: -12.7,
     face: 0.4,
     fixed: true,
     lines: ['… og så tre dråper månelys.', 'Ylva sier jeg får trylle når jeg er femten.'],
@@ -679,6 +709,7 @@ export function buildTown(k: Kit, R: number) {
   const I = IRON,
     P = PLANK,
     S = STONE;
+  detail.fine = !k.mobile;
   const shop = (id: string, door: number, win: number, width: number, awning: [string, string], board: string) => ({
     door,
     win,
@@ -691,23 +722,24 @@ export function buildTown(k: Kit, R: number) {
   // ---- lawns, beds and sand, read by the ground shader and the grass
   k.lawns.push(
     [-3.6, 12.6, 3.1, 1],
-    [-7.6, 14.0, 2.3, 2],
+    [-8.0, 12.9, 2.5, 2],
     [9.8, 16.4, 7.0, 1],
     [-17.4, 13.4, 2.4, 1],
-    [15.6, -10.2, 2.2, 1],
+    [17.6, 3.6, 4.6, 1],
     [0, 19.4, 4.6, 1],
     [18.6, 11.0, 3.2, 1],
-    [-15.4, -14.6, 1.5, 1],
+    [-16.4, -15.6, 1.7, 1],
+    [14.6, 3.2, 2.4, 1],
   );
 
   // ================================================== craftsmen's street, on the left
-  const smith = house(k, -17.0, -6.6, Math.PI / 2, {
-    w: 4.8,
+  const smith = house(k, -16.4, -7.1, Math.PI / 2, {
+    w: 4.5,
     d: 4.4,
     h: 4.6,
-    wall: '#8a7a70',
-    roof: '#4a4e5a',
-    brick: true,
+    wall: '#c4b49c',
+    stone: '#8a7a74',
+    roof: '#5a6070',
     lit: 1,
     dormer: 1,
     shop: shop('smith', 1.4, -0.75, 2.2, ['#5a5f6a', '#c8843a'], '#5a3a28'),
@@ -724,12 +756,13 @@ export function buildTown(k: Kit, R: number) {
   );
   smith.block(0.3, 3.5, 0.36);
 
-  const armor = house(k, -17.4, 3.4, Math.PI / 2, {
+  const armor = house(k, -15.6, 1.7, Math.PI / 2, {
     w: 4.8,
     d: 4.2,
     h: 4.8,
     wall: '#c8b898',
-    roof: '#3f5674',
+    roof: '#4a6a8e',
+    stone: '#7e8492',
     lit: 1,
     dormer: 2,
     shop: shop('armor', 1.35, -0.75, 2.3, ['#a8323a', '#e8dcc0'], '#2f4a6a'),
@@ -742,12 +775,12 @@ export function buildTown(k: Kit, R: number) {
     armor.block(lx, 2.75, 0.32);
   }
 
-  const tailor = house(k, -16.8, 9.2, Math.PI / 2, {
+  const tailor = house(k, -15.3, 7.0, Math.PI / 2, {
     w: 4.4,
     d: 4.0,
     h: 4.6,
     wall: '#dcc8b8',
-    roof: '#7a3a54',
+    roof: '#94506a',
     beam: '#5a3428',
     lit: 1,
     dormer: 1,
@@ -758,56 +791,60 @@ export function buildTown(k: Kit, R: number) {
   tailor.block(2.35, 2.6, 0.25);
   // cloth drying between the two houses
   {
-    const a: Q = [-15.2, 6.5],
+    const a: Q = [-13.7, 4.4],
       cols = ['#c85a7a', '#e8dcc0', '#5a8ab0', '#d8a040', '#7a9a5a'];
-    for (const x of [-15.9, -13.3]) pole(k, x, a[1], 2.3);
-    k.add(part(box(2.6, 0.02, 0.02), '#c8b890'), -14.6, a[1], { y: 2.1 });
-    cols.forEach((c, i) =>
-      k.add(
-        hang(merge([0, 1, 2, 3].map((j) => part(box(0.42, 0.2, 0.025, [0, -0.1 - j * 0.2, 0]), c, CLOTH))), 0, 1.6),
-        -15.65 + i * 0.5,
-        a[1],
-        { y: 2.1 },
-      ),
-    );
+    for (const x of [-14.0, -11.75]) pole(k, x, a[1], 2.3);
+    k.add(part(box(2.25, 0.02, 0.02), '#c8b890'), -12.88, a[1], { y: 2.1 });
+    cols.forEach((c, i) => {
+      // shirts and sheets, creased where the pegs hold them
+      const g = new THREE.PlaneGeometry(0.38, 0.8, 6, 6),
+        p = g.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const t = 0.5 - p.getY(j) / 0.8;
+        p.setZ(j, Math.sin(p.getX(j) * 15 + i) * 0.04 * t);
+        p.setY(j, p.getY(j) - 0.4 - Math.sin((p.getX(j) / 0.38 + 0.5) * Math.PI) * 0.05 * (1 - t));
+      }
+      g.computeVertexNormals();
+      k.add(hang(part(g, c, CLOTH), 0, 1.3), -13.72 + i * 0.42, a[1], { y: 2.1 });
+    });
     k.add(
       merge([
         part(cyl(0.3, 0.24, 0.26, 10, [0, 0.13, 0]), '#a8804a', CLOTH),
         part(ball(0.24, [0, 0.26, 0], [1, 0.5, 1]), '#e8dcc0', CLOTH),
       ]),
-      -12.7,
-      5.75,
+      -11.0,
+      3.5,
     );
-    k.block(-12.7, 5.75, 0.3);
+    k.block(-11.0, 3.5, 0.3);
   }
 
   // ================================================== the training yard and its hall
-  const hall = house(k, -13.2, 15.6, 0.9, { w: 4.4, d: 3.4, h: 3.2, wall: '#c8b89a', roof: '#4a6a4a', door: 0, lit: 1 });
+  const hall = house(k, -13.6, 14.0, 0.9, { w: 4.4, d: 3.4, h: 3.2, wall: '#c8b89a', roof: '#5f8560', door: 0, lit: 1 });
   hall.add([part(box(1.2, 1.2, 0.1, [0, 0, 0]), '#4a3020', P), ...SIGN.mentor().map((g) => g.translate(0, 0, 0.09))], 1.35, 1.86, {
     y: 2.45,
     s: 0.8,
   });
   for (const [x, z] of [
-    [-9.0, 14.9],
-    [-7.6, 16.2],
-    [-5.6, 16.4],
+    [-10.3, 14.6],
+    [-8.9, 15.6],
+    [-7.2, 15.9],
   ] as Q[])
-    dummy(k, x, z, Math.atan2(-6.6 - x, 13.6 - z));
-  target(k, -10.6, 13.2, 1.9);
+    dummy(k, x, z, Math.atan2(-7.6 - x, 12.4 - z));
+  target(k, -11.1, 12.1, 1.7);
   k.fence(-9.6, 16.8, -7.9, 17.9);
   k.fence(-7.4, 18.0, -5.0, 18.3);
-  rack(k, -11.0, 10.0, 2.0);
-  hay(k, -4.2, 17.0, 0.9);
-  hay(k, -11.7, 12.3, 0.8, false);
+  rack(k, -11.4, 9.5, 1.57);
+  hay(k, -5.2, 16.8, 0.9);
+  hay(k, -12.0, 11.4, 0.8, false);
 
   // ================================================== rune street, along the top
   runeTower(k);
-  const staves = house(k, 0.1, -17.2, 0, {
+  const staves = house(k, -1.6, -15.8, 0, {
     w: 4.6,
     d: 4.0,
     h: 5.0,
     wall: '#8aa09a',
-    roof: '#2f5a5e',
+    roof: '#3f7a7c',
     beam: '#3a2a30',
     tall: 1.45,
     lit: 1,
@@ -836,14 +873,14 @@ export function buildTown(k: Kit, R: number) {
     2.55,
   );
   staves.block(2.25, 2.55, 0.3);
-  k.crystals(-2.7, -14.5, '#6ad0ff', [0.4, 1.2, 2.2], 5, 0.7);
+  k.crystals(-4.3, -14.6, '#6ad0ff', [0.4, 1.2, 2.2], 5, 0.7);
 
-  const jewel = house(k, 6.0, -16.7, 0, {
+  const jewel = house(k, 3.9, -15.5, 0, {
     w: 4.4,
     d: 3.8,
     h: 4.8,
     wall: '#cfc6d8',
-    roof: '#4a3f7a',
+    roof: '#65589a',
     beam: '#3a2f4a',
     lit: 1,
     dormer: 2,
@@ -856,45 +893,47 @@ export function buildTown(k: Kit, R: number) {
     jewel.block(lx, 2.45, 0.3);
   }
 
-  const herbs = house(k, 12.6, -13.6, -0.1, {
+  const herbs = house(k, 9.1, -15.2, 0, {
     w: 4.2,
     d: 3.6,
     h: 4.6,
     wall: '#c8c49a',
-    roof: '#5a6a34',
+    roof: '#76864a',
     beam: '#54402a',
     lit: 1,
     ivy: true,
     shop: shop('herbs', -1.25, 0.65, 2.0, ['#5a8a3a', '#f0e8c8'], '#3f5a2a'),
   });
-  bed(herbs, 3.3, 2.0, 1.5, 0.9, ['#a86ad0', '#e8e0f0']);
-  bed(herbs, 3.4, 3.7, 1.7, 0.9, ['#e8a030', '#d84a3a']);
-  bed(herbs, 3.5, 5.3, 1.5, 0.8, ['#5ab0e0', '#e85a8a']);
-  cauldron(k, 14.6, -9.9);
-  barrel(k, 10.05, -11.35);
+  bed(herbs, -2.55, 2.9, 0.8, 1.5, ['#a86ad0', '#e8e0f0']);
+  bed(herbs, 2.75, 2.6, 0.7, 1.3, ['#e8a030', '#d84a3a']);
+  cauldron(k, 7.6, -11.4);
+  barrel(k, 11.5, -11.4);
 
   // ================================================== tavern and terrace, on the right
-  const tav = house(k, 17.9, -3.9, -0.12, {
+  const tav = house(k, 15.6, -13.0, -0.1, {
     w: 5.6,
     d: 4.2,
     h: 4.4,
     wall: '#d8c49a',
-    roof: '#8a4434',
-    tall: 0.78,
+    roof: '#a8563c',
+    stone: '#8a7c70',
     lit: 1,
     dormer: 3,
     shop: shop('tavern', -1.5, 0.95, 2.4, ['#8a3a2a', '#e8c878'], '#6a2f24'),
   });
-  void tav;
-  table(k, 17.15, 2.2);
-  table(k, 13.0, -1.6);
-  barrel(k, 13.7, -3.6, 1.2);
-  barrel(k, 14.3, -4.0, 1.1);
-  barrel(k, 13.9, -4.4, 1.15);
+  // the terrace: tables under a string of lanterns, casks against the wall
+  table(k, 16.9, -8.9);
+  table(k, 18.8, -6.2);
+  tav.add(cask(), -2.35, 2.75, { ry: 0.2 });
+  tav.block(-2.35, 2.75, 0.6);
+  for (const [lx, lz, q] of [
+    [2.55, 2.7, 1.15],
+    [2.95, 3.25, 1.0],
+  ])
+    barrel(k, ...tav.at(lx, lz), q);
   for (const [x, z] of [
-    [15.0, 4.0],
-    [19.4, 1.0],
-    [11.6, -0.5],
+    [19.0, -8.6],
+    [15.2, -9.9],
   ] as Q[])
     pot(k, x, z, k.pick(['#e85a5a', '#e8b040', '#d87ab0']), 1.1);
 
@@ -914,13 +953,12 @@ export function buildTown(k: Kit, R: number) {
   const sq = new Frame(k, 0, 0, 0);
   bench(sq, -5.05, 4.15, 1.98);
   bench(sq, -4.2, -4.6, 0.785);
-  bench(sq, 2.6, 5.4, -2.6);
+  bench(sq, -1.9, 5.5, 2.9);
   for (const [x, z, a] of [
-    [-6.9, 2.6, 1.57],
-    [-6.9, -2.6, 1.57],
-    [2.9, -7.0, 0],
-    [-2.9, -6.9, 0],
-    [7.2, -3.4, 1.57],
+    [-6.0, 2.9, 1.57],
+    [-6.0, -2.9, 1.57],
+    [3.1, -6.0, 0],
+    [-3.1, -6.0, 0],
   ])
     bed(
       new Frame(k, x, z, a),
@@ -939,10 +977,10 @@ export function buildTown(k: Kit, R: number) {
   const PL: Q[] = [
     [-7.6, -4.4],
     [-4.4, -7.8],
-    [7.6, -7.6],
-    [8.4, 2.6],
+    [6.6, -7.8],
+    [9.4, 1.4],
     [-7.9, 4.4],
-    [3.0, 7.6],
+    [3.6, 7.9],
   ];
   PL.forEach(([x, z]) => pole(k, x, z, 3.5));
   for (const [a, b] of [
@@ -953,41 +991,91 @@ export function buildTown(k: Kit, R: number) {
     [5, 4],
   ])
     lights(k, [PL[a][0], 3.4, PL[a][1]], [PL[b][0], 3.4, PL[b][1]], 0.95);
-  lights(k, [PL[0][0], 3.4, PL[0][1]], [-14.4, 4.1, -5.2], 0.7);
-  lights(k, [PL[4][0], 3.4, PL[4][1]], [-15.1, 4.2, 5.2], 0.7);
-  lights(k, [PL[1][0], 3.4, PL[1][1]], [-1.6, 4.4, -15.0], 0.7);
-  lights(k, [PL[2][0], 3.4, PL[2][1]], [7.6, 4.2, -14.6], 0.7);
-  lights(k, [PL[3][0], 3.4, PL[3][1]], [15.8, 4.0, -1.6], 0.7);
+  lights(k, [PL[0][0], 3.4, PL[0][1]], [-13.4, 4.1, -5.9], 0.7);
+  lights(k, [PL[4][0], 3.4, PL[4][1]], [-13.1, 4.2, 3.6], 0.7);
+  lights(k, [PL[1][0], 3.4, PL[1][1]], [-3.6, 4.4, -13.4], 0.7);
+  lights(k, [PL[2][0], 3.4, PL[2][1]], [5.8, 4.2, -13.2], 0.7);
+  lights(k, [PL[2][0], 3.4, PL[2][1]], [13.2, 4.0, -10.6], 0.8);
+  lights(k, [PL[3][0], 3.4, PL[3][1]], [17.4, 3.6, -7.4], 1.1);
+  pole(k, 17.4, -7.4, 3.7);
 
   // ---- the mirror
   mirror(k);
 
   // ================================================== the market
-  const m = new Frame(k, 0, 0, Math.PI / 4),
-    row = (x: number, z: number): [number, number] => [(x - z) * Math.SQRT1_2, (x + z) * Math.SQRT1_2];
-  stall(m, ...row(9.1, 5.7), '#b8403a', 'fruit');
-  stall(m, ...row(6.1, 8.7), '#c89a3a', 'bread');
-  stall(m, ...row(3.1, 11.7), '#3a6a9a', 'fish');
-  stall(new Frame(k, 9.4, -8.1, 0.35), 0, 0, '#5a8a4a', 'flowers');
-  for (const [x, z, f] of [
-    [11.3, 4.0, '#d8402f'],
-    [7.5, 7.0, '#c8863a'],
-    [4.5, 10.2, '#8fb0c0'],
-  ] as const)
-    crate(k, x, z, 0.62, f);
-  sack(k, 7.3, 7.9, 1, '#e8dcc0');
-  sack(k, 4.9, 9.4, 0.9, '#c8a050');
-  barrel(k, 10.5, 5.35, 0.95, '#8ab83a');
-  barrel(k, 1.8, 12.4, 1.0, '#7a98b0');
-  const w = new Frame(k, 14.5, 6.5, Math.PI / 4);
+  // two rows face the viewer with a lane between them
+  const m = Math.PI / 4;
+  stall(new Frame(k, 8.6, -4.3, m), 0, 0, '#b8403a', 'fruit');
+  stall(new Frame(k, 11.1, -6.8, m), 0, 0, '#c89a3a', 'bread');
+  stall(new Frame(k, 13.1, -0.9, m), 0, 0, '#3a6a9a', 'fish');
+  stall(new Frame(k, 15.7, -3.5, m), 0, 0, '#5a8a4a', 'flowers');
+  crate(k, 7.3, -2.2, 0.62, '#d8402f', 0.9);
+  barrel(k, 6.9, -2.9, 0.95, '#8ab83a');
+  crate(k, 10.6, -5.2, 0.6, '#c8863a', 0.7);
+  sack(k, 9.6, -5.9, 1, '#e8dcc0');
+  barrel(k, 11.7, 0.5, 1.0, '#7a98b0');
+  crate(k, 15.0, -1.9, 0.6, '#8fb0c0', 0.8);
+  pot(k, 17.3, -2.6, '#e85a7a', 1.1);
+  pot(k, 17.8, -3.3, '#f0d060', 0.9);
+  // Falk buys what heroes carry home, close to where they arrive
+  const w = new Frame(k, 10.2, 3.9, m);
   wagon(w);
-  rug(w, 0, 2.6, 2.6, 1.7, '#8a2f3a', '#d9a441');
-  w.add(chest(), 1.35, 1.75, { ry: -0.3 });
-  w.block(1.35, 1.75, 0.4);
+  rug(w, 0.2, 2.5, 2.4, 1.5, '#8a2f3a', '#d9a441');
+  w.add(chest(), 1.5, 1.75, { ry: -0.3 });
+  w.block(1.5, 1.75, 0.4);
   w.block(3.2, 0.1, 0.7);
-  crate(k, 17.6, 6.2, 0.6);
-  crate(k, 18.3, 6.0, 0.5, '#c8a040');
-  hay(k, 18.3, 3.9, 0.7, false);
+  haul(new Frame(k, 7.95, 6.95, m));
+  for (const [lx, lz, q, f] of [
+    [-3.1, -0.5, 1.05, '#7a6a8a'],
+    [-3.7, -0.7, 0.95, '#b08a5a'],
+    [-2.6, -0.8, 0.9, '#6a7a4a'],
+  ] as const)
+    sack(k, ...w.at(lx, lz), q, f);
+  crate(k, ...w.at(-4.6, -0.4), 0.6, '#8a5ab0', 0.8);
+  hay(k, 14.0, 1.7, 0.7, false);
+
+  // ================================================== garden of the four beds, with a sundial
+  const gd = new Frame(k, 16.4, 4.2, m);
+  for (const a of [-1, 1])
+    for (const b of [-1, 1])
+      bed(
+        gd,
+        a * 1.35,
+        b * 1.1,
+        1.5,
+        0.9,
+        k.pick([
+          ['#e85a7a', '#f0e0e0'],
+          ['#e8b040', '#e87a3a'],
+          ['#8a6ad0', '#d8c8f0'],
+          ['#5ab0e0', '#e85a8a'],
+        ]),
+        true,
+      );
+  gd.add([
+    part(
+      lathe(
+        [
+          [0.42, 0],
+          [0.42, 0.1],
+          [0.3, 0.16],
+          [0.17, 0.3],
+          [0.15, 0.72],
+          [0.3, 0.82],
+          [0.34, 0.9],
+          [0, 0.9],
+        ],
+        14,
+      ),
+      '#98939a',
+      S,
+    ),
+    part(cyl(0.26, 0.26, 0.03, 16, [0, 0.91, 0]), '#d9a441', GOLD),
+    part(box(0.02, 0.24, 0.26, [0, 1.0, 0], [0.5, 0, 0]), '#d9a441', GOLD),
+  ]);
+  gd.block(0, 0, 0.4);
+  bench(gd, 0, -2.5);
+  bench(gd, -3.0, 0.2, 1.3);
 
   // ================================================== park, pond and gardens towards the viewer
   k.tree(-3.6, 12.6, 0.95, ['#c98a22', '#b8641c', '#d3a52c', '#a84a24'], 0);
@@ -1074,73 +1162,58 @@ export function buildTown(k: Kit, R: number) {
   bench(new Frame(k, -0.6, 15.4, 0.4), 0, 0);
   for (const [x, z] of [
     [2.4, 15.8],
-    [-6.6, 8.6],
-    [13.4, 11.4],
-    [11.0, 8.6],
-    [0.4, 10.4],
+    [-7.9, 7.6],
+    [13.6, 10.6],
+    [6.0, 10.6],
+    [-0.4, 10.2],
+    [13.0, -4.9],
+    [18.6, 0.9],
+    [12.6, 0.9],
   ] as Q[])
-    k.lanternPost(x, z);
+    lamp(k, x, z);
 
   // ================================================== greenery and clutter in the corners
-  for (const [x, z, s] of [
-    [-9.9, 0.0, 0.5],
-    [-3.4, -10.4, 0.45],
-  ]) {
-    k.tree(x, z, s, ['#4a8a2e', '#5c9430', '#3c7a2c'], 0.3);
-    k.add(
-      merge([
-        part(new THREE.CylinderGeometry(0.72, 0.8, 0.4, 10, 1, true).translate(0, 0.18, 0), '#77747a', BRICK),
-        part(torus(0.74, 0.07, [0, 0, 0], 14).rotateX(1.57).translate(0, 0.38, 0), '#8d8a94', S),
-        part(new THREE.CircleGeometry(0.72, 12).rotateX(-1.57).translate(0, 0.33, 0), '#3a2a1e', { pat: PAT.HIDE }),
-      ]),
-      x,
-      z,
-    );
-    k.block(x, z, 0.8);
-  }
+  for (const [x, z, h, r] of [
+    [-8.9, -1.6, 2.5, 1.05],
+    [6.9, 11.9, 2.1, 0.9],
+  ])
+    cityTree(k, x, z, h, ['#4a8a2e', '#5c9430', '#3c7a2c'], r);
   const FL = ['#e85a7a', '#e8b040', '#d8d0f0', '#e87a3a', '#9a6ad0'];
   for (const [x, z] of [
-    [-14.1, 1.0],
-    [-14.6, 6.0],
-    [-14.2, 11.5],
-    [-3.7, -14.7],
-    [3.0, -14.6],
-    [8.7, -14.2],
-    [-8.0, -14.9],
-    [15.3, 11.2],
-    [-8.4, 9.6],
-    [11.9, 3.4],
+    [-13.0, -1.0],
+    [-12.7, 4.9],
+    [-12.7, 9.0],
+    [-8.3, -13.2],
+    [1.3, -13.2],
+    [6.4, -13.0],
+    [-8.9, -14.2],
+    [14.4, 9.6],
     [2.4, 14.4],
+    [1.4, 9.2],
+    [4.4, 9.6],
   ] as Q[])
     pot(k, x, z, k.pick(FL), k.rnd(0.85, 1.15));
+  for (const [x, z, s] of [[1.5, -14.3, 0.9]]) barrel(k, x, z, s);
   for (const [x, z, s] of [
-    [-14.3, -9.4, 1.1],
-    [-14.9, -9.9, 1.0],
-    [3.3, -15.2, 0.9],
-    [-19.6, 0.4, 1.1],
-  ])
-    barrel(k, x, z, s);
-  for (const [x, z, s] of [
-    [-15.4, -9.6, 0.7],
-    [9.2, -14.9, 0.65],
-    [3.4, -14.3, 0.5],
+    [-13.0, -5.7, 0.55],
+    [6.5, -14.2, 0.6],
   ])
     crate(k, x, z, s);
-  sign(k, -6.9, -8.6, [
+  sign(k, -4.6, -9.3, [
     [0.8, '#7ac0e0'],
     [-0.4, '#c8a878'],
     [2.6, '#c8785a'],
   ]);
-  notice(k, -8.6, -7.0, 0.9);
+  notice(k, -8.8, -5.0, 0.95);
   coop(k);
-  handcart(k, -10.6, -3.6, 2.4);
+  handcart(k, 17.4, -0.6, 2.7);
 
   // ================================================== around the edge
   const front = (a: number) => a > -0.62 && a < 2.2;
   parapet(k, R + 0.45, -0.2, 2.02);
   for (let i = 0; i < 6; i++) {
     const a = 0.02 + i * 0.36;
-    k.lanternPost(Math.cos(a) * (R + 0.5), Math.sin(a) * (R + 0.5));
+    lamp(k, Math.cos(a) * (R + 0.5), Math.sin(a) * (R + 0.5), a + 0.6);
   }
   k.ring(
     56,
@@ -1159,16 +1232,16 @@ export function buildTown(k: Kit, R: number) {
     (x, z) => front(Math.atan2(z, x)) && x + z < 34,
   );
   // rows of homes climb away behind the shops
-  const roofs = ['#8a4434', '#7a3c34', '#4a5a72', '#6a4a3a', '#5a4a6a', '#3f5e58'],
+  const roofs = ['#9a5442', '#8a4c42', '#5a6c86', '#7a5a48', '#6c5c80', '#4f726c'],
     walls = ['#d8c8a4', '#cbb890', '#c8a884', '#b8b09a', '#d0b8a8', '#b8c0b8'];
   let n = 0;
   for (const [r, step, off] of [
-    [24.3, 0.2, 0],
-    [29.4, 0.18, 0.09],
+    [23.1, 0.205, 0],
+    [28.6, 0.185, 0.09],
   ])
     for (let a = 2.42 + off; a < 5.62; a += step) {
       const c = Math.abs(a - 3.927);
-      if (c < (r < 26 ? 0.27 : 0.22)) continue;
+      if (c < (r < 26 ? 0.28 : 0.22)) continue;
       const x = Math.cos(a) * r + k.rnd(-0.3, 0.3),
         z = Math.sin(a) * r + k.rnd(-0.3, 0.3),
         side = a < 3.927;
@@ -1182,6 +1255,7 @@ export function buildTown(k: Kit, R: number) {
         brick: n % 6 === 3,
         dormer: n % 3 === 0 ? 1 : 0,
         ivy: n % 4 === 1,
+        plain: r > 26,
       });
       n++;
     }
@@ -1195,7 +1269,7 @@ export function buildTown(k: Kit, R: number) {
     if (i % 4 === 2)
       g.push(
         part(cyl(1.9, 2.1, 9.6, 12, [0, 4.6, 0]), '#70728a', BRICK),
-        part(new THREE.ConeGeometry(2.5, 3.4, 12).translate(0, 11.1, 0), '#4a5a72', { pat: PAT.ROOF }),
+        spire(2.6, 3.8, '#5a6c86', 16).translate(0, 9.4, 0),
         part(box(0.5, 0.9, 0.1, [0, 7.4, 1.95]), '#ffb85a', { pat: PAT.WINDOW, emis: 2 }),
       );
     k.add(merge(g), x, z, { ry: -a + Math.PI / 2 });
@@ -1204,7 +1278,7 @@ export function buildTown(k: Kit, R: number) {
 
 // ------------------------------------------------------------------ landmarks
 function forge(k: Kit) {
-  const f = new Frame(k, -15.9, -1.9, Math.PI / 2),
+  const f = new Frame(k, -15.2, -3.1, Math.PI / 2),
     g: THREE.BufferGeometry[] = [
       // hearth and hood
       part(box(1.7, 0.95, 1.3, [0, 0.47, -0.2]), '#6a5a54', BRICK),
@@ -1232,11 +1306,16 @@ function forge(k: Kit) {
     [1.75, -1.3],
   ])
     g.push(part(box(0.16, z > 0 ? 2.7 : 3.4, 0.16, [x, z > 0 ? 1.35 : 1.7, z]), '#4a3020', PLANK));
+  g.push(part(box(3.7, 0.14, 0.14, [0, 2.68, 1.35]), '#4a3020', PLANK));
   g.push(
-    part(box(4.0, 0.12, 0.5, [0, 2.8, 1.5], [0.26, 0, 0]), '#4a4e5a', { pat: PAT.ROOF }),
-    part(box(3.7, 0.14, 0.14, [0, 2.68, 1.35]), '#4a3020', PLANK),
+    tiles(
+      (u, t, l) => [(u - 0.5) * 4.1, 2.68 + t * 0.95 - 0.08 * Math.sin(u * Math.PI) + l * 0.9, 1.75 - t * 3.3 + l * 0.3],
+      11,
+      6,
+      () => 13,
+      '#5a6070',
+    ),
   );
-  for (const s of [-1, 1]) g.push(part(box(1.25, 0.12, 3.1, [s * 1.35, 3.12, 0.1], [0.26, 0, 0]), '#4a4e5a', { pat: PAT.ROOF }));
   // tools on a rail
   for (let i = 0; i < 6; i++)
     g.push(
@@ -1258,11 +1337,11 @@ function forge(k: Kit) {
       part(new THREE.ConeGeometry(0.12, 0.42, 8).rotateZ(-1.57).translate(0.58, 0.72, 0), '#8a94a2', IRON),
       part(box(0.44, 0.035, 0.07, [-0.1, 0.82, 0.02], [0, 0.4, 0]), '#ff8a30', { emis: 2.2 }),
     ]),
-    -13.5,
-    -2.6,
+    -12.8,
+    -3.8,
     { ry: 1.57 },
   );
-  k.block(-13.5, -2.6, 0.48);
+  k.block(-12.8, -3.8, 0.48);
   // quenching trough, grindstone frame, coal
   k.add(
     merge([
@@ -1270,12 +1349,12 @@ function forge(k: Kit) {
       part(box(0.98, 0.04, 0.38, [0, 0.38, 0]), '#3f7a8a', { metal: 0.9 }),
       ...[-0.4, 0.4].map((x) => part(box(0.05, 0.44, 0.54, [x, 0.22, 0]), '#3a3e48', IRON)),
     ]),
-    -13.5,
-    -0.7,
-    { ry: 0.2 },
+    -12.8,
+    -2.2,
+    { ry: 1.45 },
   );
-  k.block(-13.7, -0.7, 0.35);
-  k.block(-13.2, -0.75, 0.35);
+  k.block(-12.8, -2.4, 0.35);
+  k.block(-12.8, -1.9, 0.35);
   k.add(
     merge(
       [-0.14, 0.14]
@@ -1286,19 +1365,19 @@ function forge(k: Kit) {
           ),
         ),
     ),
-    -13.55,
-    -5.15,
+    -12.6,
+    -5.6,
     { ry: 0.4 },
   );
-  k.block(-13.55, -5.15, 0.45);
+  k.block(-12.6, -5.6, 0.45);
   for (let i = 0; i < 14; i++)
     k.add(
       part(new THREE.IcosahedronGeometry(0.16).translate(0, 0.08 + (i % 3) * 0.09, 0), '#22202a', { flat: true, metal: 0.3 }),
-      -18.3 + k.rnd(-0.4, 0.4),
-      -0.1 + k.rnd(-0.35, 0.35),
+      -13.9 + k.rnd(-0.4, 0.4),
+      -1.0 + k.rnd(-0.35, 0.35),
       { ry: k.R() * 6 },
     );
-  k.block(-18.3, -0.1, 0.6);
+  k.block(-13.9, -1.0, 0.55);
 }
 function suit(c: string, t: string) {
   const M = GOLD;
@@ -1406,8 +1485,8 @@ function rack(k: Kit, x: number, z: number, ry: number) {
   k.block(x + 0.2, z - 0.4, 0.4);
 }
 function runeTower(k: Kit) {
-  const x = -6.4,
-    z = -17.0,
+  const x = -6.9,
+    z = -16.4,
     g: THREE.BufferGeometry[] = [],
     c = '#7f7a94',
     r8 = (a: number, b: number, h: number, y: number, col: string, o = BRICK) =>
@@ -1417,14 +1496,7 @@ function runeTower(k: Kit) {
   r8(2.1, 1.85, 0.4, 4.9, '#66627a', STONE);
   r8(1.62, 1.7, 2.6, 6.2, c);
   r8(1.95, 1.6, 0.35, 7.5, '#66627a', STONE);
-  const roof = new THREE.CylinderGeometry(0.02, 2.35, 4.2, 8, 7).rotateY(0.3927),
-    p = roof.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = (p.getY(i) + 2.1) / 4.2;
-    p.setX(i, p.getX(i) * (1 - Math.sin(t * 3.14) * 0.22) + t * t * 0.5);
-  }
-  roof.computeVertexNormals();
-  g.push(part(roof.translate(0, 9.7, 0), '#5a3a86', { pat: PAT.ROOF }), part(ball(0.16, [0.5, 11.9, 0]), '#d9a441', GOLD));
+  g.push(spire(2.4, 4.3, '#7450a8', 24, 24, 0.5).translate(0, 7.6, 0), part(ball(0.16, [0.5, 11.9, 0]), '#d9a441', GOLD));
   for (let i = 0; i < 8; i++) {
     const a = i * 0.785,
       s = Math.sin(a),
@@ -1478,7 +1550,7 @@ function runeTower(k: Kit) {
   k.add(merge(g), x, z);
   k.block(x, z, 2.1);
   k.lamp(x, 2.4, z + 2.8, 5.5, [1.3, 0.75, 2.4], 0.1);
-  k.crystals(-8.5, -15.6, '#b06aff', [1.2, 0.5, 2.3], 6, 0.9);
+  k.crystals(-9.2, -15.0, '#b06aff', [1.2, 0.5, 2.3], 6, 0.9);
   // telescope and star chart outside
   k.add(
     merge([
@@ -1495,11 +1567,11 @@ function runeTower(k: Kit) {
       part(cyl(0.09, 0.13, 1.1, 10, [0, 0, 0]).rotateX(0.9).translate(0, 1.2, 0), '#d9a441', GOLD),
       part(cyl(0.14, 0.14, 0.08, 10, [0, 0, 0]).rotateX(0.9).translate(0, 1.52, 0.4), '#3a2f4a'),
     ]),
-    -4.1,
-    -14.6,
+    -5.0,
+    -13.6,
     { ry: 0.6 },
   );
-  k.block(-4.1, -14.6, 0.45);
+  k.block(-5.0, -13.6, 0.4);
 }
 function cauldron(k: Kit, x: number, z: number) {
   k.add(
@@ -1537,42 +1609,125 @@ function cauldron(k: Kit, x: number, z: number) {
   k.lamp(x, 1.2, z + 0.3, 3.8, [0.7, 1.9, 0.7], 0.12);
 }
 function gate(k: Kit) {
-  const f = new Frame(k, -13, -13, Math.PI / 4);
-  // three broad steps
-  for (let i = 0; i < 3; i++) f.add(part(box(6.4 - i * 0.7, 0.14, 4.2 - i * 0.7, [0, 0.05 + i * 0.12, 0.3 - i * 0.2]), '#6d717e', STONE));
-  k.arch(-13, -13, 0.785, '#7ad0ff', '#7f8894', 1.5);
-  const g: THREE.BufferGeometry[] = [
-    // a still pane of light fills the arch
-    part(new THREE.CircleGeometry(1.35, 26).scale(1, 1.3, 1).translate(0, 2.35, 0.02), '#3a8ad0', { pat: PAT.RUNE, emis: 0.75 }),
-    part(torus(1.0, 0.05, [0, 2.4, 0.08], 26), '#bff0ff', { emis: 1.8 }),
-    part(torus(0.6, 0.035, [0, 2.4, 0.1], 22), '#bff0ff', { emis: 1.8 }),
-  ];
-  for (let i = 0; i < 6; i++)
+  const f = new Frame(k, -13.4, -13.4, Math.PI / 4);
+  const S = STONE,
+    cs = ['#7a8092', '#6c7284', '#868c9c', '#737a8c'],
+    g: THREE.BufferGeometry[] = [];
+  // three broad steps, each laid in slabs with a worn front edge
+  for (let i = 0; i < 3; i++) {
+    const w = 6.6 - i * 0.8,
+      d = 4.6 - i * 0.8,
+      y = 0.06 + i * 0.17,
+      z0 = 0.25 - i * 0.1,
+      n = 7 - i;
+    g.push(part(box(w - 0.5, 0.2, d - 0.5, [0, y, z0]), cs[1], S));
+    for (let q = 0; q < n; q++) {
+      const x = ((q + 0.5) / n - 0.5) * w;
+      g.push(part(box(w / n - 0.025, 0.2, 0.7, [x, y + k.R() * 0.015, z0 + d / 2 - 0.35]), k.pick(cs), S));
+    }
+    for (const e of [-1, 1])
+      for (let q = 0; q < 5; q++)
+        g.push(
+          part(box(0.7, 0.2, (d - 0.7) / 5 - 0.025, [e * (w / 2 - 0.35), y, z0 - d / 2 + ((q + 0.5) * (d - 0.7)) / 5]), k.pick(cs), S),
+        );
+  }
+  // runes set into the top step
+  for (let i = 0; i < 9; i++)
+    g.push(part(box(0.1, 0.03, 0.26, [-1.6 + i * 0.4, 0.51, 1.55], [0, (i % 3) * 0.5 - 0.5, 0]), '#7ad0ff', { pat: PAT.RUNE, emis: 1.5 }));
+  // the ring of the gate: carved stones round a disc of light
+  const cy = 2.75,
+    disc = part(new THREE.CircleGeometry(1.66, 36), '#3a9ae8', { pat: PAT.PORTAL }),
+    dp = disc.attributes.position,
+    dm = disc.attributes.aMat;
+  for (let i = 0; i < dp.count; i++) dm.setXY(i, dp.getX(i) / 1.66, dp.getY(i) / 1.66);
+  g.push(disc.translate(0, cy, 0.05));
+  for (let i = 0; i < 20; i++) {
+    const a = i * 0.31416 + 0.157,
+      big = i % 5 === 2;
     g.push(
       part(
-        box(0.05, 0.34, 0.04)
-          .translate(0, 0.8, 0)
-          .rotateZ(i * 1.047)
-          .translate(0, 2.4, 0.1),
-        '#dff8ff',
-        { emis: 1.8 },
+        box(0.58 + (big ? 0.12 : 0), 0.62, 0.72 + (big ? 0.12 : 0))
+          .translate(1.98, 0, 0)
+          .rotateZ(a)
+          .translate(0, cy, 0),
+        big ? '#9aa0b2' : k.pick(cs),
+        S,
+      ),
+      part(
+        box(0.24, 0.1, 0.05)
+          .translate(1.98, 0, big ? 0.43 : 0.37)
+          .rotateZ(a)
+          .translate(0, cy, 0),
+        '#7ad0ff',
+        { pat: PAT.RUNE, emis: 1.7 },
       ),
     );
-  // flanking pillars with fires
-  for (const s of [-1, 1])
+  }
+  g.push(
+    part(torus(1.69, 0.05, [0, cy, 0.3], 40), '#d9a441', GOLD),
+    part(torus(2.27, 0.05, [0, cy, 0.3], 40), '#d9a441', GOLD),
+    // keystone with the town's flame
+    part(box(0.62, 0.86, 0.92, [0, cy + 2.2, 0]), '#9aa0b2', S),
+    part(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.35, 0.5).translate(0, cy + 2.22, 0.48), '#ffd98a', { emis: 2.2, flat: true }),
+    part(torus(0.3, 0.035, [0, cy + 2.22, 0.48], 22), '#d9a441', GOLD),
+  );
+  // shoulders carry the ring, and a pair of columns with blue fire flanks it
+  for (const s of [-1, 1]) {
     g.push(
-      part(box(0.8, 0.4, 0.8, [s * 2.75, 0.5, 0.4]), '#6d717e', STONE),
-      part(cyl(0.27, 0.32, 2.2, 8, [s * 2.75, 1.7, 0.4]), '#7f8894', STONE),
-      part(box(0.72, 0.2, 0.72, [s * 2.75, 2.88, 0.4]), '#6d717e', STONE),
-      part(cyl(0.36, 0.2, 0.26, 10, [s * 2.75, 3.1, 0.4]), '#2b2e36', IRON),
-      part(new THREE.ConeGeometry(0.25, 0.62, 7).translate(s * 2.75, 3.48, 0.4), '#7ad0ff', { emis: 2.4 }),
-      ...[0, 1, 2].map((i) => part(box(0.12, 0.3, 0.05, [s * 2.75, 1.1 + i * 0.5, 0.7]), '#7ad0ff', { pat: PAT.RUNE, emis: 1.6 })),
+      part(box(0.9, 0.95, 1.0, [s * 1.75, 0.95, 0]), '#737a8c', S),
+      part(box(1.04, 0.14, 1.12, [s * 1.75, 1.46, 0]), '#9aa0b2', S),
+      part(box(0.9, 0.42, 0.9, [s * 2.85, 0.5, 0.5]), '#737a8c', S),
+      part(
+        lathe(
+          [
+            [0.4, 0.7],
+            [0.4, 0.8],
+            [0.3, 0.88],
+            [0.34, 0.98],
+            [0.27, 1.06],
+            [0.24, 2.7],
+            [0.3, 2.76],
+            [0.26, 2.84],
+            [0.42, 3.0],
+            [0.42, 3.1],
+          ],
+          14,
+        ).translate(s * 2.85, 0, 0.5),
+        '#868c9c',
+        S,
+      ),
+      part(
+        lathe(
+          [
+            [0.1, 3.1],
+            [0.16, 3.16],
+            [0.38, 3.36],
+            [0.4, 3.42],
+          ],
+          14,
+        ).translate(s * 2.85, 0, 0.5),
+        '#2b2e36',
+        IRON,
+      ),
+      ...[0, 1, 2].map((i) =>
+        part(
+          new THREE.ConeGeometry(0.2 - i * 0.05, 0.6 - i * 0.1, 7).translate(
+            s * 2.85 + (i - 1) * 0.13,
+            3.7 - (i % 2) * 0.06,
+            0.5 + (i - 1) * 0.05,
+          ),
+          '#7ad0ff',
+          { emis: 2.0 },
+        ),
+      ),
+      ...[0, 1, 2].map((i) => part(box(0.1, 0.24, 0.05, [s * 2.85, 1.4 + i * 0.45, 0.76]), '#7ad0ff', { pat: PAT.RUNE, emis: 1.6 })),
     );
-  f.add(g, 0, 0, { y: 0.35 });
+  }
+  f.add(g);
   f.block(0, 0, 2.2);
-  f.block(2.75, 0.4, 0.6);
-  f.block(-2.75, 0.4, 0.6);
-  f.lamp(0, 2.2, 1.4, 8, [0.5, 1.5, 2.8], 0.12);
+  f.block(2.85, 0.5, 0.6);
+  f.block(-2.85, 0.5, 0.6);
+  f.lamp(0, 2.4, 1.8, 7.5, [0.35, 1.0, 1.9], 0.12);
   // banners and lamps line the avenue from the square
   for (const [d, col] of [
     [1.6, '#2f5a9a'],
@@ -1605,7 +1760,7 @@ function temple(k: Kit) {
     part(box(9.4, 0.5, 1.7, [0, 6.9, 1.0]), '#8d889c', STONE),
     part(cyl(1.6, 1.9, 5, 10, [0, 10, -2]), c, BRICK),
     part(cyl(1.3, 1.3, 2.2, 10, [0, 13.4, -2]), '#ffd98a', { pat: PAT.WINDOW, emis: 2.4 }),
-    part(new THREE.ConeGeometry(2.2, 3.2, 10).translate(0, 16, -2), '#3f5674', { pat: PAT.ROOF }),
+    spire(2.3, 3.4, '#5a7898', 20).translate(0, 14.4, -2),
   );
   for (let i = 0; i < 8; i++)
     g.push(
@@ -1622,12 +1777,34 @@ function temple(k: Kit) {
   f.lamp(0, 3, 2.6, 8, [2.4, 1.5, 0.65], 0.04);
 }
 function mirror(k: Kit) {
-  const f = new Frame(k, 8.3, -6.4, 0.55);
+  const f = new Frame(k, 2.6, 9.5, 0.6);
   f.add([
-    part(cyl(1.35, 1.5, 0.16, 12, [0, 0.07, 0]), '#6a6a7a', STONE),
-    part(cyl(1.05, 1.15, 0.14, 12, [0, 0.2, 0]), '#7a7a8c', STONE),
+    // a round dais of wedge stones, with a gold line let into it
+    ...Array.from({ length: 14 }, (_, i) =>
+      part(
+        box(0.6, 0.18, 0.5)
+          .translate(0, 0.08, 1.22)
+          .rotateY(i * 0.4488),
+        k.pick(['#5a586c', '#66637a', '#4f4d60']),
+        STONE,
+      ),
+    ),
+    part(
+      lathe(
+        [
+          [1.1, 0.1],
+          [1.1, 0.26],
+          [1.04, 0.31],
+          [0, 0.31],
+        ],
+        24,
+      ),
+      '#66637a',
+      STONE,
+    ),
+    part(torus(0.86, 0.025, [0, 0, 0], 28).rotateX(1.571).translate(0, 0.31, 0), '#d9a441', GOLD),
     part(cyl(0.72, 0.72, 0.16, 22, [0, 0, 0]).rotateX(1.57).scale(1, 1.5, 1).translate(0, 1.62, 0), '#5a3a6a', STONE),
-    part(cyl(0.6, 0.6, 0.2, 22, [0, 0, 0]).rotateX(1.57).scale(1, 1.5, 1).translate(0, 1.62, 0.01), '#cfe6ff', { metal: 1 }),
+    part(cyl(0.6, 0.6, 0.2, 22, [0, 0, 0]).rotateX(1.57).scale(1, 1.5, 1).translate(0, 1.62, 0.01), '#3f5880', { metal: 0.9 }),
     part(torus(0.68, 0.075, [0, 0, 0.1], 26).scale(1, 1.5, 1).translate(0, 1.62, 0), '#d9a441', GOLD),
     part(new THREE.OctahedronGeometry(0.16).translate(0, 2.78, 0.06), '#ff7ad0', { emis: 2.2, flat: true }),
     ...[-1, 1].flatMap((s) => [
@@ -1638,7 +1815,35 @@ function mirror(k: Kit) {
     ]),
   ]);
   f.block(0, 0, 0.95);
-  f.lamp(0, 1.7, 0.9, 4.4, [1.7, 0.95, 2.0]);
+  f.lamp(0, 1.7, 1.1, 4.0, [0.9, 0.5, 1.15]);
+}
+/** Great cask lying on a cradle, with a tap. */
+function cask() {
+  return merge([
+    part(
+      lathe(
+        [
+          [0, -0.6],
+          [0.44, -0.6],
+          [0.47, -0.56],
+          [0.55, 0],
+          [0.47, 0.56],
+          [0.44, 0.6],
+          [0.41, 0.56],
+          [0, 0.56],
+        ],
+        20,
+      )
+        .rotateX(Math.PI / 2)
+        .translate(0, 0.72, 0),
+      '#8a5c36',
+      PLANK,
+    ),
+    ...[-0.5, -0.24, 0.24, 0.5].map((z) => part(torus(0.47 + 0.075 * (1 - Math.abs(z) * 1.7), 0.025, [0, 0.72, z], 22), '#3a3e48', IRON)),
+    ...[-0.35, 0.35].map((z) => part(box(0.95, 0.26, 0.14, [0, 0.13, z]), '#4a3020', PLANK)),
+    part(cyl(0.03, 0.03, 0.2, 7).rotateX(1.571).translate(0, 0.5, 0.66), '#d9a441', GOLD),
+    part(box(0.12, 0.03, 0.03, [0, 0.56, 0.72]), '#d9a441', GOLD),
+  ]);
 }
 function chest() {
   return merge([
@@ -1659,7 +1864,15 @@ function notice(k: Kit, x: number, z: number, ry: number) {
   k.add(
     merge([
       part(box(1.9, 1.2, 0.1, [0, 1.4, 0]), '#7a5230', PLANK),
-      part(box(2.2, 0.1, 0.6, [0, 2.16, 0.12], [0.3, 0, 0]), '#7a3c34', { pat: PAT.ROOF }),
+      ...[-1, 1].map((s) =>
+        tiles(
+          (u, t, l) => [(u - 0.5) * 2.3, 2.06 + t * 0.36 + l * 0.7, s * (0.42 * (1 - t) + l * 0.6) + 0.04],
+          3,
+          3,
+          () => 8,
+          '#9a5442',
+        ),
+      ),
       ...[-0.95, 0.95].map((q) => part(box(0.12, 2.2, 0.12, [q, 1.1, 0]), '#4a3020', PLANK)),
       ...(
         [
@@ -1687,7 +1900,15 @@ function coop(k: Kit) {
   const f = new Frame(k, -18.6, 12.4, 0.9);
   f.add([
     part(box(1.5, 0.8, 1.0, [0, 0.8, 0]), '#a8623a', PLANK),
-    ...[-1, 1].map((s) => part(box(1.7, 0.08, 0.85, [0, 1.42, s * 0.28], [s * 0.7, 0, 0]), '#6a4a3a', { pat: PAT.ROOF })),
+    ...[-1, 1].map((s) =>
+      tiles(
+        (u, t, l) => [(u - 0.5) * 1.8, 1.18 + t * 0.6 + l * 0.7, s * (0.72 * (1 - t) + l * 0.6)],
+        4,
+        2,
+        () => 6,
+        '#8a5c48',
+      ),
+    ),
     ...[-0.6, 0.6].flatMap((x) => [-0.4, 0.4].map((z) => part(box(0.1, 0.5, 0.1, [x, 0.22, z]), '#4a3020', PLANK))),
     part(cyl(0.2, 0.2, 0.05, 12, [0, 0, 0]).rotateX(1.57).translate(-0.3, 0.8, 0.51), '#1e1618'),
     part(box(0.34, 0.05, 1.0, [-0.3, 0.32, 0.95], [0.55, 0, 0]), '#8a6238', PLANK),
@@ -1749,7 +1970,7 @@ function mill(k: Kit) {
     merge([
       part(cyl(1.7, 2.3, 7.4, 10, [0, 3.6, 0]), '#c8bca4', { pat: PAT.PLASTER }),
       part(cyl(1.95, 1.7, 0.3, 10, [0, 7.3, 0]), '#5a3a20', PLANK),
-      part(new THREE.ConeGeometry(2.1, 2.2, 10).translate(0, 8.5, 0), '#7a4434', { pat: PAT.ROOF }),
+      spire(2.2, 2.3, '#9a5442', 16).translate(0, 7.4, 0),
       ...[1.6, 4.2].map((y) => part(box(0.1, 0.8, 0.55, [2.12 - y * 0.075, y, 0.3]), '#ffb85a', { pat: PAT.WINDOW, emis: 1.8 })),
       part(cyl(0.12, 0.12, 1.0, 8, [0, 0, 0]).rotateZ(1.57).translate(1.8, 7.3, 0), '#4a3020', PLANK),
     ]),

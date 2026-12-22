@@ -166,7 +166,7 @@ vec2 wallUV(vec3 P,vec3 N){ if(abs(N.y)>.92) return P.xz; vec2 t=normalize(vec2(
 void main(){
   if(vP.y<uClipY) discard;
   if(uFx.w>.97) discard;
-  float win=uCut>.5&&vP.y>.55?cutaway():1.;
+  float win=uCut>.5&&vP.y>.55?cutaway():1.; bool town=uKind.x>4.5;
   vec3 N=normalize(vN),alb=vCol; float metal=vMat.x,emis=vMat.y,gloss=metal*.8,ao=1.; int pat=int(vMat.z+.5);
   vec3 add=vec3(0);
   if(pat==1){ // bark
@@ -178,13 +178,14 @@ void main(){
     ao=.55+.45*smoothstep(-.1,1.,vP.y);
   } else if(pat==2){ // weathered stone
     vec2 u=wallUV(vP,N); float n=fbm(vP.xz*2.6+vP.y*1.9); alb*=.7+.6*band(n,6.);
-    alb*=1.-.4*cut(abs(noise(u*2.7+5.)-.5),.022); alb*=.93+.16*cut(.62,noise(u*17.));
-    float m=smoothstep(.5,.62,noise(vP.xz*1.7+3.)*.55+N.y*.4+noise(u*7.)*.08);
+    alb*=1.-(town?.16:.4)*cut(abs(noise(u*2.7+5.)-.5),town?.012:.022); alb*=.93+.16*cut(.62,noise(u*17.));
+    float m=smoothstep(.5,.62,noise(vP.xz*1.7+3.)*.55+N.y*(town?.05:.4)+noise(u*7.)*.08);
     alb=mix(alb,uMoss*(.8+.3*cut(.5,noise(u*13.))),band(m,3.));
     ao=.6+.4*smoothstep(-.1,.5,vP.y);
   } else if(pat==3||pat==11){ // woven cloth, 11 takes the wearer's colour
     if(pat==11) alb=uCloth*(dot(vCol,vec3(.6)));
-    alb*=.84+.26*cut(.5,fract(vL.x*17.))*cut(.5,fract(vL.y*17.)); alb*=.9+.2*noise(vL.xy*7.+vL.z*5.);
+    vec2 w=vec2(vL.x+vL.z,vL.y)*62.; float fine=1.-smoothstep(.2,.55,max(fwidth(w.x),fwidth(w.y)));
+    alb*=1.+(.5-abs(fract(w.x)-.5)-abs(fract(w.y)-.5))*.34*fine; alb*=.86+.26*noise(vL.xy*5.+vL.z*4.);
   } else if(pat==4){ alb=uTrim; }
   else if(pat==5){ add=uBlade*(.8+.2*sin(uTime*5.+vL.y*9.)); alb=mix(alb,uBlade*.5+.5,.35); }
   else if(pat==6){ add=vCol*emis*(.75+.25*sin(uTime*2.2+vP.x)); }
@@ -199,7 +200,7 @@ void main(){
     vec2 u=wallUV(vP,N); alb*=.86+.2*band(fbm(u*2.3),5.); alb*=1.-.22*smoothstep(1.,.0,vP.y); alb*=1.-.3*cut(abs(noise(u*1.9+3.)-.5),.012); ao=.7+.3*smoothstep(0.,.7,vP.y);
   } else if(pat==10){ // masonry
     vec2 u=wallUV(vP,N)*vec2(1.9,3.2); float row=floor(u.y); u.x+=mod(row,2.)*.5; vec2 id=vec2(floor(u.x),row),f=fract(u); float r=hash(id); alb*=.7+.5*band(r,4.); alb*=.92+.16*noise(u*7.);
-    float e=cut(f.x,.07)+cut(f.y,.12); alb*=1.-.5*min(e,1.); N=normalize(N+vec3(r-.5)*.16); alb=mix(alb,uMoss,cut(.72,noise(vP.xz*1.6+vP.y*.7)+N.y*.2)*.7); ao=.65+.35*smoothstep(-.1,.7,vP.y);
+    float e=cut(f.x,.07)+cut(f.y,.12); alb*=1.-.5*min(e,1.); N=normalize(N+vec3(r-.5)*.16); alb=mix(alb,uMoss,cut(.72,noise(vP.xz*1.6+vP.y*.7)+N.y*(town?.02:.2))*(town?.45:.7)); ao=.65+.35*smoothstep(-.1,.7,vP.y);
   } else if(pat==12){ // bone
     float n=noise(vL.xy*9.+vL.z*8.); alb*=.78+.35*band(n,4.); alb*=1.-.5*cut(abs(noise(vL.yz*7.+2.)-.5),.03);
   } else if(pat==13){ // cooling magma, emissive in the cracks
@@ -211,7 +212,25 @@ void main(){
   } else if(pat==17){ // lit window
     vec2 u=wallUV(vP,N); float b=.82+.18*noise(vec2(uTime*2.,vP.x+vP.z)); add=vCol*emis*b*(.75+.4*noise(u*3.)); alb*=.2;
   } else if(pat==18){ alb*=.82+.32*band(noise(vL.xy*8.+vL.z*6.),4.); }
-  else if(pat==30){ // damp skin with freckles and warts
+  else if(pat==20){ // roof tiles with round ends, laid in courses
+    vec2 q=vMat.xy; float row=floor(q.y); q.x+=mod(row,2.)*.5; vec2 id=vec2(floor(q.x),row),f=fract(q); float h=hash(id),k=hash(id+31.); metal=emis=gloss=0.;
+    float low=max(0.,.42-f.y)/.42,e=length(vec2((f.x-.5)*2.,low*.92)); // 1 along the rounded foot
+    alb*=.74+.5*h; alb=mix(alb,alb*vec3(1.22,1.0,.8),k*.5); alb*=.80+.34*f.y; alb*=1.-.62*cut(.97,e); alb*=1.+.3*smoothstep(.72,.9,e)*(1.-smoothstep(.9,.97,e))*step(.001,low);
+    alb*=.93+.14*noise(vP.xz*9.+vP.y*7.); alb=mix(alb,uMoss*.9,cut(.77,noise(vP.xz*.9+7.)+h*.14)*.55);
+    N=normalize(N+vec3(h-.5,0.,k-.5)*.26+vec3((f.x-.5)*.5,0.,-(f.x-.5)*.5)); gloss=.1;
+  } else if(pat==21){ // leaded panes, warmest low down, with the odd shape inside
+    vec2 u=wallUV(vP,N)*vec2(5.2,3.9); vec2 g=vec2(u.x+u.y,u.x-u.y),f=abs(fract(g)-.5); float lead=cut(.455,max(f.x,f.y)),h=hash(floor(g));
+    float b=.90+.10*noise(vec2(uTime*2.,vP.x+vP.z)); add=vCol*emis*b*(.62+.5*noise(u*.42+3.)+.24*h)*(1.-lead*.86); alb*=.12; N=normalize(N+vec3(h-.5,0.,.5-h)*.2); gloss=.5;
+  } else if(pat==22){ // lantern glass
+    float c=max(dot(N,uView),0.),b=.92+.08*sin(uTime*7.+vP.x*5.+vP.z*3.); add=mix(vCol*vec3(1.,.55,.3)*.75,vCol*vCol*1.25+.12,smoothstep(.35,.98,c))*emis*b; alb*=.1;
+  } else if(pat==23){ // water in a basin
+    vec2 q=vP.xz; float a=noise(q*3.+uTime*vec2(.5,.35)),t=noise(q*5.3-uTime*vec2(.4,.6)); N=normalize(vec3((a-.5)*.32,1.,(t-.5)*.32));
+    float cau=pow(1.-abs(noise(q*3.6+uTime*.6)-noise(q*3.2-uTime*.5+9.)),16.); alb*=.7+.35*a; add=vCol*cau*.55; metal=.62; gloss=1.; emis=0.;
+  } else if(pat==24){ // light turning slowly inwards
+    vec2 q=vMat.xy; float d=length(q),a=atan(q.y,q.x)+log(d+.06)*1.7; metal=emis=gloss=0.;
+    float arms=.5+.5*sin(a*3.+uTime*1.1),wisp=noise(vec2(cos(a+uTime*.3),sin(a+uTime*.3))*(2.+d*3.)+40.),heart=1.-smoothstep(0.,.55,d);
+    add=vCol*(.22+.75*arms*arms*smoothstep(.02,.4,d)+.55*smoothstep(.5,.85,wisp))+vCol*vCol*heart*1.6+vec3(.5,.8,1.)*smoothstep(.86,1.,d)*.9; alb*=.1;
+  } else if(pat==30){ // damp skin with freckles and warts
     float n=noise(vL.xz*5.+vL.y*4.),s=noise(vL.zy*15.+vL.x*13.); alb*=.86+.24*band(n,4.); alb*=1.-.28*cut(.7,s); alb*=1.+.22*cut(s,.2); gloss=max(gloss,.42);
   } else if(pat==31){ // fur, combed downwards
     float a=atan(vL.x,vL.z)*3.; float n=noise(vec2(a*4.+noise(vL.xy*5.)*2.,vL.y*6.+vL.z*4.)),t=noise(vec2(a*9.,vL.y*11.+vL.z*8.)); alb*=.68+.6*band(n*.6+t*.4,5.); N=normalize(N+vec3(t-.5,0.,n-.5)*.35);
@@ -235,7 +254,7 @@ void main(){
   } else if(pat==39){ // thin wing, lit from behind
     float n=noise(vL.xz*9.); alb*=.75+.4*band(n,4.); alb*=1.-.35*cut(abs(noise(vL.xz*5.+3.)-.5),.03); float k=max(0.,dot(-N,uSunDir)); add=alb*(uSunCol*k*.35+uGlow*.10);
   }
-  vec3 c=shade(alb,N,vP,metal,gloss,0.,ao)+add+((pat==6||pat==17||pat==14)?vec3(0):vCol*emis);
+  vec3 c=shade(alb,N,vP,metal,gloss,0.,ao)+add+((pat==6||pat==17||pat==14||pat==21||pat==22||pat==24)?vec3(0):vCol*emis);
   c+=uRim*pow(1.-max(dot(N,uView),0.),2.4);
   c=statusFx(c,vP,N,uFx);
   c=mix(c,uFlashCol*(.16+.9*clamp(dot(c,vec3(.3,.55,.15))*1.5,0.,1.)),uFlash);
@@ -332,11 +351,16 @@ ${COMMON}${GRASSCOL}${FRAG_OUT}${VORONOI}
 in vec3 vP,vN; uniform sampler2D uSplat,uRefl; uniform float uSplatSize,uWaterY,uSplatPx; uniform vec2 uSplatOff; uniform vec3 uDirtA,uDirtB,uStoneA,uStoneB,uGlow,uFallA,uFallB; uniform vec4 uTown[10];
 /** Distance to the middle of the nearest street in the town. */
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
-float streets(vec2 p,float d){
-  float s=abs(d-8.1)-1.15;
-  s=min(s,seg(p,vec2(-6.,-6.),vec2(-12.,-12.))-1.7); s=min(s,seg(p,vec2(-11.7,-9.),vec2(-11.7,9.5))-1.0);
-  s=min(s,seg(p,vec2(-9.,-11.6),vec2(10.,-11.6))-1.0); s=min(s,seg(p,vec2(9.,.6),vec2(14.5,.6))-1.0);
-  return min(s,seg(p,vec2(14.,9.8),vec2(3.8,14.))-.9);
+/** Distance to the kerb of the nearest street, negative on it, and the way it runs. */
+vec3 streets(vec2 p,float d){
+  vec3 s=vec3(abs(d-7.9)-1.35,vec2(-p.y,p.x)/max(d,.1)); float k;
+  if(d<6.55) s=vec3(d-6.4,s.yz);
+  k=seg(p,vec2(-6.,-6.),vec2(-12.,-12.))-2.; if(k<s.x) s=vec3(k,.7071,.7071);
+  k=seg(p,vec2(-10.6,-7.6),vec2(-10.6,8.))-1.15; if(k<s.x) s=vec3(k,0.,1.);
+  k=seg(p,vec2(-7.6,-10.5),vec2(10.4,-10.5))-1.15; if(k<s.x) s=vec3(k,1.,0.);
+  k=seg(p,vec2(7.6,.1),vec2(15.4,-7.7))-1.15; if(k<s.x) s=vec3(k,.7071,-.7071);
+  k=seg(p,vec2(6.4,6.2),vec2(11.4,6.6))-1.1; if(k<s.x) s=vec3(k,1.,0.);
+  return s;
 }
 void main(){
   vec2 p=vP.xz; vec3 N=normalize(vN); vec4 A=texture(uArea,p/uAreaSize+.5); float R=uFogR.w,d=max(0.,A.y+R); int kind=int(uKind.x+.5);
@@ -350,9 +374,9 @@ void main(){
   dirt*=.85+.3*cut(.72,noise(p*11.)); dirt*=.92+.17*cut(.55,noise(p*37.));
   { vec2 c=floor(p*4.6),f=fract(p*4.6)-.5; float h=hash(c); if(h>.84){ vec2 o=(hash2(c+3.)-.5)*.5; float r=length((f-o)*vec2(1.,1.35)),q=.12+.1*hash(c+7.); if(r<q) dirt=mix(uStoneA,uStoneB,hash(c+1.))*(r<q*.72?1.05:.55); } }
   // town: lawns and sand interrupt the paving, streets get dressed setts
-  float road=1.,sand=0.;
+  float road=1.,sand=0.; vec3 way5=vec3(1);
   if(kind==5){
-    float w=(noise(p*2.3)-.5)*.5+(noise(p*7.)-.5)*.18; road=streets(p,d);
+    float w=(noise(p*2.3)-.5)*.5+(noise(p*7.)-.5)*.18; way5=streets(p,d); road=way5.x;
     for(int i=0;i<10;i++){ vec4 q=uTown[i]; if(q.z<=0.) continue; float k=cut(length(p-q.xy)+w,q.z); if(q.w<1.5) path*=1.-k; else sand=max(sand,k); }
     path*=1.-sand; }
   vec3 alb=mix(g,dirt,smoothstep(.35,.6,path)),add=vec3(0);
@@ -366,21 +390,24 @@ void main(){
   if(kind==3) wet=0.;
   // Paving: ruin slabs, grave slabs, basalt, void tiles or town cobbles
   float sc=kind==5?2.3:kind==4?.62:kind==3?.78:kind==2?.8:.95; vec2 dir; vec3 v=slabs(p*sc+vec2(.3,.1),dir);
-  if(kind==5&&road<0.){ vec2 u=vec2(p.x+p.y,p.x-p.y)*vec2(1.15,1.9); float r=floor(u.y); u.x+=mod(r,2.)*.5+hash(vec2(r,5.))*.2; vec2 id=vec2(floor(u.x),r),f=fract(u);
-    vec2 e=min(f,1.-f)*vec2(1.,.62); v=vec3(min(e.x,e.y)*1.5+.012,hash(id),hash(id+9.)); dir=(.5-f)*.7; }
+  if(kind==5&&road<.17){ // setts: rings round the fountain, running bond along the streets, a kerb between
+    vec2 u=d<9.25&&length(way5.yz-vec2(-p.y,p.x)/max(d,.1))<.01?vec2(atan(p.y,p.x),d*2.6):vec2(dot(p,way5.yz)*1.75,dot(p,vec2(-way5.z,way5.y))*2.6);
+    float r=floor(u.y); if(u.y==d*2.6) u.x*=floor((r+.5)/2.6*1.75); u.x+=mod(r,2.)*.5+hash(vec2(r,5.))*.16; vec2 id=vec2(floor(u.x),r),f=fract(u);
+    if(road>-.05){ f=vec2(fract(dot(p,way5.yz)*.9),.5); id=vec2(floor(dot(p,way5.yz)*.9),77.); }
+    vec2 e=min(f,1.-f)*vec2(1.,.67); float c=min(e.x,e.y)-max(0.,.16-length(e))*.35; v=vec3(max(0.,c)*1.7+.012,hash(id),hash(id+9.)); dir=(.5-f)*.7; dir=way5.yz*dir.x+vec2(-way5.z,way5.y)*dir.y; }
   float calm=max(way,smoothstep(-3.,-9.,A.y)*.75);
   float keep=kind==5?path:kind>=3?smoothstep(.30,.42,noise(p*.13+31.)*.75+noise(p*.5+4.)*.25+(v.y-.5)*.16+A.w*.12):kind==2?smoothstep(.55,.75,noise(p*.4+8.)+(v.y-.5)*.5):kind==1?smoothstep(.72,.8,noise(p*.35+8.)+(v.y-.5)*.3)*path:smoothstep(.0,.35,1.02-d/(R*.72)+(v.y-.5)*.9+(noise(p*.7)-.5)*.7-(1.-A.w)*(1.3-way*.55));
-  float seam=.07+.05*noise(p*6.);
+  float seam=kind==5?.055+.03*noise(p*6.):.07+.05*noise(p*6.);
   if(keep>.2&&v.x>seam){
     float n=noise(p*5.+v.y*30.),n2=noise(p*17.+v.z*9.); vec3 st=mix(uStoneA,uStoneB,v.z)*(.78+.35*band(n,4.))*(.92+.17*cut(.58,n2));
     st*=1.-.42*cut(abs(noise(p*2.4+v.y*50.)-.5),.018)*cut(.45,v.z);
-    if(kind<3||kind==5) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.45:1.));
+    if(kind<3||kind==5) st=mix(st,uMoss*(.8+.35*cut(.5,noise(p*19.))),smoothstep(.55,.7,noise(p*1.4+11.)+.1*n)*(kind==5?.16:1.));
     float bev=smoothstep(seam,seam+.13,v.x); alb=st*(.7+.3*bev);
     N=normalize(N+vec3(v.y-.5,0.,v.z-.5)*.2-vec3(dir.x,0.,dir.y)*(1.-bev)*.9); gloss=kind==4?.35:.12;
-    if(kind==5){ alb*=road<0.?vec3(1.17,1.12,1.04):vec3(.93,.94,1.); float kerb=smoothstep(.13,.09,abs(road)); alb=mix(alb,uStoneB*(.95+.3*cut(.5,noise(p*9.))),kerb); }
-    if(kind==0||kind==4||kind==5){ float rr=kind==5?abs(d-5.2):abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=cut(.5,rune)*cut(.6,noise(p*8.+v.y*9.))*cut(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
+    if(kind==5){ alb*=road<0.?vec3(1.2,1.13,1.04):vec3(.90,.92,1.); alb*=.86+.3*v.y; float kerb=cut(-.05,road)*(1.-cut(.17,road)); alb=mix(alb,uStoneB*(1.5+.35*v.y),kerb*.85); if(road<0.&&abs(d-5.15)<.2) alb*=vec3(1.24,1.12,.9); }
+    if(kind==0||kind==4||kind==5){ float rr=kind==5?9.:abs(d-R*.36); float rune=smoothstep(.45,.0,rr); rune=cut(.5,rune)*cut(.6,noise(p*8.+v.y*9.))*cut(.2,v.x); alb=mix(alb,uStoneA*.45,rune*.6); if(kind==4) add+=uGlow*rune*(.7+.5*sin(uTime*1.7+d)); }
   } else if(keep>.2){
-    alb*=.52;
+    alb*=kind==5?.72:.52;
     if(kind==3){ float h=smoothstep(.50,.72,noise(p*.33+vec2(uTime*.03,0.))+.12*sin(uTime*.7+p.x*.4)); add+=uGlow*h*(1.-v.x/seam*.8)*.62*(1.-calm*.93)*smoothstep(.42,.6,noise(p*.16+12.)+smoothstep(-5.,0.,A.y)*.25); }
     if(kind==4){ float w=pow(.5+.5*sin(d*.7-uTime*1.1),8.)*.55+.05; add+=uGlow*w*cut(v.x,seam*.55); }
   }

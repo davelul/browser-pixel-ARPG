@@ -68,6 +68,16 @@ export const PAT = {
   STEEL: 16,
   WINDOW: 17,
   HIDE: 18,
+  /** Roof tiles. The geometry carries tile coordinates in place of metal and glow, see buildings.ts. */
+  TILES: 20,
+  /** Leaded panes with someone at home. */
+  GLASS: 21,
+  /** Lantern glass: a bright heart that falls off towards the rim. */
+  LAMP: 22,
+  /** Clear water in a basin. */
+  POOL: 23,
+  /** Turning light in the mission gate. Metal and glow carry the place on the disc, -1 to 1. */
+  PORTAL: 24,
   // Monster skins. Numbered from 30 to leave room for more scenery and gear.
   SKIN: 30,
   FUR: 31,

@@ -83,8 +83,8 @@ export class TownLife {
     for (let i = 0; i < 5; i++)
       this.hens.push(this.animal('hen', pick(['#c8703a', '#e8dcc8', '#8a4a2a']), HENS[0] + rnd(-1, 1), HENS[1] + rnd(-1, 1)));
     for (const [kind, c, x, y, z, f] of [
-      ['cat', '#c8803a', 10.05, 0.74, -11.35, 0.6],
-      ['cat', '#3a3640', -14.35, 0.12, 12.15, 1.2],
+      ['cat', '#c8803a', 11.5, 0.74, -11.4, 0.6],
+      ['cat', '#3a3640', -12.4, 0.12, 10.2, 1.2],
     ] as const) {
       const a = this.animal(kind, c, x, z);
       a.mode = 'nap';
@@ -92,7 +92,7 @@ export class TownLife {
       a.face = f;
       this.pets.push(a);
     }
-    const h = this.animal('horse', '#8a5a3a', 17.05, 3.95);
+    const h = this.animal('horse', '#8a5a3a', 12.75, 1.35);
     h.face = 2.356;
     this.pets.push(h);
     this.machines();
@@ -100,7 +100,7 @@ export class TownLife {
     // only what stands close to the pond can show up in it
     for (const o of [...map.group.children, ...this.group.children] as THREE.Mesh[]) {
       if (!o.layers.isEnabled(LAYER.REFLECT)) continue;
-      o.geometry.computeBoundingSphere();
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); // leaves bring their own
       const b = o.geometry.boundingSphere!;
       if (Math.hypot(o.position.x + b.center.x - POND[0], o.position.z + b.center.z - POND[1]) < b.radius + 8) continue;
       o.layers.disable(LAYER.REFLECT);
@@ -153,9 +153,9 @@ export class TownLife {
           part(box(0.1, 0.1, 0.2), '#d9a441', GOLD),
           part(box(0.3, 0.05, 0.04, [0.12, 0, 0.13]), '#5a3a20'),
         ],
-        -13.55,
+        -12.6,
         0.72,
-        -5.15,
+        -5.6,
         0.4,
       ),
       v: 3.2,
@@ -464,7 +464,7 @@ export class TownLife {
         if (on(9))
           P.add({
             x: Math.cos(a) * 1.95 + rnd(-0.15, 0.15),
-            y: y0 + 0.64,
+            y: y0 + 0.74,
             z: Math.sin(a) * 1.95 + rnd(-0.15, 0.15),
             vy: 0.7,
             grav: 3,
@@ -481,9 +481,9 @@ export class TownLife {
         if (on(7)) {
           const a = i * 0.628 + rnd(0.2);
           P.add({
-            x: Math.cos(a) * 1.34,
-            y: y0 + 1.5,
-            z: Math.sin(a) * 1.34,
+            x: Math.cos(a) * 1.4,
+            y: y0 + 1.66,
+            z: Math.sin(a) * 1.4,
             vx: Math.cos(a) * 0.25,
             vz: Math.sin(a) * 0.25,
             grav: 5,
@@ -499,12 +499,12 @@ export class TownLife {
         }
     }
     // forge
-    if (at(-15.6, -1.9)) {
+    if (at(-15.0, -3.1)) {
       if (on(16))
         P.add({
-          x: -15.7 + rnd(-0.35, 0.35),
+          x: -15.05 + rnd(-0.35, 0.35),
           y: 1.15,
-          z: -1.7 + rnd(-0.3, 0.3),
+          z: -2.9 + rnd(-0.3, 0.3),
           vy: rnd(0.8, 1.8),
           sway: 0.5,
           life: rnd(0.6, 1.4),
@@ -516,9 +516,9 @@ export class TownLife {
         });
       if (on(10))
         P.add({
-          x: -15.7 + rnd(-0.3, 0.3),
+          x: -15.05 + rnd(-0.3, 0.3),
           y: 1.1,
-          z: -1.7 + rnd(-0.25, 0.25),
+          z: -2.9 + rnd(-0.25, 0.25),
           vy: 0.9,
           life: 0.5,
           s0: 0.3,
@@ -530,11 +530,11 @@ export class TownLife {
         });
     }
     // the herb wife's cauldron
-    if (at(14.6, -9.9) && on(5))
+    if (at(7.6, -11.4) && on(5))
       P.add({
-        x: 14.6 + rnd(-0.2, 0.2),
+        x: 7.6 + rnd(-0.2, 0.2),
         y: 0.95,
-        z: -9.9 + rnd(-0.2, 0.2),
+        z: -11.4 + rnd(-0.2, 0.2),
         vy: 0.6,
         vx: 0.15,
         sway: 0.3,
@@ -549,13 +549,13 @@ export class TownLife {
         a: 0.35,
       });
     // sparks circle in the gate
-    if (at(-13, -13) && on(22)) {
+    if (at(-13.4, -13.4) && on(22)) {
       const a = rnd(6.28),
         r = rnd(0.3, 1.5);
       P.add({
-        x: -13 + Math.cos(a) * r * 0.707,
+        x: -13.4 + Math.cos(a) * r * 0.707,
         y: 1.0 + rnd(0, 3),
-        z: -13 - Math.cos(a) * r * 0.707,
+        z: -13.4 - Math.cos(a) * r * 0.707,
         vx: 0.3,
         vz: 0.3,
         vy: rnd(0.2, 0.8),

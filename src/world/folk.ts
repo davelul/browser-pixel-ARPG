@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rig, type Bone } from '../engine/rig';
 import { angDiff, damp, merge, part, PAT, type PartOpts } from '../engine/util';
-import { ball, box, CLOTH, cyl, GOLD, hang, IRON, PLANK, torus } from './buildings';
+import { ball, box, CLOTH, cyl, detail, GOLD, hang, IRON, lantern, lathe, PLANK, torus } from './buildings';
 
 type G = THREE.BufferGeometry;
 const HIDE: PartOpts = { pat: PAT.HIDE },
@@ -75,37 +75,113 @@ const pad = (b: Bone[]) => {
   return b;
 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+type V3 = [number, number, number];
+/** Smooth round shape for faces, hair and hands, which the camera gets close to. */
+const orb = (r: number, at: V3, sc: V3 = [1, 1, 1], w = 14, h = 10) =>
+  new THREE.SphereGeometry(r, detail.fine ? w : Math.ceil(w * 0.55), detail.fine ? h : Math.ceil(h * 0.6)).scale(...sc).translate(...at);
+/** Turned cloth with folds that deepen towards the hem. */
+function folds(
+  p: [number, number][],
+  n: number,
+  k: number,
+  amp: number,
+  from = 0,
+  len = Math.PI * 2,
+  top = p[0][1],
+  hem = p[p.length - 1][1],
+) {
+  const g = lathe(p, detail.fine ? n : Math.ceil(n * 0.42), from, len),
+    q = g.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    const x = q.getX(i),
+      z = q.getZ(i),
+      t = (q.getY(i) - top) / (hem - top || 1),
+      f = 1 + (Math.sin(Math.atan2(x, z) * k) * 0.7 + Math.sin(Math.atan2(x, z) * (k - 3) + 1) * 0.3) * amp * t;
+    q.setX(i, x * f);
+    q.setZ(i, z * f);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 function head(d: Dress): G[] {
   const skin = d.skin ?? '#e0a883',
     hair = d.hair ?? '#6a3a22',
     g: G[] = [
-      part(cyl(0.06, 0.07, 0.12, 8, [0, 0.0, 0]), dark(skin, 0.85)),
-      part(ball(0.16, [0, 0.16, 0.01], [0.95, 1.06, 1], 14, 10), skin),
-      part(new THREE.ConeGeometry(0.03, 0.06, 4).rotateX(1.4).translate(0, 0.14, 0.175), dark(skin, 0.9)),
-    ];
+      part(cyl(0.058, 0.072, 0.13, 10, [0, 0.0, 0]), dark(skin, 0.85)),
+      part(orb(0.16, [0, 0.175, 0.0], [0.94, 1.0, 1], 18, 12), skin),
+      // cheeks and chin give the face a softer outline than one ball
+      part(orb(0.115, [0, 0.105, 0.045], [1.02, 0.82, 0.95], 14, 9), skin),
+      part(orb(0.027, [0, 0.142, 0.17], [0.95, 0.85, 1.1], 9, 7), dark(skin, 0.93)),
+    ],
+    brow = d.style === 'bald' ? (d.beard ?? hair) : dark(hair, 0.8);
   for (const s of [-1, 1])
     g.push(
-      part(box(0.034, 0.045, 0.02, [s * 0.06, 0.175, 0.157]), '#1e2238'),
-      part(box(0.05, 0.015, 0.02, [s * 0.06, 0.218, 0.156], [0, 0, -s * 0.12]), d.style === 'bald' ? (d.beard ?? hair) : dark(hair, 0.8)),
-      part(ball(0.035, [s * 0.155, 0.16, 0]), skin),
-      part(ball(0.025, [s * 0.095, 0.12, 0.14], [1, 0.8, 0.4]), '#d98070'),
+      part(orb(0.03, [s * 0.06, 0.178, 0.139], [0.95, 1.2, 0.55], 10, 7), '#f4efe6'),
+      part(orb(0.021, [s * 0.058, 0.175, 0.153], [0.95, 1.25, 0.45], 9, 7), '#2a2036'),
+      part(orb(0.007, [s * 0.058 + 0.007, 0.187, 0.163], [1, 1, 0.5], 5, 4), '#ffffff', { emis: 0.8 }),
+      part(orb(0.033, [s * 0.06, 0.2, 0.137], [1.05, 0.5, 0.6], 9, 5), dark(skin, 0.86)),
+      part(box(0.056, 0.014, 0.022, [0, 0, 0], [0, 0, -s * 0.16]).translate(s * 0.062, 0.232, 0.15), brow),
+      part(orb(0.034, [s * 0.153, 0.165, -0.005], [0.55, 1.15, 0.9], 8, 6), dark(skin, 0.94)),
+      part(orb(0.027, [s * 0.09, 0.118, 0.13], [1, 0.8, 0.4], 8, 5), '#d98070'),
     );
-  if (!d.beard) g.push(part(box(0.06, 0.014, 0.02, [0, 0.085, 0.158]), '#9a4a42'));
-  if (d.glasses) for (const s of [-1, 1]) g.push(part(torus(0.04, 0.009, [s * 0.062, 0.175, 0.17], 10), '#d9a441', GOLD));
+  if (!d.beard) {
+    const smile = new THREE.TorusGeometry(0.032, 0.0065, 4, 8, 2.2).rotateZ(Math.PI + 0.47).translate(0, 0.108, 0.157);
+    g.push(part(smile, '#8a3f3a'));
+  }
+  if (d.glasses) {
+    for (const s of [-1, 1]) g.push(part(new THREE.TorusGeometry(0.043, 0.007, 5, 14).translate(s * 0.062, 0.176, 0.168), '#d9a441', GOLD));
+    g.push(part(box(0.04, 0.01, 0.01, [0, 0.185, 0.172]), '#d9a441', GOLD));
+  }
   const st = d.style ?? 'short';
   if (st !== 'bald') {
-    g.push(part(new THREE.SphereGeometry(0.178, 14, 8, 0, 6.3, 0, 1.75).rotateX(-0.42).translate(0, 0.175, -0.012), hair, HIDE));
+    g.push(part(new THREE.SphereGeometry(0.178, 18, 10, 0, 6.3, 0, 1.72).rotateX(-0.46).translate(0, 0.182, -0.012), hair, HIDE));
+    // a parting: locks swept to both sides of the brow
+    if (!d.hat || d.hat === 'band' || d.hat === 'flowers')
+      for (const [x, y, z, a, l] of [
+        [-0.085, 0.272, 0.098, 0.55, 1.5],
+        [0.045, 0.285, 0.108, -0.42, 1.7],
+        [0.118, 0.245, 0.07, -0.85, 1.4],
+        [-0.135, 0.225, 0.05, 1.05, 1.2],
+      ])
+        g.push(part(orb(0.05, [0, 0, 0], [l, 0.72, 0.72], 10, 7).rotateZ(a).translate(x, y, z), hair, HIDE));
     if (st === 'long')
       g.push(
-        part(box(0.3, 0.34, 0.1, [0, 0.02, -0.12]), hair, HIDE),
-        ...[-1, 1].map((s) => part(box(0.06, 0.3, 0.12, [s * 0.155, 0.04, -0.03]), hair, HIDE)),
+        part(
+          folds(
+            [
+              [0.13, 0.26],
+              [0.182, 0.16],
+              [0.178, 0.0],
+              [0.17, -0.12],
+              [0.12, -0.2],
+            ],
+            16,
+            9,
+            0.07,
+            Math.PI * 0.42,
+            Math.PI * 1.16,
+          ),
+          hair,
+          HIDE,
+        ),
+        ...[-1, 1].map((s) => part(orb(0.05, [s * 0.158, 0.05, 0.03], [0.62, 2.6, 0.8], 9, 8), hair, HIDE)),
       );
-    if (st === 'bun') g.push(part(ball(0.09, [0, 0.31, -0.12]), hair, HIDE));
+    if (st === 'bun')
+      g.push(
+        part(orb(0.088, [0, 0.33, -0.11]), hair, HIDE),
+        part(torus(0.055, 0.018, [0, 0, 0], 10).rotateX(1.1).translate(0, 0.275, -0.085), d.trim ?? '#c8485a'),
+      );
     if (st === 'braids')
       for (const s of [-1, 1])
         for (let i = 0; i < 4; i++)
-          g.push(part(ball(0.048, [s * (0.17 + i * 0.006), 0.07 - i * 0.075, 0.02 + i * 0.015]), i === 3 ? '#c8485a' : hair, HIDE));
+          g.push(
+            part(
+              orb(i === 3 ? 0.034 : 0.047, [s * (0.165 + i * 0.006), 0.07 - i * 0.07, 0.03 + i * 0.018], [1, 1.1, 1], 9, 7),
+              i === 3 ? '#c8485a' : hair,
+              HIDE,
+            ),
+          );
     if (st === 'curly')
       for (let i = 0; i < 9; i++)
         g.push(
@@ -113,12 +189,24 @@ function head(d: Dress): G[] {
         );
     if (st === 'tail') g.push(part(new THREE.ConeGeometry(0.07, 0.36, 7).rotateX(Math.PI - 0.35).translate(0, 0.1, -0.22), hair, HIDE));
   }
-  if (d.beard)
+  if (d.beard) {
+    const b = d.beard;
     g.push(
-      part(new THREE.ConeGeometry(0.125, 0.3, 9).rotateX(Math.PI - 0.12).translate(0, -0.02, 0.09), d.beard, HIDE),
-      part(ball(0.06, [-0.045, 0.095, 0.15], [1.2, 0.5, 0.6]), d.beard, HIDE),
-      part(ball(0.06, [0.045, 0.095, 0.15], [1.2, 0.5, 0.6]), d.beard, HIDE),
+      part(orb(0.12, [0, 0.06, 0.065], [1.05, 0.95, 0.9], 13, 9), b, HIDE),
+      part(orb(0.085, [0, -0.035, 0.085], [1, 1.35, 0.75], 11, 8), b, HIDE),
+      ...[-1, 1].flatMap((e) => [
+        part(orb(0.05, [e * 0.062, -0.03, 0.09], [0.8, 1.7, 0.7], 9, 7), b, HIDE),
+        part(
+          orb(0.042, [0, 0, 0], [1.35, 0.55, 0.7], 9, 6)
+            .rotateZ(-e * 0.35)
+            .translate(e * 0.042, 0.112, 0.152),
+          b,
+          HIDE,
+        ),
+        part(orb(0.05, [e * 0.135, 0.12, 0.05], [0.5, 1.4, 0.9], 8, 7), b, HIDE),
+      ]),
     );
+  }
   const c = d.hatC ?? d.top,
     brim = (r: number, y = 0.25, h = 0.025) =>
       part(
@@ -194,7 +282,12 @@ function head(d: Dress): G[] {
         part(new THREE.SphereGeometry(0.2, 12, 7, 0, 6.3, 0, 1.6).translate(0, 0.19, 0), c, GOLD),
         part(cyl(0.205, 0.205, 0.045, 14, [0, 0.205, 0]), d.trim ?? '#d9a441', GOLD),
         part(box(0.035, 0.14, 0.03, [0, 0.15, 0.2]), c, GOLD),
-        part(new THREE.ConeGeometry(0.035, 0.16, 6).translate(0, 0.45, 0), d.trim ?? '#d9a441', GOLD),
+        part(new THREE.ConeGeometry(0.035, 0.12, 8).translate(0, 0.43, 0), d.trim ?? '#d9a441', GOLD),
+        // plume and cheek guards
+        ...[0, 1, 2, 3].map((i) =>
+          part(orb(0.05 - i * 0.006, [0, 0.47 - i * i * 0.022, -0.03 - i * 0.065], [0.6, 1, 1.2], 8, 6), d.top, HIDE),
+        ),
+        ...[-1, 1].map((e) => part(orb(0.07, [e * 0.155, 0.12, 0.06], [0.3, 1.3, 0.9], 8, 7), c, GOLD)),
       );
       break;
     case 'beret':
@@ -275,12 +368,7 @@ function item(k: Item | undefined): G[] {
         ...[0, 1, 2].map((i) => part(box(0.02, 0.15, 0.13, [0.02, 1.12 - i * 0.13, -0.07]), i % 2 ? '#d9a441' : '#a8323a', CLOTH)),
       ];
     case 'lantern':
-      return [
-        part(torus(0.06, 0.012, [0, -0.05, 0], 8), '#2b2e36'),
-        part(box(0.15, 0.2, 0.15, [0, -0.22, 0]), '#ffc46a', { pat: PAT.WINDOW, emis: 2.4 }),
-        part(new THREE.ConeGeometry(0.13, 0.1, 4).rotateY(0.785).translate(0, -0.08, 0), '#2b2e36', IRON),
-        part(box(0.17, 0.03, 0.17, [0, -0.33, 0]), '#2b2e36', IRON),
-      ];
+      return [part(torus(0.06, 0.012, [0, -0.05, 0], 8), '#2b2e36'), lantern(0.9).translate(0, -0.08, 0)];
     case 'bread':
       return [
         part(cyl(0.05, 0.05, 0.5, 7, [0, 0.12, 0.05]), '#d89a4a', HIDE),
@@ -328,116 +416,381 @@ function bones(d: Dress): Bone[] {
     pants = d.pants ?? '#4a4038',
     boots = d.boots ?? '#3a2a20',
     b = 1 + (d.belly ?? 0),
-    lathe = (p: [number, number][], n = 12) =>
-      new THREE.LatheGeometry(
-        p.map(([x, y]) => new THREE.Vector2(x, y)),
-        n,
-      ),
     C: PartOpts = CLOTH;
-  const hips: G[] = [
-    part(cyl(0.165 * b, 0.15 * b, 0.17, 12, [0, 0, 0]), d.skirt ?? pants, C),
-    part(cyl(0.175 * b, 0.175 * b, 0.055, 12, [0, 0.09, 0]), '#4a2e1c'),
-    part(box(0.07, 0.07, 0.03, [0, 0.09, 0.175 * b]), trim, GOLD),
-  ];
-  if (d.skirt) {
-    hips.push(
+  const belt = 0.09,
+    hips: G[] = [
+      part(cyl(0.165 * b, 0.15 * b, 0.17, 14, [0, 0, 0]), d.skirt ?? pants, C),
       part(
         lathe(
           [
-            [0.17 * b, 0.06],
-            [0.2 * b, -0.14],
-            [0.27 * b, -0.45],
-            [0.34 * b, -0.76],
+            [0.176 * b, belt - 0.035],
+            [0.186 * b, belt - 0.025],
+            [0.186 * b, belt + 0.025],
+            [0.176 * b, belt + 0.035],
           ],
-          14,
+          18,
         ),
-        d.skirt,
-        { ...C, wind: 0.08 },
+        '#4a2e1c',
+        HIDE,
       ),
-    );
+      part(new THREE.TorusGeometry(0.034, 0.011, 4, 10).translate(0, belt, 0.19 * b), trim, GOLD),
+      part(box(0.05, 0.012, 0.014, [0, belt, 0.196 * b]), trim, GOLD),
+    ],
+    rim: [number, number][] = [
+      [0.17 * b, 0.06],
+      [0.21 * b, -0.1],
+      [0.265 * b, -0.4],
+      [0.345 * b, -0.76],
+    ];
+  if (d.skirt)
     hips.push(
+      part(folds(rim, 34, 11, 0.075), d.skirt, { ...C, wind: 0.08 }),
       part(
-        lathe(
+        folds(
           [
-            [0.328 * b, -0.69],
-            [0.345 * b, -0.77],
+            [0.338 * b, -0.7],
+            [0.352 * b, -0.77],
+            [0.33 * b, -0.775],
           ],
-          14,
+          34,
+          11,
+          0.075,
+          0,
+          Math.PI * 2,
+          0.06,
+          -0.76,
         ),
         trim,
         { ...C, wind: 0.08 },
       ),
     );
-  } else
+  else
     hips.push(
       part(
-        lathe(
+        folds(
           [
-            [0.175 * b, 0.07],
-            [0.205 * b, -0.17],
+            [0.178 * b, 0.07],
+            [0.19 * b, -0.04],
+            [0.222 * b, -0.2],
           ],
-          12,
+          26,
+          9,
+          0.07,
         ),
         d.top,
         C,
       ),
+      part(
+        folds(
+          [
+            [0.224 * b, -0.172],
+            [0.231 * b, -0.205],
+            [0.21 * b, -0.21],
+          ],
+          26,
+          9,
+          0.07,
+          0,
+          Math.PI * 2,
+          0.07,
+          -0.2,
+        ),
+        trim,
+        C,
+      ),
     );
-  if (d.apron)
+  if (d.apron) {
+    // wraps round the front and follows what is under it
+    const f = d.skirt ? 1.045 : 1.09,
+      a = d.skirt
+        ? rim.slice(0, 3).concat([[0.315 * b, -0.6]])
+        : ([
+            [0.17 * b, 0.06],
+            [0.2 * b, -0.08],
+            [0.225 * b, -0.26],
+            [0.225 * b, -0.42],
+          ] as [number, number][]);
     hips.push(
-      part(box(0.27, 0.52, 0.025, [0, -0.17, 0.235 * b], [-0.13, 0, 0]), d.apron, C),
-      part(box(0.12, 0.1, 0.03, [0.03, -0.12, 0.25 * b], [-0.13, 0, 0]), dark(d.apron, 0.85), C),
+      part(
+        folds(
+          a.map(([x, y]) => [x * f + 0.008, y]),
+          14,
+          7,
+          0.035,
+          -0.72,
+          1.44,
+        ),
+        d.apron,
+        C,
+      ),
+      part(orb(0.07, [0.07, -0.16, (d.skirt ? 0.225 : 0.215) * b], [1, 0.8, 0.32], 9, 6), dark(d.apron, 0.84), C),
+      ...[-1, 1].map((e) => part(orb(0.04, [e * 0.045, belt, -0.19 * b], [1.3, 0.7, 0.5], 8, 6), d.apron!, C)),
     );
-  if (d.sash) hips.push(part(box(0.09, 0.4, 0.03, [0.13, -0.12, 0.17 * b], [-0.1, 0, 0]), d.sash, { ...C, wind: 0.2 }));
+  }
+  if (d.sash)
+    hips.push(
+      part(
+        lathe(
+          [
+            [0.188 * b, 0.05],
+            [0.196 * b, 0.09],
+            [0.188 * b, 0.13],
+          ],
+          18,
+        ),
+        d.sash,
+        C,
+      ),
+      part(
+        folds(
+          [
+            [0.2 * b, 0.05],
+            [0.225 * b, -0.16],
+            [0.262 * b, -0.36],
+          ],
+          6,
+          13,
+          0.05,
+          0.5,
+          0.36,
+        ),
+        d.sash,
+        { ...C, wind: 0.2 },
+      ),
+    );
+  // purse and pouch
+  if (!d.apron && !d.armor) hips.push(part(orb(0.055, [-0.16 * b, 0.02, 0.1 * b], [0.8, 1.1, 0.7], 9, 7), '#6b4528', HIDE));
   const torso: G[] = [
     part(
-      lathe([
-        [0.155 * b, 0],
-        [0.19 * b, 0.13],
-        [0.2, 0.3],
-        [0.185, 0.42],
-        [0.08, 0.5],
-      ]),
+      lathe(
+        [
+          [0.156 * b, 0],
+          [0.185 * b, 0.08],
+          [0.2 * (1 + (b - 1) * 0.6), 0.18],
+          [0.202, 0.3],
+          [0.19, 0.39],
+          [0.15, 0.45],
+          [0.08, 0.49],
+        ],
+        20,
+      ).scale(1, 1, 0.9),
       d.armor ?? d.top,
       d.armor ? { metal: 0.9 } : C,
     ),
-    part(torus(0.085, 0.032, [0, 0, 0], 12).rotateX(1.57).translate(0, 0.49, 0.005), trim, C),
+    // collar
+    part(
+      lathe(
+        [
+          [0.13, 0.445],
+          [0.118, 0.485],
+          [0.09, 0.525],
+          [0.075, 0.5],
+        ],
+        16,
+      ),
+      trim,
+      C,
+    ),
   ];
-  if (!d.armor) torso.push(part(box(0.055, 0.34, 0.02, [0, 0.28, 0.185], [-0.04, 0, 0]), trim, C));
-  else
+  if (d.armor)
     torso.push(
-      part(box(0.2, 0.3, 0.03, [0, 0.24, 0.18]), d.top, C),
-      part(new THREE.OctahedronGeometry(0.05).translate(0, 0.28, 0.205), '#ffd98a', { emis: 0.9 }),
+      part(
+        lathe(
+          [
+            [0.205, 0.17],
+            [0.212, 0.2],
+            [0.205, 0.23],
+          ],
+          20,
+        ).scale(1, 1, 0.9),
+        trim,
+        GOLD,
+      ),
+      part(
+        folds(
+          [
+            [0.196, 0.4],
+            [0.205, 0.26],
+            [0.2 * b, 0.06],
+          ],
+          8,
+          5,
+          0.02,
+          -0.4,
+          0.8,
+        ),
+        d.top,
+        C,
+      ),
+      part(new THREE.OctahedronGeometry(0.045).scale(1, 1.3, 0.5).translate(0, 0.28, 0.2), '#ffd98a', { emis: 0.9 }),
     );
+  else {
+    torso.push(part(box(0.045, 0.32, 0.016, [0, 0.27, 0.184], [-0.03, 0, 0]), trim, C));
+    if (!d.apron)
+      for (let i = 0; i < 4; i++)
+        torso.push(part(orb(0.013, [0, 0.16 + i * 0.075, 0.196 - (i === 3 ? 0.012 : 0)], [1, 1, 0.7], 7, 5), '#d9a441', GOLD));
+  }
   if (d.apron)
     torso.push(
-      part(box(0.22, 0.26, 0.025, [0, 0.2, 0.2 * Math.max(1, b * 0.97)]), d.apron, C),
-      ...[-1, 1].map((s) => part(box(0.035, 0.24, 0.02, [s * 0.09, 0.4, 0.17], [-0.35, 0, 0]), d.apron!, C)),
+      part(
+        lathe(
+          [
+            [0.19 * b, 0.02],
+            [0.21 * b, 0.12],
+            [0.212, 0.3],
+          ],
+          8,
+          -0.55,
+          1.1,
+        ).scale(1, 1, 0.93),
+        d.apron,
+        C,
+      ),
+      ...[-1, 1].map((e) => part(box(0.032, 0.2, 0.018, [e * 0.088, 0.38, 0.158], [-0.5, 0, 0]), d.apron!, C)),
     );
-  if (d.cape)
-    for (let i = 0; i < 6; i++)
-      torso.push(
-        hang(part(box(0.38 + i * 0.045, 0.17, 0.035, [0, 0.38 - i * 0.16, -0.19 - i * 0.022], [0.12, 0, 0]), d.cape, C), 0.4, 0.35),
-      );
+  if (d.cape) {
+    const cape = part(
+      folds(
+        [
+          [0.12, 0.48],
+          [0.215, 0.38],
+          [0.25, 0.1],
+          [0.32, -0.28],
+          [0.37, -0.56],
+        ],
+        22,
+        9,
+        0.09,
+        Math.PI * 0.62,
+        Math.PI * 0.76,
+      ),
+      d.cape,
+      C,
+    );
+    torso.push(hang(cape, 0.4, 0.3), ...[-1, 1].map((e) => part(orb(0.028, [e * 0.13, 0.43, 0.1], [1, 1, 0.6], 8, 6), '#d9a441', GOLD)));
+  }
   const arm = (s: number): [G[], G[]] => [
     [
-      part(ball(0.085, [0, -0.01, 0], [1, 1, 1], 9, 7), d.armor ? trim : d.top, d.armor ? { metal: 0.9 } : C),
-      part(cyl(0.07, 0.06, 0.26, 8, [0, -0.14, 0]), d.top, C),
+      part(orb(0.088, [0, -0.012, 0], [1, 1.02, 1], 12, 9), d.armor ? trim : d.top, d.armor ? { metal: 0.9 } : C),
+      ...(d.armor
+        ? [
+            part(
+              lathe(
+                [
+                  [0.1, -0.07],
+                  [0.108, -0.045],
+                  [0.095, 0.0],
+                ],
+                12,
+              ),
+              d.armor,
+              { metal: 0.9 },
+            ),
+          ]
+        : []),
+      part(
+        lathe(
+          [
+            [0.066, -0.27],
+            [0.074, -0.18],
+            [0.078, -0.05],
+          ],
+          11,
+        ),
+        d.top,
+        C,
+      ),
     ],
     [
-      part(cyl(0.06, 0.07, 0.12, 8, [0, -0.05, 0]), d.skirt && d.hat === 'witch' ? d.top : d.top, C),
-      part(cyl(0.045, 0.04, 0.2, 8, [0, -0.14, 0]), skin),
-      part(torus(0.066, 0.016, [0, 0, 0], 9).rotateX(1.57).translate(0, -0.11, 0), trim, C),
-      part(ball(0.056, [0, -0.27, 0.01 * s]), skin),
+      // a wide sleeve for robes, a rolled one for working people
+      ...(d.cape || d.hat === 'witch'
+        ? [
+            part(
+              lathe(
+                [
+                  [0.1, -0.17],
+                  [0.078, -0.06],
+                  [0.062, 0.03],
+                ],
+                12,
+              ),
+              d.top,
+              C,
+            ),
+            part(torus(0.1, 0.014, [0, 0, 0], 12).rotateX(1.57).translate(0, -0.17, 0), trim, C),
+            part(cyl(0.044, 0.038, 0.18, 9, [0, -0.15, 0]), skin),
+          ]
+        : [
+            part(cyl(0.064, 0.066, 0.12, 10, [0, -0.04, 0]), d.top, C),
+            part(
+              lathe(
+                [
+                  [0.066, -0.13],
+                  [0.08, -0.115],
+                  [0.08, -0.085],
+                  [0.066, -0.07],
+                ],
+                12,
+              ),
+              trim,
+              C,
+            ),
+            part(cyl(0.05, 0.038, 0.17, 9, [0, -0.155, 0]), skin),
+          ]),
+      // hand: palm, thumb and a curl of fingers
+      part(orb(0.048, [0, -0.262, 0], [0.8, 1.05, 1], 10, 8), skin),
+      part(orb(0.02, [-s * 0.028, -0.262, 0.042], [0.9, 1.6, 0.9], 7, 6), skin),
+      ...[-1, 0, 1].map((e) => part(orb(0.018, [s * 0.006, -0.305, e * 0.027 + 0.006], [1, 1.5, 0.85], 6, 5), dark(skin, 0.96))),
     ],
   ];
   const leg = (): [G[], G[]] => [
     // a skirt hides everything above the boots
-    d.skirt ? [] : [part(cyl(0.082, 0.07, 0.4, 8, [0, -0.19, 0]), pants, C)],
+    d.skirt
+      ? []
+      : [
+          part(
+            lathe(
+              [
+                [0.07, -0.4],
+                [0.086, -0.26],
+                [0.092, 0],
+              ],
+              11,
+            ),
+            pants,
+            C,
+          ),
+        ],
     [
-      ...(d.skirt ? [] : [part(cyl(0.068, 0.06, 0.2, 8, [0, -0.09, 0]), pants, C)]),
-      part(cyl(0.075, 0.068, 0.24, 8, [0, -0.26, 0]), boots, HIDE),
-      part(torus(0.076, 0.016, [0, 0, 0], 9).rotateX(1.57).translate(0, -0.15, 0), dark(boots, 0.7)),
-      part(ball(0.08, [0, -0.37, 0.045], [0.9, 0.62, 1.55]), boots, HIDE),
+      ...(d.skirt ? [] : [part(cyl(0.074, 0.062, 0.2, 10, [0, -0.09, 0]), pants, C)]),
+      part(
+        lathe(
+          [
+            [0.062, -0.38],
+            [0.066, -0.28],
+            [0.08, -0.16],
+            [0.076, -0.15],
+          ],
+          12,
+        ),
+        boots,
+        HIDE,
+      ),
+      part(
+        lathe(
+          [
+            [0.08, -0.19],
+            [0.094, -0.17],
+            [0.092, -0.12],
+            [0.078, -0.115],
+          ],
+          12,
+        ),
+        dark(boots, 1.35),
+        HIDE,
+      ),
+      part(orb(0.074, [0, -0.375, 0.05], [0.92, 0.66, 1.6], 11, 8), boots, HIDE),
+      part(box(0.125, 0.022, 0.235, [0, -0.413, 0.045]), dark(boots, 0.5)),
     ],
   ];
   const [ur, fr] = arm(-1),
@@ -728,7 +1081,8 @@ const bird = (k: Beast, c: string): Bone[] => {
       top,
       0,
       [
-        part(ball(0.13 * s, [0, 0, 0], [0.85, 0.85, 1.35], 10, 7), c, HIDE),
+        part(orb(0.13 * s, [0, 0, 0], [0.85, 0.85, 1.35], 14, 10), c, HIDE),
+        part(orb(0.095 * s, [0, 0.01 * s, 0.09 * s], [0.95, 1, 0.9], 11, 8), duck ? '#8a5a3a' : dark(c, 1.12), HIDE),
         part(new THREE.ConeGeometry(0.075 * s, 0.2 * s, 5).rotateX(-1.1).translate(0, 0.05 * s, -0.2 * s), dark(c, 0.8), HIDE),
       ],
     ],
@@ -740,7 +1094,8 @@ const bird = (k: Beast, c: string): Bone[] => {
       0.12 * s,
       [
         part(cyl(0.04 * s, 0.065 * s, 0.13 * s, 7, [0, 0.04 * s, 0]), duck ? '#2f6a4a' : c, HIDE),
-        part(ball(0.068 * s, [0, 0.13 * s, 0.02 * s]), duck ? '#2f6a4a' : c, HIDE),
+        part(orb(0.068 * s, [0, 0.13 * s, 0.02 * s], [1, 1, 1], 11, 8), duck ? '#2f6a4a' : c, HIDE),
+        ...(duck ? [part(torus(0.055, 0.012, [0, 0, 0], 10).rotateX(1.57).translate(0, 0.02, 0), '#f0ece0')] : []),
         part(
           duck
             ? box(0.055, 0.025, 0.1, [0, 0.115, 0.1])
@@ -751,8 +1106,28 @@ const bird = (k: Beast, c: string): Bone[] => {
         ...(k === 'hen' ? [part(box(0.02, 0.07, 0.09, [0, 0.21, 0.02]), '#d83a2f'), part(ball(0.025, [0, 0.07, 0.08]), '#d83a2f')] : []),
       ],
     ],
-    ['wR', 'body', -0.095 * s, 0.03 * s, 0, [part(box(0.03 * s, 0.11 * s, 0.24 * s, [0, -0.02 * s, -0.02 * s]), dark(c, 0.86), HIDE)]],
-    ['wL', 'body', 0.095 * s, 0.03 * s, 0, [part(box(0.03 * s, 0.11 * s, 0.24 * s, [0, -0.02 * s, -0.02 * s]), dark(c, 0.86), HIDE)]],
+    [
+      'wR',
+      'body',
+      -0.095 * s,
+      0.03 * s,
+      0,
+      [
+        part(orb(0.12 * s, [0, -0.02 * s, -0.03 * s], [0.2, 0.62, 1.15], 10, 8), dark(c, 0.82), HIDE),
+        part(orb(0.07 * s, [0, -0.045 * s, -0.12 * s], [0.2, 0.4, 1.3], 8, 6), dark(c, 0.6), HIDE),
+      ],
+    ],
+    [
+      'wL',
+      'body',
+      0.095 * s,
+      0.03 * s,
+      0,
+      [
+        part(orb(0.12 * s, [0, -0.02 * s, -0.03 * s], [0.2, 0.62, 1.15], 10, 8), dark(c, 0.82), HIDE),
+        part(orb(0.07 * s, [0, -0.045 * s, -0.12 * s], [0.2, 0.4, 1.3], 8, 6), dark(c, 0.6), HIDE),
+      ],
+    ],
     ...([-1, 1].map((e) => [
       e < 0 ? 'lR' : 'lL',
       'body',
@@ -777,12 +1152,12 @@ const fourLegs = (k: Beast, c: string): Bone[] => {
     leg = () => [
       part(cyl(0.065 * S, 0.045 * S, l * 0.6, 7, [0, -l * 0.28, 0]), c, HIDE),
       part(cyl(0.042 * S, 0.036 * S, l * 0.5, 7, [0, -l * 0.74, 0]), horse ? dark(c, 0.8) : c, HIDE),
-      part(ball(0.055 * S, [0, -l * 0.97, 0.01 * S], [1, 0.7, 1.25]), horse ? '#2a2020' : belly, HIDE),
+      part(orb(0.055 * S, [0, -l * 0.97, 0.01 * S], [1, 0.7, 1.25]), horse ? '#2a2020' : belly, HIDE),
     ],
     hz = 0.3 * S;
   const headG: G[] = horse
     ? [
-        part(ball(0.11 * S, [0, 0.02 * S, 0.05 * S], [0.8, 1, 1.2]), c, HIDE),
+        part(orb(0.11 * S, [0, 0.02 * S, 0.05 * S], [0.8, 1, 1.2]), c, HIDE),
         part(
           cyl(0.065 * S, 0.085 * S, 0.2 * S, 8, [0, 0, 0])
             .rotateX(1.95)
@@ -790,7 +1165,7 @@ const fourLegs = (k: Beast, c: string): Bone[] => {
           c,
           HIDE,
         ),
-        part(ball(0.066 * S, [0, -0.1 * S, 0.26 * S]), dark(c, 0.7), HIDE),
+        part(orb(0.066 * S, [0, -0.1 * S, 0.26 * S]), dark(c, 0.7), HIDE),
         ...[-1, 1].flatMap((e) => [
           part(new THREE.ConeGeometry(0.028 * S, 0.09 * S, 4).translate(e * 0.05 * S, 0.14 * S, 0), c),
           part(box(0.015 * S, 0.025 * S, 0.025 * S, [e * 0.088 * S, 0.03 * S, 0.12 * S]), '#15121a'),
@@ -803,13 +1178,13 @@ const fourLegs = (k: Beast, c: string): Bone[] => {
         ),
       ]
     : [
-        part(ball(0.135 * S, [0, 0.03 * S, 0.05 * S], [1, 0.92, 1]), c, HIDE),
-        part(ball(0.07 * S, [0, -0.01 * S, 0.17 * S], [1, 0.8, k === 'dog' ? 1.6 : 0.8]), belly, HIDE),
-        part(ball(0.024 * S, [0, 0.02 * S, (k === 'dog' ? 0.28 : 0.22) * S]), '#1a1418'),
+        part(orb(0.135 * S, [0, 0.03 * S, 0.05 * S], [1, 0.92, 1]), c, HIDE),
+        part(orb(0.07 * S, [0, -0.01 * S, 0.17 * S], [1, 0.8, k === 'dog' ? 1.6 : 0.8]), belly, HIDE),
+        part(orb(0.024 * S, [0, 0.02 * S, (k === 'dog' ? 0.28 : 0.22) * S]), '#1a1418'),
         ...[-1, 1].flatMap((e) => [
           part(
             k === 'dog'
-              ? ball(0.06 * S, [e * 0.12 * S, 0.06 * S, 0.02 * S], [0.5, 1.5, 0.9])
+              ? orb(0.06 * S, [e * 0.12 * S, 0.06 * S, 0.02 * S], [0.5, 1.5, 0.9])
               : new THREE.ConeGeometry(0.05 * S, 0.1 * S, 4).translate(e * 0.08 * S, 0.17 * S, 0.03 * S),
             dark(c, 0.8),
             HIDE,
@@ -828,8 +1203,11 @@ const fourLegs = (k: Beast, c: string): Bone[] => {
         ),
       ];
   const body: G[] = [
-    part(ball(r, [0, 0, 0], [0.92, 1, 2.35], 12, 9), c, HIDE),
-    part(ball(r * 0.9, [0, -r * 0.16, 0], [0.85, 0.9, 2.1], 10, 7), belly, HIDE),
+    part(orb(r, [0, 0, 0], [0.92, 1, 2.35], 18, 12), c, HIDE),
+    // chest and hindquarters
+    part(orb(r * 1.04, [0, r * 0.04, r * 1.05], [0.95, 1.02, 1.05], 14, 10), c, HIDE),
+    part(orb(r * 1.02, [0, r * 0.06, -r * 1.1], [0.98, 1, 1.05], 14, 10), c, HIDE),
+    part(orb(r * 0.9, [0, -r * 0.16, 0], [0.85, 0.9, 2.1], 14, 10), belly, HIDE),
   ];
   if (horse)
     body.push(
