@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Bone, Rig } from '../../engine/rig';
 import { clamp, part, type PartOpts } from '../../engine/util';
 import { C, gait, LR, S, TAU, tor, tube, type G, type Model, type Motion } from './base';
@@ -76,6 +77,8 @@ export interface Stance {
   two?: boolean;
   float?: boolean;
 }
+/** Stands in for the legs of those who float. */
+const NONE = new THREE.Object3D();
 const ease = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
 /** The fighting language of the bipeds. Every attack has a coil, a blow and a follow-through. */
 export function fighter(b: Rig['b'], m: Motion, o: Stance = {}) {
@@ -91,7 +94,7 @@ export function fighter(b: Rig['b'], m: Motion, o: Stance = {}) {
     is = (n: string) => (m.an === n ? 1 : 0),
     st = is('stun');
   if (!o.float) gait(b, m, o.stride ?? 0.8, (o.bob ?? 0.07) * M ** 0.5);
-  const { body, torso, head, armR, armL, foreR, foreL, legL, legR } = b,
+  const { body, torso, head, armR, armL, foreR, foreL, legL = NONE, legR = NONE } = b,
     a = o.two ? 1 : 0;
   // Breathing, weight that shifts from foot to foot, a head that looks around
   torso.rotation.x = (o.hunch ?? 0.1) + q * 0.022 - h * 0.45 + 0.1 * m.mv;
