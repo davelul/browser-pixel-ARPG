@@ -343,9 +343,8 @@ function* vault(h: Hero, g: Game, e: Enemy | undefined, a: { f: number; tx: numb
 }
 const plunge: Move = function* (h, g, a) {
   const e = near(g, { x: a.tx, z: a.tz }, 1.6)[0] ?? near(g, h.pos, 4.6)[0];
-  h.model.play('pounce', 1.7);
+  h.model.play('pounce', 1.24);
   yield* vault(h, g, e, a, 0.34, 1.7);
-  h.model.play('lands', 1.3);
   yield* until(h, 0.04);
   finish(h, g, a.n, (k, i) => {
     const p = fwd(h, 1);
@@ -400,9 +399,8 @@ const fan: Move = function* (h, g, a) {
 };
 const pounce: Move = function* (h, g, a) {
   const e = near(g, { x: a.tx, z: a.tz }, 1.8)[0] ?? near(g, h.pos, 7)[0];
-  h.model.play('pounce', 1.6);
+  h.model.play('pounce', 1.2);
   yield* vault(h, g, e, a, 0.36, 2);
-  h.model.play('lands', 1.2);
   const p = fwd(h, 1);
   g.snd.play('slash', 1, 0.8);
   g.fx.slashes.add(h.pos, h.face, 0.9, { a0: -1.8, a1: 1.8, roll: 0.6, r0: 0.4, r1: 2.6, dur: 0.26, col: col(CRIMSON) });
@@ -987,7 +985,7 @@ const thousand: Move = function* (h, g) {
   });
   h.model.size = 1;
   h.solid = true;
-  h.model.play('lands', 0.9);
+  h.model.play('gut', 0.9);
   g.snd.play('execute', 1, 0.8);
   if (h.mine) g.pipe.flash = 0.25;
   smoke(g, h.pos, 14, 1);
@@ -1062,9 +1060,8 @@ const execution: Move = function* (h, g, a) {
   const e = near(g, h.pos, 11).sort((p, q) => Number(!!q.def.boss) - Number(!!p.def.boss) || q.hp - p.hp)[0];
   if (e) g.fx.disc(DISC.RUNE, e.pos, e.r + 1.6, 1, col(CRIMSON), { follow: e.pos });
   yield* until(h, 0.4, () => sparks(g, h.pos, 1, CRIMSON, 3));
-  h.model.play('pounce', 1.6);
+  h.model.play('pounce', 1.2);
   yield* vault(h, g, e, a, 0.34, 3.2);
-  h.model.play('lands');
   const p = e ? e.pos.clone() : fwd(h, 1),
     dx = Math.sin(h.face),
     dz = Math.cos(h.face);

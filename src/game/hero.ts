@@ -249,6 +249,7 @@ export class Hero implements Victim {
       };
     m.update(dt, p, this.face, this.alive ? this.vel : ZERO, this.trail ? step : undefined);
     this.ribbon.update(dt);
+    this.model.fade += ((this.buff.veil > 0 ? 0.3 : 1) - this.model.fade) * Math.min(1, dt * 12);
     this.ghosts.update(dt);
     if (this.actId === 'dash' && (this.ghostT -= dt) <= 0) {
       this.ghostT = 0.04;
