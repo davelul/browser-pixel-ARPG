@@ -233,6 +233,24 @@ export function canopy(w: number, y0: number, z0: number, y1: number, z1: number
   }
   return merge(g);
 }
+/** Draws strong paint and dye towards one dusky family, so lamplight is the strongest colour in town. Things that glow are left alone. */
+export function dusk(g: G) {
+  const c = g.attributes.aCol,
+    m = g.attributes.aMat;
+  for (let i = 0; i < c.count; i++) {
+    const q = m.getZ(i);
+    if (q === PAT.PORTAL || q === PAT.POOL || (m.getY(i) > 0.2 && q !== PAT.TILES)) continue;
+    const r = c.getX(i),
+      gr = c.getY(i),
+      b = c.getZ(i),
+      hi = Math.max(r, gr, b),
+      s = hi > 0 ? 1 - Math.min(r, gr, b) / hi : 0,
+      l = r * 0.3 + gr * 0.59 + b * 0.11,
+      k = 0.12 + 0.36 * s * s,
+      d = 1 - 0.3 * Math.max(0, hi - 0.35);
+    c.setXYZ(i, (r + (l * 1.06 - r) * k) * d, (gr + (l - gr) * k) * d, (b + (l * 0.98 - b) * k) * d);
+  }
+}
 /** Six-sided lantern hanging from y = 0. */
 export function lantern(s = 1, col = '#ffc46a'): G {
   const I = '#2b2e36',
