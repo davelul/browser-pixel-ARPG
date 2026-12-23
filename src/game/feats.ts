@@ -132,7 +132,7 @@ export class Feats {
     if (!k) return;
     this.plan[i] = null;
     if (k !== 'elite' && FEATS[k].at === 'road') this.road = { k, i };
-    else this.wait = { k, t: 4, i };
+    else this.wait = { k, t: 2.4, i };
   }
   /** Is the ambush on this road called off? One thing at a time. */
   taken(i: number) {
@@ -273,7 +273,8 @@ export class Feats {
       a = pick(RARE),
       ids: number[] = [],
       n = a === 'tvilling' ? 2 : 1,
-      from = h.map.freeSpot(1.2, 7, 10, z.x, z.z);
+      near = h.heroes.find((o) => Math.hypot(o.pos.x - z.x, o.pos.z - z.z) < z.r) ? z : (h.heroes[0]?.pos ?? z),
+      from = h.map.freeSpot(1.2, 7, 10, near.x, near.z);
     for (let j = 0; j < n; j++) {
       const p = h.map.freeSpot(1, j ? 2 : 0, j ? 4 : 1.5, from.x, from.z);
       ids.push(h.spawn(k, p.x, p.z, { affix: a, scale: a === 'tvilling' ? 1.1 : 1.28, drop: false }).id);
@@ -399,8 +400,8 @@ export class Feats {
       if (w && (w.t -= dt) <= 0) {
         this.wait = null;
         const z = h.zones[w.i];
-        // They may have walked on already
-        if (close(z.x, z.z, z.r)) this.open(w.k, w.i);
+        // They may have walked on already. A rare one comes after them, the rest is left behind
+        if (w.k === 'elite' || close(z.x, z.z, z.r + 2)) this.open(w.k, w.i);
       }
       if (r) {
         const p = along(h.map.def.journey!.paths[r.i], 0.16);

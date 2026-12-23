@@ -1741,7 +1741,7 @@ export class Game {
       this.good(1, at, 1, 1.3);
       this.good(0, at, 2, 1.3);
       this.loot.drop('heart', at);
-      find(0.35, 0.9);
+      find(0.25, 0.7);
       this.gainXp(v.n);
       return;
     }
@@ -1754,7 +1754,7 @@ export class Game {
     coins(v.k === 'stars' ? 5 : 9, 1.2);
     this.good(v.k === 'secret' || Math.random() < 0.5 ? 1 : 0, at, 1, 1.3);
     this.good(0, at, 1, 1.3);
-    find(0.1, 0.5);
+    find(0.06, 0.4);
   }
   private chest(p: Prop) {
     const at = p.pos.clone().setY(p.pos.y + 0.5),
