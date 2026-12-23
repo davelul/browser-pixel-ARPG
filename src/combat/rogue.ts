@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { clamp, part, rnd } from '../engine/util';
-import { ghostMat } from '../engine/materials';
-import { LAYER } from '../engine/globals';
 import type { ClipName } from '../entities/anim';
 import type { Enemy } from '../entities/enemy';
 import { DISC, SHAPE } from '../fx/fx';
 import { ORB } from '../fx/orbs';
+import { shade } from '../fx/umbra';
 import type { Game } from '../game/game';
 import type { Hero, Move } from '../game/hero';
 import { heightAt } from '../world/terrain';
@@ -665,33 +664,6 @@ const stormstep: Move = function* (h, g, a) {
   }
   h.solid = true;
   yield* tail(h, 0.18, 0.7);
-};
-/** A copy of the hero made of light, frozen in the pose of the moment. Shares its shader with the trail of a dash. */
-export const shade = (g: Game, h: Hero, c: THREE.Color) => {
-  const b = h.model.body.mats.map((m) => m.clone()),
-    mat = ghostMat(b, c),
-    m = new THREE.Mesh(h.model.body.mesh.geometry, mat);
-  m.matrixAutoUpdate = false;
-  m.layers.set(LAYER.FX);
-  m.frustumCulled = false;
-  m.matrix.copy(h.model.body.mesh.matrixWorld);
-  g.fx.loose(m);
-  return {
-    m,
-    k: (v: number) => (mat.uniforms.uA.value = v),
-    /** Copy the hero as it stands now, moved this far to the side. */
-    pose(x: number, z: number) {
-      m.geometry = h.model.body.mesh.geometry;
-      h.model.body.mats.forEach((q, i) => b[i].copy(q));
-      m.matrix.copy(h.model.body.mesh.matrixWorld);
-      m.matrix.elements[12] += x;
-      m.matrix.elements[14] += z;
-    },
-    gone: () => {
-      m.removeFromParent();
-      mat.dispose();
-    },
-  };
 };
 const double: Move = function* (h, g) {
   cast(h, 'vanish', h.face, 1.2);

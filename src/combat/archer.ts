@@ -4,13 +4,13 @@ import type { ClipName } from '../entities/anim';
 import type { Enemy } from '../entities/enemy';
 import { DISC, SHAPE } from '../fx/fx';
 import { ORB } from '../fx/orbs';
+import { shade } from '../fx/umbra';
 import type { Game } from '../game/game';
 import type { Hero, Move } from '../game/hero';
 import { heightAt } from '../world/terrain';
 import { BASIC, cast, full, fwd, hvy, MOVES, pow, puff, RANGE, slowDown, tail, until, wide } from './actions';
 import { trapped } from './classes';
 import type { Hit, RGB, ShotOpts } from './combat';
-import { shade } from './rogue';
 import { beat, chest, col, during, merged, near, on, pillar, sparks, thing, v3, vec } from './spells';
 import { weapon } from './weapons';
 
