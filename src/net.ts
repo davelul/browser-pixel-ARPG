@@ -9,7 +9,7 @@ const PROTO = 7,
 export const MAX_PLAYERS = 4;
 export type NetState = 'off' | 'opening' | 'open' | 'joining' | 'joined' | 'error';
 /** What a guest may tell the referee. Everything else is decided by the host. */
-const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'home', 'here']);
+const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'cheer', 'home', 'here']);
 const WHY: Record<string, string> = {
   'peer-unavailable': 'No room found with that code.',
   network: "Can't reach the room service. Check your connection and try again.",

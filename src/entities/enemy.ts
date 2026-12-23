@@ -206,6 +206,9 @@ export class Enemy {
   bump = 0;
   /** Trembling while the blow is frozen in time. */
   jolt = 0;
+  /** How hard this player's last blow was, 0..1, and when it landed. */
+  blow = 0;
+  blowAt = -9;
   hidden = false;
   ghost = 0;
   attacking = 0;

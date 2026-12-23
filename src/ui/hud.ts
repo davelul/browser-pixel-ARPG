@@ -7,6 +7,7 @@ import { ABILITIES } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
+import { HEAT, heatOf } from '../game/thrill';
 import { RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
@@ -19,9 +20,12 @@ import { img, itemIconSoon } from './icons';
 import { reveal } from './reveal';
 import { StepsHud } from './steps-hud';
 import { doorOpen, SLOT_AT, slotOpen } from '../game/steps';
+import './thrill.css';
 import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+/** What a streak is called, step by step. The numbers are HEAT in game/thrill.ts. */
+const HOT = ['Kindled', 'Burning', 'Blazing', 'Radiant', 'Lightbringer'];
 export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
 /** The typeface of the menus, for text drawn on a canvas. */
 export const UI_FONT = "'Alegreya Sans', 'Segoe UI', sans-serif";
@@ -130,12 +134,28 @@ export class Hud {
   }
 
   // ---- messages
-  banner(t: string, s = '', c = '') {
+  banner(t: string, s = '', c = '', k = '') {
     const b = $('#banner');
+    b.className = k;
     b.innerHTML = `<b${c ? ` style="color:${c}"` : ''}>${t}</b><small>${s}</small>`;
     b.classList.remove('go');
     void b.offsetWidth;
     b.classList.add('go');
+  }
+  /** Kills in a row, how hot the lantern burns, and a fuse that shows how long there is to find the next one. */
+  private streak(n: number) {
+    if (n < 4) return;
+    const e = $('#streak'),
+      h = heatOf(n),
+      was = +(e.dataset.h ?? 0),
+      next = HEAT[h];
+    e.classList.remove('paid', 'bump', 'up');
+    e.dataset.h = `${h}`;
+    e.querySelector('b')!.textContent = `${n}`;
+    e.querySelector('span')!.textContent = h ? HOT[h - 1] : 'in a row';
+    e.querySelector('small')!.textContent = next ? `${next - n} to ${HOT[h]}` : 'As hot as it gets';
+    void e.offsetWidth;
+    e.classList.add(h > was && n > 4 ? 'up' : 'bump');
   }
   say(t: string, c = '#fff') {
     const e = $('#say');
@@ -186,14 +206,24 @@ export class Hud {
       const q = d as { i: number; s: number },
         c = g.map.def.journey!.sides[q.i];
       this.banner(c.name, q.s ? 'The treasure is yours' : 'Someone guards what lies here', q.s ? '#ffe08a' : '#d8a8ff');
-    } else if (e === 'level') this.banner(`Level ${d}`, 'New talent point in Lanternheim', '#ffe08a');
-    else if (e === 'streak') {
-      const n = d as number;
-      if (n >= 4) {
-        $('#streak').innerHTML = `<b>${n}</b> in a row`;
-        $('#streak').classList.add('on');
-        this.sT = 1.5;
-      }
+    } else if (e === 'level') {
+      const r = d as { from: number; to: number; hp: number; dmg: number },
+        n = r.to - r.from;
+      this.banner(
+        `Level ${r.to}`,
+        `<i>+${r.hp} health</i><i>+${Math.max(1, Math.round(r.dmg))} damage</i><i>${n > 1 ? `${n} talent points` : 'New talent point'}</i>`,
+        '#ffe08a',
+        'level',
+      );
+    } else if (e === 'streak') this.streak(d as number);
+    else if (e === 'streakend') {
+      const b = $('#streak');
+      b.classList.add('paid');
+      b.querySelector('span')!.textContent = 'Paid in coins';
+      this.sT = 1.8;
+    } else if (e === 'friend') {
+      const f = d as { who: string; what: string; c: string };
+      this.feed(`<span style="color:${f.c}"><b>${esc(f.who)}</b> ${esc(f.what)}!</span>`);
     } else if (e === 'say') {
       const s = d as { t: string; c: string };
       this.say(s.t, s.c);
@@ -210,6 +240,8 @@ export class Hud {
           .join('')}</span>`,
       );
       this.picture(row, it);
+      // Its own box says more than the words that announced it
+      if (it.uniq) $('#banner').classList.remove('go');
       reveal(g, it);
       $('#bagBtn').classList.add('new');
     } else if (e === 'offer') {
@@ -221,7 +253,7 @@ export class Hud {
         b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b>${trade(it, g.char.eq[it.slot])}</span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
-    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
+    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ffb45a', 'legend');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
@@ -395,7 +427,11 @@ export class Hud {
           .join('')),
     );
     this.steps.update(dt);
-    if ((this.sT -= dt) < 0) $('#streak').classList.remove('on');
+    this.sT -= dt;
+    const lit = g.streak >= 4 && g.mode === 'run';
+    this.set('so', lit || this.sT > 0, () => $('#streak').classList.toggle('on', lit || this.sT > 0));
+    if (lit)
+      this.set('sf', Math.round(g.thrill.fuse * 50), () => ($<HTMLElement>('#streak u').style.transform = `scaleX(${g.thrill.fuse})`));
     if ((this.sayT -= dt) < 0) $('#say').classList.remove('on');
     this.flowT -= dt;
     this.overlay(dt);

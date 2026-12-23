@@ -83,6 +83,7 @@ import { spellCast } from '../combat/spells';
 import { Portal } from '../fx/portal';
 import type { Rift } from '../fx/rift/rift';
 import { Passage } from './passage';
+import { Thrill } from './thrill';
 import { Timeline } from './track';
 
 export interface Pop {
@@ -230,7 +231,7 @@ export class Game {
   private backlog: Ev[] = [];
   private keepT = 10;
   streak = 0;
-  private streakT = 0;
+  thrill = new Thrill(this);
   private styleT = 0;
   private eyeT = 0;
   private bossY = 0;
@@ -265,14 +266,8 @@ export class Game {
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
-    this.loot.onLand = (it, p) => {
-      if (it.rar >= 1) this.snd.play(it.rar >= 4 ? 'legend' : it.rar >= 3 ? 'epic' : 'item', 1, 1.2);
-      if (it.rar >= 4) {
-        this.feel(0.08, 6);
-        this.pipe.flash = 0.25;
-        this.onEvent('legend', p);
-      }
-    };
+    this.loot.onToss = (it) => this.thrill.tossed(it);
+    this.loot.onLand = (it, p) => this.thrill.landed(it, p);
     this.makeMe(0);
     this.loadMap('title', 0);
     this.warmNow();
@@ -818,6 +813,11 @@ export class Game {
         if (h) this.onEvent('emote', { h, n: e.n });
         break;
       }
+      case 'cheer': {
+        const h = hero(e.p);
+        if (h) this.thrill.cheer(h, e.k, e.n, e.u);
+        break;
+      }
       case 'home':
         if (this.isHost && (this.won || this.allDown())) this.travel('town');
         break;
@@ -941,6 +941,7 @@ export class Game {
     this.combat.clear();
     for (const h of this.heroes.values()) banishAll(this, h);
     this.loot.clear();
+    this.thrill.clear();
     this.pieces.clear();
     this.waves.forEach((w) => w.r?.mesh.removeFromParent());
     this.waves = [];
@@ -1456,12 +1457,15 @@ export class Game {
                 .add(V(0, 0.75, 0))
       ).normalize(),
       boss = !!e.def.boss;
+    // What dies from a heavy or a critical blow flies further
+    const blow = v.p === this.me.id && this.time - e.blowAt < 0.35 ? e.blow : 0,
+      force = v.f * (1 + blow * 0.7);
     e.hidden = false;
     e.body.mesh.visible = true;
     if (e.body instanceof Jelly)
-      this.pieces.cut(e.body, e.r, goo, n, v.x, v.z, v.f * 0.6, boss ? 4 : e.r > 0.5 || Math.random() < 0.45 ? 2 : 1);
+      this.pieces.cut(e.body, e.r, goo, n, v.x, v.z, force * 0.6, boss ? 4 : blow > 0.8 || e.r > 0.5 || Math.random() < 0.45 ? 2 : 1);
     else if (e.body instanceof Jointed)
-      this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, v.f * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
+      this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, force * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
     deathBurst(this.fx, this.pipe.view, c, e.r, goo, wet, v.x, v.z, n, this.mobile ? 0.65 : 1);
     this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r), e.pos);
     e.dispose();
@@ -1474,9 +1478,7 @@ export class Game {
     if (this.run) this.run.kills++;
     this.save.kills++;
     deed(this, 'kill');
-    this.streak = this.streakT > 0 ? this.streak + 1 : 1;
-    this.streakT = 2.4;
-    if (this.streak >= 3) this.onEvent('streak', this.streak);
+    this.thrill.kill(e, p, mine, blow, v.x, v.z);
     if (!e.nodrop || boss) this.reward(e);
     if (mine) {
       this.gainUlt(2.2);
@@ -1662,7 +1664,7 @@ export class Game {
     if (boss) {
       this.good(2, p, 1 + this.tier, up);
       for (let i = 0; i < 3; i++) this.good(1, p, 1, up);
-      l.drop('item', p, 1, this.prize(id), c, up);
+      this.thrill.gift(this.prize(id), p, up);
     } else {
       if (Math.random() < 0.08 * Math.min(L, 4) * more) this.good(0, p);
       if (Math.random() < (e.affix ? 0.2 : e.kind === 'gold' ? 1 : 0.008) * more) this.good(1, p);
@@ -1721,7 +1723,8 @@ export class Game {
       });
   }
   gainXp(n: number) {
-    const c = this.char;
+    const c = this.char,
+      was = { lvl: c.lvl, hp: this.me.max, dmg: this.me.sheet.s.dmg };
     c.xp += n;
     if (this.run) this.run.xp += n;
     while (c.xp >= xpNeed(c.lvl)) {
@@ -1729,32 +1732,10 @@ export class Game {
       c.lvl++;
       growLegends(c);
       this.recalc(true);
-      const p = this.me.pos;
-      this.snd.play('level');
-      this.onEvent('level', c.lvl);
       // the ultimate wakes ready to be tried
       if (c.lvl === SLOT_AT[3] && this.save.early && !this.save.unlocked) this.me.ult = 100;
-      this.fx.disc(DISC.WAVE, p, 4, 0.8, new THREE.Color(3, 2.2, 0.7));
-      this.fx.disc(DISC.RUNE, p, 1.8, 1.3, new THREE.Color(2.4, 1.7, 0.5), {
-        follow: p,
-      });
-      this.fx.flash(p.clone().setY(1.2), 8, 0.9, [5, 3.8, 1.4]);
-      this.fx.parts.burst(46, p, 1.8, 7, {
-        life: 1,
-        s0: 0.12,
-        s1: 0.03,
-        r: 3,
-        g: 2.1,
-        b: 0.7,
-      });
-      if (this.mode === 'run')
-        this.combat.blast(this.me, p.x, p.z, 3.5, {
-          mul: 0.5,
-          el: 'arcane',
-          kb: 10,
-          quiet: true,
-        });
     }
+    if (c.lvl > was.lvl) this.thrill.level(was.lvl, c.lvl, this.me.max - was.hp, this.me.sheet.s.dmg - was.dmg);
   }
   private pick(k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3, id = '') {
     const s = this.save,
@@ -1774,6 +1755,7 @@ export class Game {
       } else s.bag.push(it);
       this.snd.play('item', 1, 0.9 + it.rar * 0.1);
       this.onEvent('loot', it);
+      this.thrill.got(it);
       if (!bare && s.bag.includes(it) && this.better(it)) {
         // the best find wins if several land at once
         if (!this.offer || this.offer.slot !== it.slot || score(it) > score(this.offer)) this.offer = it;
@@ -1879,6 +1861,7 @@ export class Game {
     const r = this.run!;
     if (r.won) deed(this, `boss${MISSIONS.indexOf(r.map)}`);
     this.run = null;
+    this.thrill.flush();
     this.loot.sweep();
     for (const id in r.goods) this.save.goods[id] = (this.save.goods[id] ?? 0) + r.goods[id];
     r.style = Math.round(this.me.best);
@@ -2302,7 +2285,7 @@ export class Game {
     }
     this.fx.ambient(this.map.def.ambient, dt, this.pipe.target, this.mobile ? 0.6 : 1);
     this.fx.update(dt);
-    this.streakT -= dt;
+    this.thrill.update(dt, frame);
     this.styleT -= dt;
     if (this.offer && ((this.offerT -= dt) <= 0 || !this.save.bag.includes(this.offer) || !this.better(this.offer))) {
       this.offer = null;
@@ -2493,6 +2476,7 @@ export class Game {
     this.kickV.y += (-this.kicked.y * 420 - this.kickV.y * 26) * s;
     this.kicked.addScaledVector(this.kickV, s);
     P.shake.add(this.kicked);
+    P.hush = this.thrill.hush;
     P.flash = Math.max(0, P.flash - f * 2.4);
     P.hurt = Math.max(
       P.hurt * Math.exp(-4 * f),

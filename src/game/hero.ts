@@ -167,6 +167,7 @@ export class Hero implements Victim {
       5.1 *
       (1 + (s?.move ?? 0) / 100) *
       (this.slowT > 0 ? 0.55 : 1) *
+      (this.mine ? this.g.thrill.haste : 1) *
       (this.buff.haste > 0 ? 1.15 : 1) *
       (this.buff.avatar > 0 ? 1.15 : 1) *
       (this.cls === 'mage' ? 0.98 : 1)

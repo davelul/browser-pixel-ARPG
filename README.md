@@ -131,6 +131,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat/shadows.ts` er snikmorderens skyggekloner og talentene rundt dem. Hver klon låner heltens positur i hver ramme. Eieren av helten bestemmer når en klon kommer og regner ut skaden, og alle andre får vite det gjennom hendelsen `umbra`. Hvordan skygge ser ut, ligger i `src/fx/umbra.ts`.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
+- `src/game/thrill.ts` er det som gjør et drap, en drapsrekke, et nytt nivå og et sjeldent funn til et øyeblikk. Hver spiller kjører sin egen. Store øyeblikk venter på tur (`stage`), og på at kameraet er tilbake etter en boss. Sakte film og farger som forsvinner brukes bare når ingen fiende er i ferd med å slå (`calm`). Rekken går fra gull mot hvitt, aldri rødt, for rødt betyr fare. Utseendet til teksten ligger i `src/ui/thrill.css`.
 - `src/net.ts`: rom og nettverk.
 - `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
 - `src/ui`: HUD, menyer og styring. Teksten i spillet er på engelsk. Skriftene er Alegreya til navn og titler (`--title`) og Alegreya Sans til resten (`--ui`, og `UI_FONT` på lerret).
