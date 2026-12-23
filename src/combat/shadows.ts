@@ -25,8 +25,8 @@ export interface Clone {
   leap: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null;
 }
 /** What a clone deals of the hero's damage, and what each rank of Sharper Shadows adds. The talent texts say the same. */
-const SHARE = 0.16,
-  SHARPER = 0.06;
+const SHARE = 0.3,
+  SHARPER = 0.1;
 /** What a clone repeats: when the blow lands, its strength, and whether it hits all around. */
 const ECHO: Record<string, [number, number, boolean?]> = {
   cutR: [0.12, 0.82],
