@@ -7,6 +7,7 @@ import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt } from '../world/terrain';
 import type { Hit } from './combat';
+import { callClone, gloom, shadowAct } from './shadows';
 
 /**
  * What sets the rogue and the archer apart in every fight: cuts to gather and spend, hiding, stabs in the back, marks and
@@ -62,6 +63,7 @@ export const hide = (g: Game, h: Hero, T: number) => g.emit({ t: 'veil', p: h.id
 /** What a hero can do without being seen. */
 const QUIET = new Set(['dash', 'wind', 'smoke', 'nightfall', 'double', 'caltrops']);
 export function classAct(g: Game, h: Hero, e: ActEv) {
+  if (h.mine && h.cls === 'rogue') shadowAct(g, h, e);
   if (h.buff.veil <= 0 || QUIET.has(e.a)) return;
   h.stab = 1.1;
   if (h.buff.night > 0) return;
@@ -76,7 +78,6 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
   let k = 1;
   if (h.markT > 0 && h.mark === e.id && h.cls === 'archer') k *= 1.3;
   if (hit.trap) k *= 1 + t('trapper') * 0.2;
-  if (t('corrode') && e.bleed > 0) k *= 1.2;
   if (t('prey') && e.hp > e.max * 0.9) k *= 1.4;
   if (hit.quiet) return k;
   if (h.cls === 'rogue') {
@@ -84,7 +85,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
       h.stab = 0;
       k *= 1.5 + t('veilhit') * 0.25;
       g.pop(h.pos, 'FROM THE SHADOWS!', '#d8a0ff', 1.15);
-      if (t('nightform')) for (const q in h.cd) h.cd[q] = Math.max(0, h.cd[q] - 1);
+      if (t('nightform')) callClone(g, h, 4, e.pos);
     }
     if (hit.back || dx * Math.sin(e.face) + dz * Math.cos(e.face) > 0.35) k *= 1.25 + t('backstab') * 0.2;
   } else if (h.cls === 'archer' && !hit.trap) {
@@ -96,7 +97,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
       if (h.rowN >= 4) {
         h.rowN = 0;
         k *= 3;
-        g.pop(e.pos, 'MID-DASH!', '#ffd86a', 1.3);
+        g.pop(e.pos, 'BULLSEYE!', '#ffd86a', 1.3);
         g.fx.disc(DISC.RAYS, e.pos, 2, 0.35, new THREE.Color(3, 2.1, 0.6));
       }
     }
@@ -150,28 +151,11 @@ export function classKill(g: Game, h: Hero, e: Enemy, p: THREE.Vector3) {
     else h.markT = 0;
   }
 }
-/** The owner used an ability. */
-export function classCast(g: Game, h: Hero) {
-  if (!h.sheet.t('shrapnel')) return;
-  g.combat.later(0.22, () => {
-    const a = rnd(6.28);
-    for (let i = 0; i < 5; i++)
-      g.combat.shot(h, {
-        x: h.pos.x,
-        y: h.pos.y + 1,
-        z: h.pos.z,
-        a: a + i * 1.257,
-        sp: 19,
-        r: 0.3,
-        life: 0.4,
-        home: 5.5,
-        look: 'knife',
-        hit: { mul: 0.5, el: 'phys', kb: 2, power: true, stop: 0.01, shake: 1 },
-      });
-  });
-}
 export function classPerfect(g: Game, h: Hero) {
-  if (h.sheet.t('smokestep')) hide(g, h, 2);
+  if (h.sheet.t('smokestep')) {
+    hide(g, h, 2);
+    callClone(g, h, 3);
+  }
   if (h.cls === 'rogue') gain(h, g, 2);
 }
 /** A trap has gone off. */
@@ -248,6 +232,7 @@ export function classTick(g: Game, h: Hero, dt: number) {
       a: 0.4,
     });
   }
+  gloom(g, h, dt);
   if (h.alive && h.sheet.t('companion') && (birdT -= dt) <= 0) {
     const e = near(g, h.pos, 8)[0];
     birdT = e ? 1.5 : 0.3;

@@ -31,7 +31,7 @@ export const CLASS: Record<Cls, ClassText> = {
   rogue: {
     n: 'Rogue',
     t: 'Melee, fast and fragile',
-    d: 'Builds up cuts with knives and spends them on finishers. Vanishes in smoke and strikes from behind.',
+    d: 'Builds up cuts with knives and spends them on finishers. Vanishes in smoke, strikes from behind and calls clones of shadow.',
     hit: 'daggers',
     dash: 'shade',
     heavy: 'sixth',

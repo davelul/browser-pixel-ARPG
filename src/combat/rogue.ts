@@ -11,6 +11,7 @@ import { heightAt } from '../world/terrain';
 import { BASIC, cast, crop, full, fwd, hvy, MOVES, paint, pow, puff, RANGE, recover, slowDown, tail, until, wide } from './actions';
 import { cloud, gain, smoke, spend, veil } from './classes';
 import type { Hit } from './combat';
+import { flank } from './shadows';
 import { beat, bow, chest, col, during, merged, near, on, pillar, sparks, thing, v3, vec } from './spells';
 import { weapon } from './weapons';
 
@@ -234,7 +235,7 @@ const lungecut: Move = function* (h, g, a) {
 };
 
 // ------------------------------------------------------------------ finishers
-/** Runs a finisher once, or three times over with the talent at the bottom of the tree. */
+/** Runs a finisher once. With the talent at the bottom of the tree, two shadows step out and repeat it. */
 const finish = (h: Hero, g: Game, n: number, go: (k: number, i: number) => void) => {
   const p = spend(h, g),
     k = 1 + p * 0.22;
@@ -248,7 +249,7 @@ const finish = (h: Hero, g: Game, n: number, go: (k: number, i: number) => void)
       g.combat.later(i * 0.13, () => {
         if (!h.alive) return;
         h.finAt = g.time;
-        h.ghosts.snap();
+        flank(g, h, i === 1 ? -1.1 : 1.1);
         go(k * 0.5, i);
       });
   full(h, g, n, fwd(h, 1.1));
