@@ -483,7 +483,7 @@ export class Pieces {
         q.y = h + rr;
         if (p.v.y < -1.2) {
           if (waterDepth(q.x, q.z) > 0.03) this.fx.splash(q.x, q.z, p.r * 1.6);
-          else if (p.wet) this.fx.splat.add(q.x, q.z, p.r * rnd(1.5, 2.2), p.goo);
+          else if (p.wet) this.fx.splat.add(q.x, q.z, p.r * rnd(0.9, 1.4), p.goo);
           p.v.y *= -0.32;
           p.w.multiplyScalar(0.55);
         } else {
@@ -503,7 +503,7 @@ export class Pieces {
         if (p.jelly) {
           if (!p.rest) {
             p.rest = 1;
-            if (waterDepth(q.x, q.z) < 0.02) this.fx.splat.add(q.x, q.z, p.r * 2.5, p.goo);
+            if (waterDepth(q.x, q.z) < 0.02) this.fx.splat.add(q.x, q.z, p.r * 1.6, p.goo);
           }
           p.q.slerp(flat, dt * 1.5);
           m.scale.set(p.s.x * (1 + k * 0.35) * (1 - k * k * 0.5), p.s.y * (1 - k * 0.92), p.s.z * (1 + k * 0.35) * (1 - k * k * 0.5));
@@ -555,10 +555,10 @@ export function deathBurst(
   const a = Math.atan2(dx, dz),
     P = fx.parts;
   if (wet) {
-    fx.goo.spray(c, Math.round(20 * k * (0.6 + r)), goo, 5.5, 6, a, 1.3, 0.065 + r * 0.07);
-    fx.goo.spray(c, Math.round(9 * k * (0.6 + r)), goo, 3, 7, undefined, 1, 0.05 + r * 0.06);
-    fx.splat.add(c.x, c.z, r * 2.5, goo);
-    for (let i = 0; i < 4; i++)
+    fx.goo.spray(c, Math.round(12 * k * (0.6 + r)), goo, 5.5, 6, a, 1.3, 0.065 + r * 0.07);
+    fx.goo.spray(c, Math.round(5 * k * (0.6 + r)), goo, 3, 7, undefined, 1, 0.05 + r * 0.06);
+    fx.splat.add(c.x, c.z, r * 1.7, goo);
+    for (let i = 0; i < 2; i++)
       fx.splat.add(
         c.x + dx * (0.7 + i * 0.5) + rnd(-0.3, 0.3),
         c.z + dz * (0.7 + i * 0.5) + rnd(-0.3, 0.3),
@@ -568,7 +568,7 @@ export function deathBurst(
         Math.atan2(dz, dx),
       );
   } else
-    P.burst(Math.round(26 * k), c, 5, 5, {
+    P.burst(Math.round(18 * k), c, 5, 5, {
       shape: SHAPE.PIXEL,
       add: 0,
       grav: 14,
@@ -593,7 +593,7 @@ export function deathBurst(
     b: goo.b * 0.7,
     a: 0.55,
   });
-  fx.flash(c, 3.5 + r, 0.3, [goo.r * 1.6 + 0.2, goo.g * 1.6 + 0.2, goo.b * 1.6 + 0.2]);
+  fx.flash(c, 3 + r, 0.22, [goo.r + 0.15, goo.g + 0.15, goo.b + 0.15]);
   const t = new THREE.Vector3().crossVectors(n, view).normalize();
   for (let i = -7; i <= 7; i++)
     P.add({
