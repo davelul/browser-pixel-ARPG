@@ -156,6 +156,10 @@ interface Live {
 
 export class Hazards {
   private live: Live[] = [];
+  /** Something is about to strike. Pools only lie there. */
+  get busy() {
+    return this.live.some((l) => !l.done && l.h.k !== 'pool');
+  }
   /** Blows that landed just now. The more there are, the less each of them glows. */
   private din = 0;
   constructor(

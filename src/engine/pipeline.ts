@@ -226,6 +226,8 @@ export class Pipeline {
   shock = new THREE.Vector4();
   hurt = 0;
   low = 0;
+  /** Colour held back for a moment, 0..1, on top of `low`. */
+  hush = 0;
   fade = 0;
   flash = 0;
   /** Player settings: overall exposure, and how strong full-screen flashes may be. */
@@ -860,7 +862,7 @@ export class Pipeline {
     C.uB2.value = b2;
     C.uB3.value = b3;
     C.uHurt.value = this.hurt;
-    C.uLow.value = this.low;
+    C.uLow.value = Math.min(1.2, this.low + this.hush);
     C.uFade.value = this.fade;
     C.uFlashW.value = this.flash * this.flashMax;
     C.uExp.value = this.exp * this.bright;

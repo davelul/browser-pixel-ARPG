@@ -3,6 +3,7 @@ import type { Cls, Gear } from '../entities/gear';
 import type { Affix } from '../entities/enemy';
 import type { MapId } from '../world/maps';
 import type { PropKind } from '../world/props';
+import type { Unique } from './catalog';
 import type { Element, SynId } from './data';
 import type { FuseId } from './spells';
 
@@ -136,6 +137,8 @@ export type Ev =
   | { t: 'shout'; p: number; x: number; z: number }
   | { t: 'heal'; p: number; k: number }
   | { t: 'emote'; p: number; n: number }
+  /** A hero reached level n, or found the legendary u. */
+  | { t: 'cheer'; p: number; k: 'level' | 'legend'; n: number; u?: Unique }
   | { t: 'ouch'; p: number; d: number }
   | { t: 'home' };
 /** Pos, facing, state and life of one hero, a few times a second. */
