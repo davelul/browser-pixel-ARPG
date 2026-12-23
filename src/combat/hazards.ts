@@ -18,8 +18,17 @@ export const HCOL: Record<HazCol, [number, number, number]> = {
   sand: [3.0, 1.7, 0.4],
   storm: [2.0, 1.9, 3.6],
 };
-const C = (c: HazCol = 'red') => new THREE.Color(...HCOL[c]);
-const c0 = (h: Haz) => C(h.c);
+/**
+ * How a fight is kept readable: what can still hurt is always this one warm red, whatever the monster is made of,
+ * and what only shows that a blow has landed wears the monster's own colour, turned well down.
+ * Heroes never put red on the ground. Green on the ground is always shelter.
+ */
+const WARN = () => new THREE.Color(3.0, 0.2, 0.12);
+const SAFE = () => new THREE.Color(0.35, 2.8, 0.9);
+/** The colour of the aftermath. `k` is how much of the glow is left. */
+const tint = (c: HazCol = 'red', k = 0.5) => new THREE.Color(...HCOL[c]).multiplyScalar(k);
+/** Given as the arc of a danger disc, this draws a ring that runs outwards; on a pool, a rim that says it burns. */
+const RIM = 9;
 /** Everything a monster can do to a hero. Plain data, so the host can send it to every player. */
 export type Haz = {
   src?: number;
@@ -137,6 +146,8 @@ interface Live {
   t: number;
   disc?: Disc;
   laser?: Laser;
+  /** How strongly the warning is drawn, 0..1. It follows how much it concerns the player at this screen. */
+  heed?: number;
   done?: boolean;
   extra?: Disc[];
   hit: Set<Victim>;
@@ -145,6 +156,8 @@ interface Live {
 
 export class Hazards {
   private live: Live[] = [];
+  /** Blows that landed just now. The more there are, the less each of them glows. */
+  private din = 0;
   constructor(
     private fx: Fx,
     private victims: () => Victim[],
@@ -156,21 +169,11 @@ export class Hazards {
   add(h: Haz) {
     const l: Live = { h, t: 0, hit: new Set(), tick: 0 },
       p = new THREE.Vector3(h.x, 0, h.z),
-      c = C(h.c);
-    if (h.k === 'circle') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
-    if (h.k === 'cone')
-      l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, {
-        arc: h.arc,
-        ang: h.a,
-      });
-    if (h.k === 'strip')
-      l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, {
-        ang: h.a,
-        len: h.len,
-      });
-    if (h.k === 'ring') {
-      l.disc = this.fx.disc(DISC.RING, p, h.r, 99, c, { manual: true });
-    }
+      c = WARN();
+    if (h.k === 'circle' && h.d > 0) l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
+    if (h.k === 'cone') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, { arc: h.arc, ang: h.a });
+    if (h.k === 'strip') l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, { ang: h.a, len: h.len, arc: h.w });
+    if (h.k === 'ring') l.disc = this.fx.disc(DISC.DANGER, p, h.r, 99, c, { manual: true, arc: RIM });
     if (h.k === 'mortar') l.disc = this.fx.disc(DISC.DANGER, p.set(h.tx, 0, h.tz), h.r, h.T + 0.05, c);
     if (h.k === 'pool')
       l.disc = this.fx.disc(
@@ -178,26 +181,35 @@ export class Hazards {
         p,
         h.r,
         h.dur,
-        h.kind === 'lava' ? new THREE.Color(2.4, 0.6, 0.08) : new THREE.Color(1.3, 0.5, 2.2),
+        h.kind === 'lava' ? new THREE.Color(1.9, 0.45, 0.06) : new THREE.Color(1.0, 0.35, 1.7),
+        { arc: RIM },
       );
     if (h.k === 'toll') {
       l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
       l.extra = h.safe.map(([x, z, r]) => {
         const a = Math.atan2(x - h.x, z - h.z),
           d = Math.hypot(x - h.x, z - h.z);
-        return this.fx.disc(DISC.STRIP, new THREE.Vector3(x, 0, z), r * 0.95, h.d + 0.05, new THREE.Color(0.5, 2.8, 1.0), {
+        return this.fx.disc(DISC.STRIP, new THREE.Vector3(x, 0, z), r * 0.95, h.d + 0.05, SAFE(), {
           ang: a,
           len: Math.max(2.2, Math.min(5, h.r - d)),
+          arc: r * 0.95,
         });
       });
     }
     if (h.k === 'gale') {
       l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
-      l.extra = h.safe.map(([x, z, r]) =>
-        this.fx.disc(DISC.DANGER, new THREE.Vector3(x, 0, z), r, h.d + 0.05, new THREE.Color(0.5, 2.8, 1.0)),
-      );
+      l.extra = h.safe.map(([x, z, r]) => this.fx.disc(DISC.DANGER, new THREE.Vector3(x, 0, z), r, h.d + 0.05, SAFE()));
     }
-    if (h.k === 'gaze') l.laser = this.fx.laser(c, h.w * 1.5);
+    if (h.k === 'gaze') {
+      l.laser = this.fx.laser(c, h.w * 1.3);
+      l.disc = this.fx.disc(DISC.STRIP, p, h.w, 99, c, { manual: true, len: 1, arc: h.w });
+    }
+    // Shelter lies on top of the danger around it.
+    l.extra?.forEach((d) => {
+      d.m.renderOrder++;
+      d.m.material.uniforms.uSeed.value = 1;
+    });
+    if (l.disc && h.k !== 'pool') l.disc.m.material.uniforms.uSeed.value = l.heed = this.concern(l, this.victims());
     this.live.push(l);
   }
   /** A stunned or slain monster never finishes its blow. */
@@ -218,6 +230,24 @@ export class Hazards {
     if (l.laser) this.fx.drop(l.laser);
   }
 
+  /** 1 for a blow that would land on this player, less the further away it falls. */
+  private concern(l: Live, V: Victim[]) {
+    const h = l.h,
+      v = V[0];
+    if (!v) return 0.6;
+    if (h.k === 'toll') return shaded(h, v.pos.x, v.pos.z) ? 0.5 : 1;
+    if (h.k === 'gale') return sheltered(h, v.pos.x, v.pos.z) ? 0.5 : 1;
+    if (h.k === 'ring' || h.k === 'gaze' || this.inside(l, v)) return 1;
+    const mid =
+        h.k === 'mortar'
+          ? [h.tx, h.tz]
+          : h.k === 'strip'
+            ? [h.x + Math.sin(h.a) * h.len * 0.5, h.z + Math.cos(h.a) * h.len * 0.5]
+            : [h.x, h.z],
+      size = h.k === 'strip' ? h.len * 0.5 : 'r' in h ? h.r : 0,
+      gap = Math.hypot(v.pos.x - mid[0], v.pos.z - mid[1]) - size;
+    return h.k === 'mortar' && gap < 0.2 ? 1 : 0.75 - 0.35 * Math.min(1, Math.max(0, gap - 0.5) / 4);
+  }
   private inside(l: Live, v: Victim) {
     const h = l.h,
       dx = v.pos.x - h.x,
@@ -232,31 +262,40 @@ export class Hazards {
     }
     return false;
   }
+  /** Anything a monster throws: a hot core with a red glow, on a dark ground so that it shows on snow as well. */
+  private bolt(x: number, y: number, z: number, r: number) {
+    const P = this.fx.parts,
+      at = { x, y, z, life: 0.05, shape: SHAPE.GLOW };
+    P.add({ ...at, add: 0, s0: r * 5, s1: r * 5, r: 0.05, g: 0.01, b: 0.01, a: 0.75 });
+    P.add({ ...at, s0: r * 3, s1: r * 3, r: 2.2, g: 0.16, b: 0.08 });
+    P.add({ ...at, s0: r * 1.3, s1: r * 1.3, shape: SHAPE.PIXEL, r: 2.3, g: 0.75, b: 0.4 });
+  }
   private boom(l: Live) {
     const h = l.h,
-      c = C(h.c),
+      k = 1 / (1 + this.din++ * 0.4),
+      c = tint(h.c),
       p = new THREE.Vector3(h.x, Math.max(heightAt(h.x, h.z), WATER_Y) + 0.1, h.z),
       P = this.fx.parts;
     if (h.k === 'circle') {
-      this.fx.disc(DISC.WAVE, p, h.r * 1.25, 0.45, c.clone().multiplyScalar(0.8));
-      if (h.r > 1.6) this.fx.disc(DISC.CRACK, p, h.r, 2.4, c.clone().multiplyScalar(0.6));
-      this.fx.flash(p.clone().setY(p.y + 0.6), h.r * 2, 0.3, [c.r, c.g, c.b]);
-      P.burst(Math.round(8 + h.r * 5), p, h.r * 2, 3, {
+      this.fx.disc(DISC.WAVE, p, h.r * 1.05, 0.32, c.clone().multiplyScalar(0.9 * k));
+      if (h.r > 2.2 && k > 0.5) this.fx.disc(DISC.CRACK, p, h.r * 0.7, 1.1, c.clone().multiplyScalar(0.5));
+      this.fx.flash(p.clone().setY(p.y + 0.6), h.r * 1.5, 0.2, [c.r * k, c.g * k, c.b * k]);
+      P.burst(Math.round((4 + h.r * 3) * k), p, h.r * 2, 2, {
         shape: SHAPE.PUFF,
         add: 0.15,
-        life: 0.6,
+        life: 0.45,
         drag: 3,
         s0: 0.25,
-        s1: 0.9,
-        r: c.r * 0.09,
-        g: c.g * 0.09,
-        b: c.b * 0.09,
-        a: 0.55,
+        s1: 0.75,
+        r: 0.1 + c.r * 0.1,
+        g: 0.1 + c.g * 0.1,
+        b: 0.1 + c.b * 0.1,
+        a: 0.4,
       });
-      P.burst(Math.round(8 + h.r * 5), p, h.r * 2.2, 5, {
+      P.burst(Math.round((4 + h.r * 2.5) * k), p, h.r * 2.2, 4, {
         grav: 11,
         drag: 1.5,
-        life: 0.6,
+        life: 0.4,
         s0: 0.08,
         s1: 0.03,
         r: c.r,
@@ -279,7 +318,7 @@ export class Hazards {
           src: h.src,
         });
     } else if (h.k === 'cone') {
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 9 * k; i++) {
         const a = h.a + rnd(-h.arc, h.arc),
           s = rnd(3, h.r * 3.4);
         P.add({
@@ -290,7 +329,7 @@ export class Hazards {
           vz: Math.cos(a) * s,
           vy: rnd(-0.3, 1),
           drag: 4,
-          life: 0.35,
+          life: 0.28,
           s0: 0.1,
           s1: 0.03,
           stretch: 0.25,
@@ -301,7 +340,7 @@ export class Hazards {
       }
       if (!h.hush) this.sound('swing', 0.5, 0.7);
     } else if (h.k === 'strip') {
-      const n = Math.round(h.len * 3);
+      const n = Math.round(h.len * 1.4 * k);
       for (let i = 0; i < n; i++) {
         const f = rnd(h.len),
           s = rnd(-h.w, h.w);
@@ -311,8 +350,8 @@ export class Hazards {
           z: h.z + Math.cos(h.a) * f - Math.sin(h.a) * s,
           vy: rnd(1, 4),
           grav: 8,
-          life: 0.45,
-          s0: 0.09,
+          life: 0.35,
+          s0: 0.08,
           s1: 0.03,
           r: c.r,
           g: c.g,
@@ -320,7 +359,7 @@ export class Hazards {
         });
       }
       if (h.laser) {
-        l.laser = this.fx.laser(c, h.w * 0.9);
+        l.laser = this.fx.laser(WARN(), h.w * 0.8);
         this.sound('beam', 0.6);
       }
     }
@@ -328,9 +367,14 @@ export class Hazards {
 
   update(dt: number) {
     const V = this.victims();
+    this.din *= Math.exp(-6 * dt);
     this.live = this.live.filter((l) => {
       const h = l.h;
       l.t += dt;
+      if (l.heed !== undefined && l.disc) {
+        l.heed += (this.concern(l, V) - l.heed) * Math.min(1, dt * 12);
+        l.disc.m.material.uniforms.uSeed.value = l.heed;
+      }
       const hurt = (v: Victim, x = h.x, z = h.z) => v.hurt(h.dmg, x, z, h.kb ?? 5, h);
       if (h.k === 'circle' || h.k === 'cone' || h.k === 'strip') {
         if (l.t < h.d) return true;
@@ -365,19 +409,19 @@ export class Hazards {
       }
       if (h.k === 'toll') {
         if (l.t < h.d) return true;
-        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.7, c0(h));
-        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 16, 0.6, [2, 3.4, 6]);
+        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.6, tint(h.c, 0.4));
+        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 14, 0.4, [0.9, 1.4, 2.4]);
         this.sound('bell', 1);
         this.shake(9, 0, 0);
         for (const v of V) if (!shaded(h, v.pos.x, v.pos.z)) hurt(v);
         return false;
       }
       if (h.k === 'gale') {
-        const c = c0(h);
+        const c = tint(h.c, 0.6);
         // The storm gathers strength before it breaks
         if (l.t < h.d) {
           const u = l.t / h.d;
-          if (Math.random() < dt * (20 + 90 * u)) {
+          if (Math.random() < dt * (12 + 40 * u)) {
             const a = rnd(6.28),
               d = Math.sqrt(Math.random()) * h.r;
             this.fx.parts.add({
@@ -397,8 +441,8 @@ export class Hazards {
           }
           return true;
         }
-        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.55, c);
-        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 16, 0.5, [c.r * 1.6, c.g * 1.6, c.b * 1.6]);
+        this.fx.disc(DISC.RING, new THREE.Vector3(h.x, 0, h.z), h.r, 0.5, c.clone().multiplyScalar(0.7));
+        this.fx.flash(new THREE.Vector3(h.x, 3, h.z), 14, 0.35, [c.r, c.g, c.b]);
         this.sound('boom', 1, 0.6);
         this.shake(8, h.x, h.z);
         for (const v of V) if (!sheltered(h, v.pos.x, v.pos.z)) hurt(v);
@@ -420,11 +464,16 @@ export class Hazards {
           ez = s.pos.z + cz * L;
         l.laser!.b.set(ex, heightAt(ex, ez) + 0.5, ez);
         l.laser!.m.material.uniforms.uK.value = Math.min(1, l.t * 1.5) * (s.x[0] < 1 ? 0.25 : 1);
-        const c = c0(h),
+        const floor = l.disc!.m;
+        floor.position.set(s.pos.x, y + 0.05, s.pos.z);
+        floor.rotation.y = a;
+        floor.scale.z = floor.material.uniforms.uRad.value = Math.max(0.1, L);
+        floor.material.uniforms.uK.value = s.x[0] < 1 ? 0 : 1;
+        const c = WARN(),
           P = this.fx.parts;
         if (s.x[0] >= 1) {
-          this.fx.light(l.laser!.b.clone(), 4, new THREE.Vector3(c.r, c.g, c.b), 40);
-          if (Math.random() < dt * 60)
+          this.fx.light(l.laser!.b.clone(), 4, new THREE.Vector3(c.r, c.g, c.b).multiplyScalar(0.6), 40);
+          if (Math.random() < dt * 24)
             P.add({
               x: ex,
               y: l.laser!.b.y,
@@ -474,56 +523,19 @@ export class Hazards {
       if (h.k === 'shot') {
         h.x += h.vx * dt;
         h.z += h.vz * dt;
-        const c = C(h.c),
+        const c = tint(h.c),
           gy = Math.max(heightAt(h.x, h.z), WATER_Y);
         h.y += (gy + 0.9 - h.y) * Math.min(1, dt * 4);
         const p = new THREE.Vector3(h.x, h.y, h.z);
-        this.fx.parts.add({
-          x: h.x,
-          y: h.y,
-          z: h.z,
-          life: 0.09,
-          s0: h.r * 3.4,
-          s1: h.r * 2.8,
-          shape: SHAPE.GLOW,
-          r: c.r * 0.7,
-          g: c.g * 0.7,
-          b: c.b * 0.7,
-        });
-        this.fx.parts.add({
-          x: h.x,
-          y: h.y,
-          z: h.z,
-          life: 0.05,
-          s0: h.r * 1.3,
-          s1: h.r * 1.3,
-          shape: SHAPE.SPARK,
-          rot: l.t * 9,
-          r: 2,
-          g: 1.8,
-          b: 1.6,
-        });
-        if (Math.random() < dt * 34)
-          this.fx.parts.add({
-            x: h.x,
-            y: h.y,
-            z: h.z,
-            vx: rnd(-0.5, 0.5),
-            vy: rnd(-0.2, 0.7),
-            vz: rnd(-0.5, 0.5),
-            life: 0.45,
-            s0: h.r * 0.7,
-            s1: 0.03,
-            r: c.r,
-            g: c.g,
-            b: c.b,
-          });
-        this.fx.light(p, 2.6, new THREE.Vector3(c.r, c.g, c.b).multiplyScalar(0.6), 7);
+        this.bolt(h.x, h.y, h.z, h.r);
+        if (Math.random() < dt * 16)
+          this.fx.parts.add({ x: h.x, y: h.y, z: h.z, vy: rnd(-0.2, 0.4), life: 0.3, s0: h.r * 0.6, s1: 0.03, r: c.r, g: c.g, b: c.b });
+        this.fx.light(p, 2, new THREE.Vector3(1.1, 0.3, 0.1), 7);
         for (const v of V)
           if (!l.hit.has(v) && Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < h.r + v.r) {
             l.hit.add(v);
             if (hurt(v, h.x - h.vx, h.z - h.vz)) {
-              this.fx.parts.burst(9, p, 3, 2, {
+              this.fx.parts.burst(6, p, 3, 2, {
                 life: 0.35,
                 s0: 0.1,
                 s1: 0.03,
@@ -538,35 +550,14 @@ export class Hazards {
       }
       if (h.k === 'mortar') {
         const u = l.t / h.T,
-          c = C(h.c),
+          c = tint(h.c),
           top = 2.6 + h.T * 1.2,
           x = h.x + (h.tx - h.x) * u,
           z = h.z + (h.tz - h.z) * u,
           y = h.y * (1 - u) + heightAt(h.tx, h.tz) * u + Math.sin(u * Math.PI) * top;
         if (u < 1) {
-          this.fx.parts.add({
-            x,
-            y,
-            z,
-            life: 0.07,
-            s0: 0.36,
-            s1: 0.3,
-            shape: SHAPE.GLOW,
-            r: c.r * 0.6,
-            g: c.g * 0.6,
-            b: c.b * 0.6,
-          });
-          this.fx.parts.add({
-            x,
-            y,
-            z,
-            life: 0.4,
-            s0: 0.17,
-            s1: 0.04,
-            r: c.r * 0.8,
-            g: c.g * 0.8,
-            b: c.b * 0.8,
-          });
+          this.bolt(x, y, z, 0.17);
+          if (Math.random() < dt * 24) this.fx.parts.add({ x, y, z, life: 0.3, s0: 0.12, s1: 0.03, r: c.r, g: c.g, b: c.b });
           return true;
         }
         this.add({
@@ -590,7 +581,7 @@ export class Hazards {
         l.tick = 0.5;
         for (const v of V) if (l.t > 0.3 && Math.hypot(v.pos.x - h.x, v.pos.z - h.z) < h.r * 0.85) v.hurt(h.dmg, h.x, h.z, 0, h);
       }
-      if (Math.random() < dt * 5 * h.r) {
+      if (Math.random() < dt * 2 * h.r) {
         const a = rnd(6.28),
           d = Math.sqrt(Math.random()) * h.r * 0.8,
           lava = h.kind === 'lava';
