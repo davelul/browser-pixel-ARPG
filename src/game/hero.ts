@@ -4,6 +4,7 @@ import type { Cls, Gear } from '../entities/gear';
 import { Ghosts, HeroModel } from '../entities/heromodel';
 import { angDiff, damp, rnd } from '../engine/util';
 import { Ribbon, SHAPE, type Laser } from '../fx/fx';
+import { HUE } from '../fx/flair';
 import { heightAt, waterDepth } from '../world/terrain';
 import type { ActEv, HeroSnap } from './events';
 import type { Game } from './game';
@@ -121,13 +122,21 @@ export class Hero implements Victim {
     private g: Game,
   ) {
     this.model = new HeroModel(cls, gear);
-    this.ghosts = new Ghosts(this.model, new THREE.Color({ knight: '#7ac8ff', mage: '#b48cff', rogue: '#c05aff', archer: '#8affb0' }[cls]));
+    this.ghosts = new Ghosts(
+      this.model,
+      new THREE.Color({ knight: '#7ac8ff', mage: '#b48cff', rogue: '#9a5cff', archer: '#7affe0' }[cls]),
+      cls === 'rogue' ? 7 : 5,
+      cls === 'rogue',
+    );
     this.tint();
     g.scene.add(this.model.group, this.ribbon.mesh, this.ghosts.group);
   }
   tint() {
     const c = this.model.u.uBlade.value as THREE.Color;
-    this.ribbon.col.set(0.35 + c.r * 1.6, 0.35 + c.g * 1.6, 0.4 + c.b * 1.7);
+    // A blade that glows paints with its own light, and a plain one with the hero's colour
+    const own = Math.min(this.cls === 'rogue' ? 0.25 : 1, Math.max(c.r, c.g, c.b) * 1.2),
+      q = HUE[this.cls];
+    this.ribbon.col.set(c.r * 1.9 + q[0] * (1 - own), c.g * 1.9 + q[1] * (1 - own), c.b * 2 + q[2] * (1 - own));
   }
   dress(gear: Gear) {
     this.model.dress(gear);

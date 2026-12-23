@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
 import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
+import { hue, strikeMark } from '../fx/flair';
 import { ORB } from '../fx/orbs';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
@@ -262,7 +263,7 @@ export class Combat {
       col = note ? '#9fb0c4' : e.vuln > 0 ? '#ff9ae0' : crit ? '#ffd23a' : EL[hit.el].pop;
     g.pop(at, `${v}${crit ? '!' : ''}`, col, hit.quiet ? 0.8 : crit ? 1.5 : 1);
     if (note && !hit.quiet && Math.random() < 0.4) g.pop(at.clone().setY(at.y + 0.5), note, '#9fb0c4', 0.75);
-    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut);
+    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut, h);
     if (!hit.quiet) {
       g.snd.play(note ? 'clank' : (HIT[e.def.gore] ?? 'hit'), 0.85, 1.1 / (0.6 + e.r), e.pos);
       if (crit) g.snd.play('crit', 0.8, 1, e.pos);
@@ -439,9 +440,9 @@ export class Combat {
   }
 
   // ------------------------------------------------------------------ looks
-  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1, cut?: 'h' | 'd' | 'v') {
+  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1, cut?: 'h' | 'd' | 'v', h?: Hero) {
     const f = this.g.fx,
-      c = EL[el].c,
+      c = h ? hue(h, el, EL) : EL[el].c,
       a = Math.atan2(dx, dz),
       wet = e.def.gore === 'goo' || e.def.gore === 'spore',
       goo = new THREE.Color(e.def.goo),
@@ -477,6 +478,7 @@ export class Combat {
       this.glare = 0;
     }
     k *= 1 / (1 + this.glare++ * 0.45);
+    if (h && k > 0.25) strikeMark(this.g, h, hx, a, crit || k > 1.2, Math.min(1.4, k));
     f.parts.add({
       x: hx.x,
       y: hx.y,
@@ -528,9 +530,8 @@ export class Combat {
     f.flash(hx, 3, 0.16, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]);
   }
   /** One explosion look for everything that goes off. */
-  boom(p: THREE.Vector3, r: number, el: Element, k = 1) {
+  boom(p: THREE.Vector3, r: number, el: Element, k = 1, c = EL[el].c) {
     const f = this.g.fx,
-      c = EL[el].c,
       col = new THREE.Color(...c),
       q = v3(p.x, heightAt(p.x, p.z) + 0.15, p.z),
       P = f.parts;
@@ -770,7 +771,7 @@ export class Combat {
             s.seen.add(e);
             tgt = e;
             if (!s.blast) this.deal(s.h, e, s.hit, Math.sin(s.a), Math.cos(s.a));
-            if (!s.h.mine) this.impact(e, v3(s.x, s.y, s.z), Math.sin(s.a), Math.cos(s.a), s.hit.el, false, 0.6);
+            if (!s.h.mine) this.impact(e, v3(s.x, s.y, s.z), Math.sin(s.a), Math.cos(s.a), s.hit.el, false, 0.6, undefined, s.h);
             s.onHit?.(e, s);
             if ((s.pierce = (s.pierce ?? 0) - 1) < 0) {
               end = true;
@@ -785,9 +786,9 @@ export class Combat {
             end = true;
           }
       if (end) {
-        const c = EL[s.hit.el].c;
+        const c = hue(s.h, s.hit.el, EL);
         if (s.blast) {
-          this.boom(v3(s.x, s.y, s.z), s.blast, s.hit.el, 1);
+          this.boom(v3(s.x, s.y, s.z), s.blast, s.hit.el, 1, hue(s.h, s.hit.el, EL));
           this.blast(s.h, s.x, s.z, s.blast, s.hit);
         } else P.burst(7, v3(s.x, s.y, s.z), 2.6, 2, { life: 0.35, s0: 0.1, s1: 0.03, r: c[0], g: c[1], b: c[2] });
         if (!tgt) s.onHit?.(null, s);
@@ -797,7 +798,7 @@ export class Combat {
   }
   private drawShot(s: Shot, dt: number) {
     const P = this.g.fx.parts,
-      c = EL[s.hit.el].c,
+      c = hue(s.h, s.hit.el, EL),
       z = s.size ?? 1,
       look = s.look ?? 'bolt',
       at = { x: s.x, y: s.y, z: s.z };

@@ -7,7 +7,22 @@ import { heightAt, waterDepth } from '../world/terrain';
 import { Orbs } from './orbs';
 import { Chunks, Slashes, Zaps } from './strike';
 
-export const SHAPE = { GLOW: 0, PIXEL: 1, SPARK: 2, LEAF: 3, RING: 4, PUFF: 5, FLAME: 6, SNOW: 7, CUT: 8, SHARD: 9, GLYPH: 10 } as const;
+export const SHAPE = {
+  GLOW: 0,
+  PIXEL: 1,
+  SPARK: 2,
+  LEAF: 3,
+  RING: 4,
+  PUFF: 5,
+  FLAME: 6,
+  SNOW: 7,
+  CUT: 8,
+  SHARD: 9,
+  GLYPH: 10,
+  INK: 11,
+  SHADE: 12,
+  GALE: 13,
+} as const;
 /** Ground effect styles, see discFrag. */
 export const DISC = {
   WAVE: 0,
@@ -25,7 +40,17 @@ export const DISC = {
   SWIRL: 12,
   RAYS: 13,
   HOLD: 14,
+  /** Living shadow. */
+  SHADOW: 15,
+  /** Shadow thrown out along the ground, once. */
+  INK: 16,
+  /** A ring of wind on its way out. */
+  GALE: 17,
+  /** The glowing gash a heavy blade leaves, along the way it is turned. */
+  GASH: 18,
 } as const;
+/** Those that come, stay and go. The rest run their course once. */
+const LASTING = new Set<number>([DISC.RUNE, DISC.POISON, DISC.FIRE, DISC.ICE, DISC.BUBBLE, DISC.LAVA, DISC.SWIRL, DISC.HOLD, DISC.SHADOW]);
 interface P {
   x: number;
   y: number;
@@ -621,7 +646,14 @@ export class Fx {
     u.uRad.value = strip ? (o.len ?? 5) : r;
     m.layers.set(LAYER.FX);
     m.renderOrder =
-      kind === DISC.CRACK || kind === DISC.SCORCH || kind === DISC.SWIRL ? 1 : kind >= DISC.POISON && kind <= DISC.BUBBLE ? 2 : 3;
+      // What an enemy is about to do is drawn on top of everything the heroes throw around
+      kind === DISC.DANGER || kind === DISC.STRIP
+        ? 13
+        : kind === DISC.CRACK || kind === DISC.SCORCH || kind === DISC.SWIRL || kind === DISC.SHADOW || kind === DISC.GASH
+          ? 1
+          : (kind >= DISC.POISON && kind <= DISC.BUBBLE) || kind === DISC.INK
+            ? 2
+            : 3;
     m.frustumCulled = false;
     this.group.add(m);
     const d: Disc = { m, t: 0, dur, kind, manual: !!o.manual, follow: o.follow };
@@ -693,11 +725,7 @@ export class Fx {
         return false;
       }
       if (d.follow) d.m.position.set(d.follow.x, Math.max(heightAt(d.follow.x, d.follow.z), WATER_Y) + 0.05, d.follow.z);
-      if (!d.manual)
-        d.m.material.uniforms.uK.value =
-          d.kind >= DISC.RUNE && d.kind !== DISC.STRIP && d.kind !== DISC.RING && d.kind !== DISC.SCORCH && d.kind !== DISC.RAYS
-            ? Math.min(1, d.t * 5, (d.dur - d.t) * 3)
-            : d.t / d.dur;
+      if (!d.manual) d.m.material.uniforms.uK.value = LASTING.has(d.kind) ? Math.min(1, d.t * 5, (d.dur - d.t) * 3) : d.t / d.dur;
       return true;
     });
     this.rip = this.rip.filter((r) => (r.z += dt) < 2.4);

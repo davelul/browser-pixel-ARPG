@@ -18,6 +18,8 @@ export interface SlashOpts {
   /** Follows this point while it lives. */
   follow?: THREE.Vector3;
   k?: number;
+  /** A cut of shadow, black with a burning edge. */
+  shade?: boolean;
 }
 interface Slash {
   m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -68,6 +70,7 @@ export class Slashes {
     u.uCol.value.copy(o.col);
     u.uSeed.value = rnd(99);
     u.uPow.value = o.k ?? 1;
+    u.uShade.value = o.shade ? 1 : 0;
     u.uK.value = 0;
   }
   update(dt: number) {
