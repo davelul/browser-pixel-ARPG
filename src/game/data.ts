@@ -1028,10 +1028,10 @@ export const RANK_MAX = 8;
 
 /** Magic leaves a state on the enemy. A blow from steel sets it off, and the other way round. */
 export const SYNERGY = {
-  knus: { name: 'KNUS!', col: '#a8ecff', text: 'Strike a frozen enemy: it shatters and hurts everyone around it.' },
-  deton: { name: 'DETONASJON!', col: '#ff9a3a', text: 'Strike a burning enemy: all of its fire goes off at once.' },
-  over: { name: 'OVERLADNING!', col: '#a9b6ff', text: 'Strike a charged enemy: the lightning jumps to four more.' },
-  gjennom: { name: 'GJENNOMBRUDD!', col: '#e59aff', text: 'Magic on a rended enemy: double damage and a stun.' },
+  knus: { name: 'SHATTER!', col: '#a8ecff', text: 'Strike a frozen enemy: it shatters and hurts everyone around it.' },
+  deton: { name: 'DETONATION!', col: '#ff9a3a', text: 'Strike a burning enemy: all of its fire goes off at once.' },
+  over: { name: 'OVERLOAD!', col: '#a9b6ff', text: 'Strike a charged enemy: the lightning jumps to four more.' },
+  gjennom: { name: 'BREAKTHROUGH!', col: '#e59aff', text: 'Magic on a rended enemy: double damage and a stun.' },
 } as const;
 export type SynId = keyof typeof SYNERGY;
 
