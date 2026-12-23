@@ -1,0 +1,226 @@
+/* The first deeds, the card for something new, locked buttons and lists of what is ahead. */
+#deed {
+  display: none;
+  width: max-content;
+  max-width: min(60vw, 270px);
+  margin-top: 8px;
+  padding: 5px 10px 6px;
+  background: #0c0b11c4;
+  border-left: 3px solid var(--gold);
+  font-family: var(--ui, inherit);
+}
+#deed.on {
+  display: block;
+}
+#deed b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  color: #fbf5e6;
+}
+#deed small {
+  display: block;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--dim);
+}
+#deed img {
+  display: inline-block;
+  width: 20px;
+  margin: -4px 5px -4px 0;
+  vertical-align: middle;
+}
+#deed kbd,
+#opened kbd {
+  font: inherit;
+  font-weight: 800;
+  padding: 0 6px;
+  background: #f4ecd8;
+  color: #17131f;
+}
+#deed.done {
+  border-color: var(--good);
+}
+#deed .ok {
+  color: var(--good);
+}
+.menu #deed,
+.cine #deed,
+[data-mode='town'] #deed {
+  display: none;
+}
+body:has(#deed.on) #feed {
+  margin-top: 26px;
+}
+#opened {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--s) + 92px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(88vw, 460px);
+  padding: 8px 18px 8px 10px;
+  background: #14121cf0;
+  box-shadow:
+    inset 0 0 0 2px var(--brass),
+    0 0 0 2px #08070b;
+  font-family: var(--ui, inherit);
+  opacity: 0;
+  transform: translate(-50%, 14px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+#opened.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.menu #opened,
+.cine #opened {
+  visibility: hidden;
+}
+#opened img {
+  width: 44px;
+  flex: none;
+}
+#opened b {
+  display: block;
+  font-family: var(--title, inherit);
+  font-size: 23px;
+  line-height: 1.1;
+  color: var(--gold);
+}
+#opened small {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  color: #f4ecd8;
+}
+#acts .shut > img {
+  opacity: 0.22;
+}
+#acts .shut .n,
+#acts .shut .cd {
+  display: none;
+}
+#acts .at {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+#acts .at img {
+  width: 22px;
+  opacity: 0.8;
+}
+#acts .at b {
+  font-size: 14px;
+  line-height: 1;
+  color: #f4ecd8;
+}
+#acts .woke {
+  animation: woke 0.7s ease-out 3;
+}
+@keyframes woke {
+  from {
+    filter: brightness(2.6);
+  }
+}
+.ahead {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.ahead li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--well);
+  border-radius: 8px;
+}
+.ahead img {
+  width: 34px;
+  flex: none;
+}
+.bd .ahead li b,
+.bd .ahead li small {
+  display: block;
+  line-height: 1.2;
+}
+.ahead small {
+  color: var(--dim);
+}
+.bd .tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 9px 14px;
+  background: var(--well);
+  border-left: 3px solid var(--gold);
+}
+.tip img {
+  width: 26px;
+  flex: none;
+}
+.bd .skip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  text-align: left;
+}
+.skip i {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  background: var(--deep);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.skip.on i {
+  background: var(--gold);
+  box-shadow:
+    inset 0 0 0 2px var(--line),
+    inset 0 0 0 5px var(--deep);
+}
+.skip small {
+  display: block;
+  font-weight: 500;
+  color: var(--dim);
+}
+#waymap .places small img {
+  display: inline-block;
+  width: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .touch #opened {
+    bottom: calc(var(--s) * 3.4 + 140px);
+  }
+}
+@media (max-height: 480px) {
+  .touch #opened {
+    bottom: 66px;
+    max-width: 46vw;
+  }
+  .touch #opened b {
+    font-size: 19px;
+  }
+  .touch #opened small {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #acts .woke {
+    animation: none;
+  }
+}

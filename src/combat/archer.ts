@@ -62,7 +62,7 @@ const arrow = (g: Game, h: Hero, a: number, hit: Hit, o: Extra = {}) => {
 /** The string lets go: a breath of light by the bow. */
 const loosed = (g: Game, h: Hero, c: RGB = WIND, k = 1) => {
   const p = h.model.tip;
-  g.snd.play('arrow', h.mine ? 0.9 : 0.45, 1.1 / k);
+  g.snd.play('a_loose', h.mine ? 0.9 : 0.45, 1.05 / k);
   g.fx.flash(p.clone(), 2 * k, 0.1, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]);
   if (k > 1.25) gust(g, p.clone().setY(h.pos.y), 0.9 + k * 0.45, new THREE.Color(...c), Math.round(2 + k * 2));
   g.fx.parts.burst(Math.round(5 * k), p, 2.6 * k, 1, { life: 0.22, s0: 0.07, s1: 0.02, r: c[0], g: c[1], b: c[2] });
@@ -97,7 +97,7 @@ const plain = (name: string): Move =>
       });
     h.face = a.f;
     h.model.play(clip, sp * (at > 0.2 ? 0.82 : 1));
-    if (clip !== 'snap') g.snd.play('bowdraw', h.mine ? 0.25 : 0.1, 1.5);
+    if (clip !== 'snap') g.snd.play('a_draw', h.mine ? 0.7 : 0.3);
     let fired = false;
     for (let t = 0; t < T;) {
       t += h.dt * sp;
@@ -147,7 +147,7 @@ const longdraw: Move = function* (h, g, a) {
     p = h.model.tip.clone(),
     end = fwd(h, 10).setY(p.y);
   loosed(g, h, WIND, 1.5 + a.n * 0.4);
-  g.snd.play('thrust', 1, 0.7);
+  g.snd.play('a_full', 1);
   g.fx.disc(DISC.RAYS, h.pos, 1.8 + a.n * 0.5, 0.25, col(WIND, 0.7));
   kick(h, 5 + a.n * 1.5);
   // The air stays torn for a moment where it went
@@ -268,7 +268,7 @@ const skyvolley: Move = function* (h, g, a) {
     fall(g, p.x + Math.cos(b) * d, p.z + Math.sin(b) * d, 0.22 + i * 0.025, 1.2, WIND, () => undefined);
   }
   g.combat.later(0.5, () => {
-    g.snd.play('slam', 0.6, 1.4);
+    g.snd.play('a_skyhit', 0.9);
     gust(g, p, R * 1.5, col(WIND), 10);
     g.combat.blast(h, p.x, p.z, R, hvy(h, a.n, 2.15 * W.mul, { kb: 5, up: 4, stop: 0.08, shake: 6, po: 2.8 }));
   });
@@ -280,7 +280,7 @@ const skyvolley: Move = function* (h, g, a) {
 /** A short draw, then the shot. */
 function* draw(h: Hero, g: Game, a: { f: number }, c: RGB, k = 1.3) {
   cast(h, 'shot', a.f, k * 0.95);
-  g.snd.play('bowdraw', h.mine ? 0.4 : 0.2, 1.3);
+  g.snd.play('a_draw', h.mine ? 0.9 : 0.4);
   yield* until(h, 0.2 / k, () => {
     slowDown(h, 7);
     sparks(g, h.model.tip, 0.25, c, 0.6);
@@ -290,7 +290,7 @@ function* draw(h: Hero, g: Game, a: { f: number }, c: RGB, k = 1.3) {
 }
 const skewer: Move = function* (h, g, a) {
   yield* draw(h, g, a, WIND, 1.1);
-  g.snd.play('thrust', 1, 0.75);
+  g.snd.play('a_skewer', 1);
   const p = h.model.tip.clone(),
     la = g.fx.laser(col(WIND, 1.1), 0.34);
   la.a.copy(p);
@@ -312,7 +312,7 @@ const skewer: Move = function* (h, g, a) {
 };
 const multishot: Move = function* (h, g, a) {
   cast(h, 'fanshot', a.f, 1.6);
-  g.snd.play('bowdraw', h.mine ? 0.4 : 0.2, 1.3);
+  g.snd.play('a_multishot', h.mine ? 1 : 0.5);
   yield* until(h, 0.17);
   loosed(g, h, WIND, 2);
   kick(h, 5);
@@ -328,7 +328,7 @@ const multishot: Move = function* (h, g, a) {
 };
 const firearrow: Move = function* (h, g, a) {
   yield* draw(h, g, a, [3, 1.1, 0.2]);
-  g.snd.play('fire', 0.8, 1.2);
+  g.snd.play('a_fire', 1);
   const R = 2.2 * size(h, 'firearrow'),
     hit = pow(h, 'firearrow', { kb: 9, po: 2.6, stop: 0.07, shake: 7, st: { burn: 4 } });
   arrow(g, h, a.f, hit, {
@@ -351,14 +351,14 @@ const firearrow: Move = function* (h, g, a) {
 };
 const frostarrow: Move = function* (h, g, a) {
   yield* draw(h, g, a, [0.8, 2, 3]);
-  g.snd.play('ice', 0.8, 1.2);
+  g.snd.play('a_frost', 1);
   const R = 2.3 * size(h, 'frostarrow');
   arrow(g, h, a.f, pow(h, 'frostarrow', { kb: 4, po: 2, stop: 0.06, shake: 6, st: { chill: 1.3 } }), {
     blast: R,
     size: 1.8,
     life: 0.42,
     onHit: (_, s) => {
-      g.snd.play('frostnova', 0.6, 1.3);
+      g.snd.play('a_frostburst', 1);
       g.fx.chunks.ring(on(s.x, s.z), R * 0.75, 10, 1);
       g.fx.disc(DISC.ICE, on(s.x, s.z), R, 2.4, col([0.7, 1.8, 2.8]));
     },
@@ -367,7 +367,7 @@ const frostarrow: Move = function* (h, g, a) {
 };
 const thunderarrow: Move = function* (h, g, a) {
   yield* draw(h, g, a, [1.3, 1.6, 3.6]);
-  g.snd.play('zap', 0.8, 1.2);
+  g.snd.play('a_thunder', 1);
   const hit = pow(h, 'thunderarrow', { kb: 6, po: 2.4, stop: 0.07, shake: 7, st: { shock: 5, stun: 0.4 } });
   arrow(
     g,
@@ -396,7 +396,7 @@ const rain = (g: Game, h: Hero, p: THREE.Vector3, R: number, T: number) => {
     bite = beat(
       0.35,
       (n) => {
-        if (n % 2 === 0) g.snd.play('arrow', 0.4, 0.8 + rnd(0.4));
+        if (n % 2 === 0) g.snd.play('a_rain', 0.8, 0.9 + rnd(0.2));
         if (n % 3 === 0) gust(g, p, R * 1.05, col(WIND, 0.8), 5);
         g.combat.blast(h, p.x, p.z, R, pow(h, 'arrowrain', { kb: 0.5, po: 0.7, stop: 0.008, shake: 1.2, st: { slow: 0.6 } }));
       },
@@ -414,7 +414,7 @@ const rain = (g: Game, h: Hero, p: THREE.Vector3, R: number, T: number) => {
 };
 const arrowrain: Move = function* (h, g, a) {
   cast(h, 'skyshot', a.f, 1.7);
-  g.snd.play('bowdraw', h.mine ? 0.4 : 0.2, 1.2);
+  g.snd.play('a_draw', h.mine ? 0.9 : 0.4);
   yield* until(h, 0.25);
   loosed(g, h, WIND, 2);
   g.fx.parts.burst(10, h.model.tip, 3, 16, { life: 0.35, s0: 0.1, s1: 0.03, r: 0.7, g: 2.7, b: 2.5 });
@@ -430,7 +430,7 @@ const hopshot: Move = function* (h, g, a) {
     h.inv = Math.max(h.inv, 0.5);
     h.dashes = Math.max(h.dashes, h.sheet.t('secondstep') ? 2 : 1);
   }
-  g.snd.play('hop', 1);
+  g.snd.play('a_hop', 1);
   puff(g, h.pos, 8, 1.6);
   gust(g, h.pos, 2.6, col(WIND), 8);
   let n = 0;
@@ -497,7 +497,7 @@ const ricochet: Move = function* (h, g, a) {
           p = chest(e);
           if (!e.dead) {
             const d = p.clone().sub(from).setY(0).normalize();
-            g.snd.play('clank', 0.35, 1.2 + n * 0.08);
+            g.snd.play('a_ricochet', 0.9, 0.95 + n * 0.05);
             g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 0.5, col: WIND, life: 0.16 });
             const hit = pow(h, 'ricochet', { kb: 3, po: 1.2, stop: 0.025, shake: 3 });
             g.combat.deal(h, e, { ...hit, mul: hit.mul * (0.7 + n * 0.08) }, d.x, d.z);
@@ -588,7 +588,7 @@ const snare: Move = function* (h, g, a) {
         o.m.rotation.set(i ? (i === 1 ? -open : open) : 0, a.f + (i === 2 ? Math.PI : 0), 0, 'YXZ');
         if (i === 2) o.m.rotation.x = -open;
       });
-  g.snd.play('equipmetal', 0.8, 0.8);
+  g.snd.play('a_snareset', 1);
   puff(g, p, 5, 1);
   set(0);
   lie(
@@ -600,8 +600,8 @@ const snare: Move = function* (h, g, a) {
       if (Math.random() < 0.06) sparks(g, p, 0.4, WIND, 0.7);
     },
     () => {
-      g.snd.play('clank', 1, 0.6);
-      g.snd.play('execute', 0.5, 1.5);
+      g.snd.play('a_snaresnap', 1);
+      g.snd.play('armor', 0.3);
       g.fx.disc(DISC.WAVE, p, R * 1.2, 0.3, col(WIND, 0.8));
       g.fx.disc(DISC.CRACK, p, R, 1.4, col(WIND, 0.7));
       g.fx.chunks.burst(p, 8, 4, 6, 0.1);
@@ -633,7 +633,7 @@ const frostmine: Move = function* (h, g, a) {
   const p = on(a.tx, a.tz),
     R = 2.6 * size(h, 'frostmine'),
     o = thing(g, mine());
-  g.snd.play('ice', 0.6, 1.5);
+  g.snd.play('a_mineset', 1);
   o.m.position.copy(p);
   lie(
     g,
@@ -646,7 +646,7 @@ const frostmine: Move = function* (h, g, a) {
       g.fx.light(p.clone().setY(p.y + 0.6), 2.6, vec([0.3, 0.9, 1.5]), 8);
     },
     () => {
-      g.snd.play('frostnova', 1, 1.1);
+      g.snd.play('a_frostburst', 1);
       g.combat.boom(p, R, 'ice', 1);
       for (const [n, d, s] of [
         [6, 0.25, 1.5],
@@ -710,7 +710,7 @@ const bramble: Move = function* (h, g, a) {
     R = 2.8 * size(h, 'bramble'),
     T = 5,
     rings = [0, 1, 2].map((k) => thing(g, grove(k)));
-  g.snd.play('rise', 1, 0.8);
+  g.snd.play('a_bramble', 1);
   g.fx.disc(DISC.SWIRL, p, R, T, col(MOON, 0.6));
   const bite = beat(
     0.5,
@@ -790,7 +790,7 @@ const bird = () =>
 const falcon: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.5);
   yield* until(h, 0.2);
-  g.snd.play('screech', 0.6, 1.5);
+  g.snd.play('a_falcon', 1);
   const parts = [thing(g, bird()), thing(g, wing()), thing(g, wing())],
     p = v3(h.pos.x, h.pos.y + 1.8, h.pos.z),
     v = v3(0, 4, 0),
@@ -832,7 +832,7 @@ const falcon: Move = function* (h, g, a) {
           dur: 0.2,
           col: col(MOON),
         });
-        g.snd.play('slash', 0.4, 1.6);
+        g.snd.play('a_talon', 1);
         v.y = 9;
         rest = 0.42;
         e = undefined;
@@ -871,7 +871,7 @@ const huntmark: Move = function* (h, g, a) {
   if (e) {
     h.mark = e.id;
     h.markT = 8;
-    g.snd.play('syn', 0.7, 1.2);
+    g.snd.play('a_mark', 1);
     g.fx.disc(DISC.RUNE, e.pos, e.r + 1, 1.4, col(MOON), { follow: e.pos });
     pillar(g, e.pos, MOON, 1.8, 7, 0.5);
     g.combat.deal(h, e, pow(h, 'huntmark', { kb: 1, po: 1, stop: 0.03, shake: 3 }), Math.sin(a.f), Math.cos(a.f));
@@ -883,7 +883,7 @@ const stormbow: Move = function* (h, g) {
   yield* until(h, 0.16);
   h.buff.storm = 7;
   coat(g, h, 7, [1.2, 1.6, 3.8], () => h.buff.storm > 0);
-  g.snd.play('thunder', 0.8, 1.3);
+  g.snd.play('a_stormbow', 1);
   g.combat.strike(h, h.pos.clone(), 2.2, pow(h, 'stormbow', { kb: 7, po: 2, stop: 0.03, shake: 5, st: { shock: 4 } }));
   const arc = beat(0.16, () => {
     const p = h.model.tip;
@@ -904,7 +904,7 @@ const arrowstorm: Move = function* (h, g, a) {
     n++;
     if (n % 3 === 1) h.model.play('snap', 1.5);
     loosed(g, h, [3, 1.1, 0.2], 1);
-    if (n % 4 === 0) g.snd.play('fire', 0.3, 1.6);
+    if (n % 4 === 0) g.snd.play('a_storm', 1);
     arrow(g, h, h.face + rnd(-0.12, 0.12), pow(h, 'arrowstorm', { kb: 2, po: 0.7, stop: 0.008, shake: 1.5, st: { burn: 2 } }), {
       life: 0.42,
       size: 1.15,
@@ -928,7 +928,7 @@ const skyfall: Move = function* (h, g, a) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.4);
   }
-  g.snd.play('ultcharge');
+  g.snd.play('a_skyfall');
   h.model.play('skyshot', 0.85);
   g.cineZoom(0.9, 2.4);
   g.fx.disc(DISC.RUNE, h.pos, 2.4, 0.9, col(WIND));
@@ -936,7 +936,7 @@ const skyfall: Move = function* (h, g, a) {
   loosed(g, h, WIND, 3);
   pillar(g, h.pos, WIND, 3.2, 14, 0.7);
   gust(g, h.pos, 5, col(WIND), 14);
-  g.snd.play('holy', 0.8, 1.2);
+  g.snd.play('ultcharge', 0.3);
   const o = h.pos.clone();
   for (let i = 0; i < 30; i++)
     g.combat.later(0.35 + i * 0.062, () => {
@@ -952,7 +952,7 @@ const skyfall: Move = function* (h, g, a) {
         c = e ? e.pos : o,
         R = 1.7 * big * (h.sheet?.blast ?? 1);
       fall(g, c.x + Math.cos(b) * d, c.z + Math.sin(b) * d, 0, 3.4 * big, WIND, (p) => {
-        g.snd.play('slam', 0.35 * big, 1.2 + rnd(0.3));
+        g.snd.play('a_skyhit', 0.7 * big, 0.95 + rnd(0.15));
         g.fx.disc(DISC.CRACK, p, R, 1.6, col(WIND, 0.7));
         gust(g, p, R * 1.3, col(WIND), 3);
         g.fx.chunks.burst(p, 4, 4, 6, 0.12);
@@ -977,7 +977,7 @@ const sunbow: Move = function* (h, g, a) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.4);
   }
-  g.snd.play('ultcharge', 1, 1.1);
+  g.snd.play('a_sunbow', 1);
   g.cineZoom(0.95, 2.2);
   for (let i = 0; i < 3; i++) {
     h.model.play('nock', i ? 1.6 : 1, true);
@@ -1006,8 +1006,8 @@ const sunbow: Move = function* (h, g, a) {
     if (e) h.face = Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z);
     h.model.play('loose', 0.9);
     loosed(g, h, SUN, 3);
-    g.snd.play('beam', 1, 0.7);
-    g.snd.play('boom', 0.8, 1.3);
+    g.snd.play('a_sunray', 1);
+    g.snd.play('boom', 0.4, 1.2);
     if (h.mine) g.pipe.flash = 0.2;
     const f = h.face,
       s = fwd(h, 0.6),
@@ -1042,7 +1042,7 @@ const wildhunt: Move = function* (h, g) {
     h.inv = 1;
     g.slowmo(0.4);
   }
-  g.snd.play('horn', 0.8, 1.3);
+  g.snd.play('a_wildhunt', 1);
   h.model.play('raise', 1.1);
   g.cineZoom(1.08, 1.4);
   gust(g, h.pos, 6, col(MOON), 14);
@@ -1051,7 +1051,7 @@ const wildhunt: Move = function* (h, g) {
   const T = 10,
     s = [0, 1, 2].map(() => shade(g, h, new THREE.Color('#5ad8ff')));
   h.buff.hunt = T;
-  g.snd.play('ghost', 0.8, 1.2);
+  g.snd.play('a_wolf', 1);
   g.combat.blast(h, h.pos.x, h.pos.z, 4.5, pow(h, 'wildhunt', { kb: 11, up: 3, po: 4, stop: 0.08, shake: 9, ult: 0, st: { stun: 0.5 } }));
   for (let i = 0; i < 3; i++) pillar(g, hunter(g, h, i), MOON, 1.8, 8, 0.6);
   during(

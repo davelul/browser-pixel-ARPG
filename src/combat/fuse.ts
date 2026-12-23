@@ -32,8 +32,7 @@ const col = (r: number, g: number, b: number) => new THREE.Color(r, g, b),
 /** Two elements meet. Each formula belongs to one pair, see FUSE in game/spells.ts. */
 const MIX: Record<FuseId, Mix> = {
   steam(g, h, p, hit) {
-    g.snd.play('steam', 1);
-    g.snd.play('ice', 0.5, 0.7);
+    g.snd.play('fuse_steam', 1);
     const R = 3.6;
     pulse(
       g,
@@ -80,7 +79,7 @@ const MIX: Record<FuseId, Mix> = {
       });
   },
   volcano(g, h, p, hit) {
-    g.snd.play('rumble', 1);
+    g.snd.play('fuse_volcano', 1);
     for (let i = 0; i < 4; i++)
       g.combat.later(i * 0.18, () => {
         const q = i ? new THREE.Vector3(p.x + rnd(-2.4, 2.4), 0, p.z + rnd(-2.4, 2.4)) : p.clone();
@@ -92,8 +91,8 @@ const MIX: Record<FuseId, Mix> = {
   },
   phoenix(g, h, _, hit) {
     const p = h.pos.clone();
-    g.snd.play('fire', 1, 0.6);
-    g.snd.play('holy', 0.7);
+    g.snd.play('fuse_phoenix', 1);
+    g.snd.play('holy', 0.4);
     if (h.mine) g.healMe(h.max * 0.08);
     // Two wings that open to each side
     for (const s of [-1, 1])
@@ -135,7 +134,7 @@ const MIX: Record<FuseId, Mix> = {
   },
   conduct(g, h, p, hit) {
     const list = near(g, p, 9).slice(0, 12);
-    g.snd.play('thunder', 1, 1.2);
+    g.snd.play('fuse_conduct', 1);
     let a = p.clone().setY(p.y + 1);
     for (const e of list) {
       const b = new THREE.Vector3(e.pos.x, e.pos.y + 0.7, e.pos.z);
@@ -146,16 +145,14 @@ const MIX: Record<FuseId, Mix> = {
     g.combat.blast(h, p.x, p.z, 9, hit({ el: 'arc', kb: 1, po: 2, stop: 0.06, shake: 7, st: { stun: 1.1, shock: 5, chill: 0.4 } }));
   },
   glacier(g, h, p, hit) {
-    g.snd.play('frostnova', 1, 0.7);
-    g.snd.play('slam', 0.8);
+    g.snd.play('fuse_glacier', 1);
     for (let i = 0; i < 3; i++) g.combat.later(i * 0.09, () => g.fx.chunks.ring(p, 1 + i * 1.3, 6 + i * 4, 1.9 - i * 0.35));
     g.combat.boom(p, 3.4, 'ice', 1.2);
     g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 3.8, col: [0.9, 2.3, 3.4], life: 0.5, k: 1.2 });
     g.combat.blast(h, p.x, p.z, 4, hit({ el: 'ice', kb: 5, up: 5, po: 5, stop: 0.08, shake: 10, st: { chill: 1.6 } }));
   },
   stasis(g, h, p, hit) {
-    g.snd.play('bubble', 1, 0.6);
-    g.snd.play('chime', 0.8, 0.5);
+    g.snd.play('fuse_stasis', 1);
     g.fx.flash(p.clone().setY(p.y + 1), 8, 0.5, [1.6, 1.6, 4]);
     g.combat.zone(h, 'bubble', p.x, p.z, 4.4, 4.5, 0.4, hit({ el: 'arcane', kb: 0, quiet: true, st: { slow: 1.2, chill: 0.2 } }, 0.5));
   },
@@ -164,8 +161,7 @@ const MIX: Record<FuseId, Mix> = {
     g.fx.disc(DISC.RUNE, at, 3, 0.5, col(1.4, 1.6, 3.6));
     g.combat.later(0.32, () => {
       for (let i = 0; i < 4; i++) g.combat.strike(h, at, 0.1, hit({ el: 'arc', quiet: true, kb: 0 }, 0.01));
-      g.snd.play('thunder', 1, 0.7);
-      g.snd.play('slam', 1);
+      g.snd.play('fuse_hammer', 1);
       g.combat.boom(at, 3.6, 'arc', 1.4);
       g.fx.chunks.burst(at, 20, 7, 10, 0.17);
       g.combat.blast(
@@ -180,7 +176,7 @@ const MIX: Record<FuseId, Mix> = {
     });
   },
   singular(g, h, p, hit) {
-    g.snd.play('bubble', 1, 0.45);
+    g.snd.play('fuse_singular', 1);
     g.fx.disc(DISC.SWIRL, p, 5.5, 1.1, col(1.6, 0.8, 3.2));
     pulse(
       g,
@@ -208,7 +204,7 @@ const MIX: Record<FuseId, Mix> = {
     });
   },
   wraiths(g, h, p, hit) {
-    g.snd.play('ghost', 0.9);
+    g.snd.play('fuse_wraiths', 1);
     for (let i = 0; i < 8; i++)
       g.combat.later(i * 0.08, () => {
         const a = i * 2.4,
@@ -225,7 +221,7 @@ export function fuseCast(g: Game, h: Hero, e: FuseEv) {
     p = new THREE.Vector3(e.x, heightAt(e.x, e.z), e.z),
     k = 1 + Math.max(0, e.n - 1) * 0.25;
   g.pop(p, F.name.toUpperCase() + '!', F.col, 1.5);
-  g.snd.play('syn', 0.9);
+  g.snd.play('fuse', 0.8);
   g.fx.disc(DISC.RAYS, p, 4.5, 0.45, new THREE.Color(F.col).multiplyScalar(2.4));
   if (g.me === h) {
     const b = g.char.book,

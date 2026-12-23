@@ -156,7 +156,7 @@ const cut = (name: string): Move =>
       while (n < A.at.length && t >= A.at[n]) {
         const [a0, a1, roll] = A.arc[n],
           set = new Set<unknown>();
-        g.snd.play('swing', h.mine ? 0.8 : 0.4, W.pitch * (1 + n * 0.1));
+        g.snd.play('r_cut', h.mine ? 0.9 : 0.45, 0.92 + n * 0.06);
         gash(g, h.pos, h.face, 0.85 + n * 0.08, {
           a0,
           a1,
@@ -208,7 +208,7 @@ const lungecut: Move = function* (h, g, a) {
   h.face = a.f;
   h.solid = false;
   h.model.play('lunge');
-  g.snd.play('thrust', h.mine ? 1 : 0.5, 1.2);
+  g.snd.play('r_lunge', h.mine ? 1 : 0.5);
   if (h.mine) h.inv = Math.max(h.inv, 0.12);
   yield* until(h, 0.17, () => {
     h.trail = true;
@@ -267,11 +267,11 @@ const gut: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('gut', a.sp);
   h.guard = 0.75;
-  g.snd.play('thrust', 1, 0.8);
+  g.snd.play('r_gut', 1);
   if (h.mine) h.vel.set(Math.sin(a.f) * (7 + a.n * 2), 0, Math.cos(a.f) * (7 + a.n * 2));
   yield* until(h, 0.12 / a.sp, () => slowDown(h, 5));
   finish(h, g, a.n, (k, i) => {
-    g.snd.play('slash', 0.9, 0.8 + i * 0.15);
+    g.snd.play('r_finish', 0.9, 0.95 + i * 0.08);
     for (const s of [-1, 1])
       gash(g, h.pos, h.face, 0.9, {
         a0: s * 0.1,
@@ -303,7 +303,7 @@ const pirouette: Move = function* (h, g, a) {
   h.guard = 0.7;
   yield* until(h, 0.1 / a.sp);
   finish(h, g, a.n, (k, i) => {
-    g.snd.play('whirl', 1, 1.2 + i * 0.15);
+    g.snd.play('r_spin', 1, 0.95 + i * 0.08);
     spill(g, h.pos, 1 + a.n * 0.25);
     for (const o of [0, 0.35])
       gash(g, h.pos, h.face + i, 0.7 + o, {
@@ -333,7 +333,7 @@ function* vault(h: Hero, g: Game, e: Enemy | undefined, a: { f: number; tx: numb
   h.face = b;
   h.solid = false;
   if (h.mine) h.inv = Math.max(h.inv, T + 0.12);
-  g.snd.play('dash', 0.8, 1.2);
+  g.snd.play('r_dash', 0.8);
   smoke(g, h.pos, 6, 0.6);
   yield* until(h, T, (t) => {
     const u = clamp(t / T, 0, 1),
@@ -359,7 +359,7 @@ const plunge: Move = function* (h, g, a) {
   yield* until(h, 0.04);
   finish(h, g, a.n, (k, i) => {
     const p = fwd(h, 1);
-    g.snd.play('slam', 0.6, 1.4 + i * 0.1);
+    g.snd.play('r_shadeburst', 1, 0.9 + i * 0.06);
     gash(g, h.pos, h.face, 0.9, { a0: 2.3, a1: -0.5, roll: 1.45 - i * 0.5, r0: 0.4, r1: 2.6, dur: 0.24, col: lit(h, g, 0.95) });
     g.fx.disc(DISC.CRACK, p, 1.5, 1.3, col(ROSE, 0.7));
     spill(g, p, 1.3 + a.n * 0.2);
@@ -402,8 +402,8 @@ const hand = (h: Hero, d = 0.4) => fwd(h, d).setY(h.pos.y + 1);
 const fan: Move = function* (h, g, a) {
   cast(h, 'fan', a.f, 1.25);
   yield* until(h, 0.16);
-  g.snd.play('thrust', 1, 1.3);
-  g.snd.play('whirl', 0.5, 1.4);
+  g.snd.play('r_fan', 1);
+  g.snd.play('r_toss', 0.5);
   g.fx.disc(DISC.INK, h.pos, 2.9, 0.5, lit(h, g));
   spurt(g, fwd(h, 0.6).setY(h.pos.y + 0.9), 16, 9, a.f, 1);
   for (let i = 0; i < 9; i++)
@@ -415,7 +415,7 @@ const pounce: Move = function* (h, g, a) {
   h.model.play('pounce', 1.2);
   yield* vault(h, g, e, a, 0.36, 2);
   const p = fwd(h, 1);
-  g.snd.play('slash', 1, 0.8);
+  g.snd.play('r_pounce', 1);
   gash(g, h.pos, h.face, 0.9, { a0: -1.8, a1: 1.8, roll: 0.6, r0: 0.4, r1: 2.6, dur: 0.26, col: col(ROSE) });
   gash(g, h.pos, h.face, 0.9, { a0: 1.8, a1: -1.8, roll: -0.6, r0: 0.4, r1: 2.6, dur: 0.3, col: col(ROSE) });
   spill(g, p, 1.7);
@@ -428,7 +428,7 @@ const smokebomb: Move = function* (h, g) {
   if (h.mine) h.inv = Math.max(h.inv, 0.35);
   yield* until(h, 0.16);
   const p = h.pos.clone();
-  g.snd.play('steam', 0.7, 1.3);
+  g.snd.play('r_smoke', 0.9);
   veil(g, h, 3 + (h.sheet?.t('longveil') ?? 0));
   smoke(g, p, 24, 1.6);
   spill(g, p, 2.4);
@@ -458,13 +458,13 @@ const lob = (g: Game, from: THREE.Vector3, to: THREE.Vector3, T: number, c: [num
 const venom: Move = function* (h, g, a) {
   cast(h, 'fling', a.f);
   yield* until(h, 0.15);
-  g.snd.play('dash', 0.6, 1.6);
+  g.snd.play('r_toss', 1);
   const p = on(a.tx, a.tz),
     R = 2.5 * size(h, 'venom'),
     hit = pow(h, 'venom');
   lob(g, hand(h), p, 0.4, [0.8, 2.6, 0.5], () => {
-    g.snd.play('shatter', 0.7, 1.4);
-    g.snd.play('poison', 1);
+    g.snd.play('r_venom', 1);
+    g.snd.play('poison', 0.4);
     g.fx.parts.burst(26, p.clone().setY(p.y + 0.4), 4.5, 3.5, {
       life: 0.8,
       grav: 6,
@@ -483,7 +483,7 @@ const venom: Move = function* (h, g, a) {
 const hook: Move = function* (h, g, a) {
   cast(h, 'fling', a.f);
   yield* until(h, 0.13);
-  g.snd.play('chain', 1);
+  g.snd.play('r_hook', 1);
   const list = near(g, h.pos, 8.5).filter((e) => {
       const d = Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z) - a.f;
       return Math.cos(d) > 0.92;
@@ -520,7 +520,7 @@ const hook: Move = function* (h, g, a) {
 const rimeknives: Move = function* (h, g, a) {
   cast(h, 'fling', a.f, 1.1);
   yield* until(h, 0.13);
-  g.snd.play('ice', 0.9, 1.4);
+  g.snd.play('r_rime', 0.9);
   for (let i = 0; i < 7; i++)
     g.combat.later(i * 0.035, () =>
       g.combat.shot(h, {
@@ -562,8 +562,8 @@ const caltrops: Move = function* (h, g, a) {
   const p = on(a.tx, a.tz),
     R = 2.7 * size(h, 'caltrops'),
     o = thing(g, spikes());
-  g.snd.play('coin', 0.8, 0.7);
-  g.snd.play('equipmetal', 0.5, 1.4);
+  g.snd.play('r_caltrops', 0.8);
+  g.snd.play('r_toss', 0.6);
   g.fx.disc(DISC.INK, p, R * 1.1, 0.6, col(ROSE));
   pool(g, p, R * 0.8, 6);
   const bite = beat(0.45, () =>
@@ -591,7 +591,7 @@ const caltrops: Move = function* (h, g, a) {
 const firebombs: Move = function* (h, g, a) {
   cast(h, 'fan', a.f, 1.3);
   yield* until(h, 0.15);
-  g.snd.play('fire', 0.8, 1.3);
+  g.snd.play('r_firebomb', 0.8);
   const R = 1.9 * (h.sheet?.blast ?? 1);
   for (let i = 0; i < 5; i++)
     g.combat.shot(h, {
@@ -636,7 +636,7 @@ const stormstep: Move = function* (h, g, a) {
     h.face = b;
     h.model.play(i % 2 ? 'cutL' : 'cutR', 1.8);
     g.combat.bolt(from, v3(e.pos.x + Math.sin(b) * d, from.y, e.pos.z + Math.cos(b) * d));
-    g.snd.play('zap', 0.9, 1 + i * 0.1);
+    g.snd.play('r_stormstep', 0.9, 0.95 + i * 0.05);
     g.fx.flash(chest(e), 4, 0.2, [1.4, 1.6, 4]);
     g.fx.slashes.add(e.pos, b, 0.9, {
       a0: -1.7,
@@ -658,7 +658,7 @@ const stormstep: Move = function* (h, g, a) {
   }
   if (!any) {
     h.model.play('dash');
-    g.snd.play('zap', 0.7);
+    g.snd.play('r_tripwire', 0.5);
     yield* until(h, 0.17, () => {
       if (h.mine) h.vel.set(Math.sin(a.f) * 24, 0, Math.cos(a.f) * 24);
       h.ghosts.snap();
@@ -674,7 +674,7 @@ const double: Move = function* (h, g) {
   const p = h.pos.clone(),
     T = 4,
     o = shade(g, h, new THREE.Color('#9a5cff'));
-  g.snd.play('summon', 0.8, 1.2);
+  g.snd.play('r_double', 0.8);
   smoke(g, p, 12, 1);
   h.decoy.copy(p);
   h.buff.lure = T;
@@ -709,7 +709,7 @@ const deathmark: Move = function* (h, g, a) {
   yield* until(h, 0.12);
   const e = near(g, { x: a.tx, z: a.tz }, 2)[0] ?? near(g, h.pos, 9)[0];
   if (e) {
-    g.snd.play('syn', 0.8, 0.7);
+    g.snd.play('r_mark', 0.8);
     h.mark = e.id;
     h.markT = 5.1;
     h.tally = 0;
@@ -722,7 +722,7 @@ const deathmark: Move = function* (h, g, a) {
     g.combat.later(5, () => {
       h.markT = 0;
       if (e.dead || !h.alive) return;
-      g.snd.play('execute', 1, 0.9);
+      g.snd.play('r_markburst', 1);
       for (let i = 0; i < 4; i++)
         gash(g, e.pos, i * 1.6, 0.9, {
           a0: -1.8,
@@ -771,10 +771,10 @@ const chakram: Move = function* (h, g, a) {
     // It stops over the first enemy in the way, or where there is none, six metres out
     first = near(g, h.pos, 6).find((e) => Math.cos(Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z) - a.f) > 0.86),
     far = first ? Math.max(1.5, first.dist(h.pos)) : 6;
-  g.snd.play('whirl', 1, 1.5);
+  g.snd.play('r_chakram', 1);
   let back = 0;
   const from = p.clone(),
-    hum = beat(0.3, () => g.snd.play('whirl', 0.4, 1.7)),
+    hum = beat(0.3, () => g.snd.play('r_chakhum', 0.8)),
     arcs = beat(0.07, () =>
       g.fx.slashes.add(p, rnd(6.28), 0, {
         a0: -1.6,
@@ -832,7 +832,7 @@ const tripwire: Move = function* (h, g, a) {
     B = p[1].clone().setY(p[1].y + 1),
     dir = Math.atan2(B.x - A.x, B.z - A.z),
     T = 7;
-  g.snd.play('zap', 1, 0.7);
+  g.snd.play('r_tripwire', 1);
   const spark = beat(0.09, () => g.fx.zaps.add(A, B, col([1.3, 1.6, 3.6], 0.9), 0.07, 0.14)),
     bite = beat(0.35, () =>
       g.combat.line(
@@ -867,7 +867,7 @@ const wheelpost = () =>
 const phantoms: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.6);
   yield* until(h, 0.18);
-  g.snd.play('ghost', 0.8, 1.5);
+  g.snd.play('r_phantoms', 1);
   const N = 10;
   pool(g, h.pos, 2, 1.4, h.pos);
   spill(g, h.pos, 1.6);
@@ -880,7 +880,7 @@ const phantoms: Move = function* (h, g, a) {
       () => g.fx.orbs.keep(p, { kind: ORB.SHROUD, x: p.x, y: p.y, z: p.z, size: 0.42, col: SHADE }),
       () => {
         if (!h.alive) return;
-        g.snd.play('thrust', 0.4, 1.4);
+        g.snd.play('r_shadecut', 1);
         spurt(g, p, 4, 3.5);
         const e = near(g, p, 10)[i % 3] ?? near(g, p, 10)[0];
         g.combat.shot(h, {
@@ -909,7 +909,7 @@ const emberblades: Move = function* (h, g) {
   h.buff.ember = 8;
   h.buff.rune = Math.max(h.buff.rune, 8);
   h.sunN = 2;
-  g.snd.play('fire', 1, 1.1);
+  g.snd.play('r_ember', 1);
   g.fx.disc(DISC.SWIRL, h.pos, 2, 0.6, col([3, 1, 0.2]));
   g.combat.boom(h.pos.clone(), 1.8, 'fire', 0.6);
   coat(g, h, 8, [3.2, 1.1, 0.2], () => h.buff.ember > 0);
@@ -926,7 +926,7 @@ const thousand: Move = function* (h, g) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.45);
   }
-  g.snd.play('ultcharge');
+  g.snd.play('r_thousand');
   h.model.play('vanish');
   g.cineZoom(0.92, 2.2);
   yield* until(h, 0.3);
@@ -939,7 +939,7 @@ const thousand: Move = function* (h, g) {
         e = list[(n * 7) % Math.max(1, list.length)],
         p = e ? e.pos : v3(o.x + rnd(-5, 5), o.y, o.z + rnd(-5, 5)),
         b = rnd(6.28);
-      g.snd.play('slash', 0.5, 0.9 + rnd(0.6));
+      g.snd.play('r_flurry', 0.8, 0.9 + rnd(0.3));
       gash(g, p, b, rnd(0.5, 1.2), {
         a0: -1.4,
         a1: 1.4,
@@ -969,7 +969,7 @@ const thousand: Move = function* (h, g) {
   h.model.size = 1;
   h.solid = true;
   h.model.play('gut', 0.9);
-  g.snd.play('execute', 1, 0.8);
+  g.snd.play('r_lastcut', 1);
   if (h.mine) g.pipe.flash = 0.25;
   smoke(g, h.pos, 14, 1);
   spill(g, h.pos, 5);
@@ -992,14 +992,14 @@ const nightfall: Move = function* (h, g) {
     h.inv = 1;
     g.slowmo(0.5);
   }
-  g.snd.play('ultcharge', 1, 0.8);
+  g.snd.play('r_nightcall', 1);
   h.model.play('raise', 1.2);
   g.cineZoom(1.1, 1.4);
   yield* until(h, 0.42);
   const T = 8;
   veil(g, h, T);
   h.buff.night = T;
-  g.snd.play('doom', 0.7, 1.4);
+  g.snd.play('r_nightfall', 1);
   const p = h.pos.clone();
   g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 9, col: [1, 0.3, 2.2], life: 0.7, k: 1.1 });
   spill(g, p, 4);
@@ -1031,7 +1031,7 @@ const execution: Move = function* (h, g, a) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.6);
   }
-  g.snd.play('ultcharge', 1, 1.2);
+  g.snd.play('r_thousand', 1);
   h.model.play('coil', 1, true);
   g.cineZoom(1.2, 1.2);
   const e = near(g, h.pos, 11).sort((p, q) => Number(!!q.def.boss) - Number(!!p.def.boss) || q.hp - p.hp)[0];
@@ -1046,8 +1046,8 @@ const execution: Move = function* (h, g, a) {
     dx = Math.sin(h.face),
     dz = Math.cos(h.face);
   if (h.mine) g.pipe.flash = 0.4;
-  g.snd.play('execute', 1, 0.7);
-  g.snd.play('slam', 1);
+  g.snd.play('r_lastcut', 1);
+  g.snd.play('slam', 0.5);
   g.shock(p, 1);
   pillar(g, p, ROSE, 3.4, 11, 0.55);
   g.fx.disc(DISC.CRACK, p, 3.6, 2.6, col(ROSE));

@@ -1,6 +1,6 @@
 import { clamp, rnd } from '../engine/util';
 import type { Haz, HazCol } from '../combat/hazards';
-import { aim, air, chase, D, ENEMIES, fw, hover, lob, turn, type Arena, type Brain, type Enemy, type HeroRef } from './enemy';
+import { aim, air, chase, D, ENEMIES, fw, hover, lob, THROWN, turn, type Arena, type Brain, type Enemy, type HeroRef } from './enemy';
 
 /** The monsters of maps 6 to 10. They hit harder and work in combinations. */
 
@@ -45,7 +45,7 @@ const shot = (e: Enemy, w: Arena, a: number, v: number, c: HazCol, m = 0.8, r = 
     vz: Math.cos(a) * v,
     r,
     life: 14 / v,
-    dmg: e.dmg * m,
+    dmg: e.dmg * m * THROWN,
     c,
   });
 /** Lunge along the heading so that the body follows the blow. */
@@ -433,7 +433,7 @@ Object.assign(ENEMIES, {
         const T = 0.6 * fw(w);
         e.act('cast', T);
         yield* aim(e, w, T * 0.35);
-        strip(e, w, T * 0.65, 9, 0.34, 'storm', 0.9, { laser: 0.18 });
+        strip(e, w, T * 0.65, 9, 0.34, 'storm', 0.65, { laser: 0.18 });
         yield T * 0.65 + 0.1;
         // Lightning never stands where it stood
         e.ghost = 1;

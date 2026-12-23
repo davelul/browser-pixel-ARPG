@@ -3,6 +3,7 @@ import { ABILITIES, abilitiesOf, rankCost, spent } from '../game/data';
 import type { Game } from '../game/game';
 import { fillShelf, fits, goodsWorth, price, score, store, type ShopId, type Stock } from '../game/items';
 import { canLearn } from '../game/spells';
+import { shut } from '../game/steps';
 import { MAPS, MISSIONS } from '../world/maps';
 import { edgeAt, heightAt, waterDepth } from '../world/terrain';
 import { PATHS, SPOTS, type Spot, type SpotId } from '../world/town';
@@ -52,7 +53,7 @@ export function errands(g: Game): { id: SpotId; why: string }[] {
   let best = 0,
     shop: SpotId | null = null;
   for (const id of SHOPS) {
-    if (uselessFor(v.cls, id)) continue;
+    if (uselessFor(v.cls, id) || shut(v, id)) continue;
     for (const it of (v.stock as Partial<Record<string, Stock>>)[id === 'jewel' ? id : `${id}-${v.cls}`]?.items ?? []) {
       if (!it || !fits(it, v.cls) || price(it) * (id === 'trader' ? 1.25 : 1) > v.gold) continue;
       const worn = c.eq[it.slot],
@@ -64,7 +65,7 @@ export function errands(g: Game): { id: SpotId; why: string }[] {
     }
   }
   if (shop && !out.some((o) => o.id === shop)) out.push({ id: shop, why: 'An upgrade you can afford' });
-  return [...out, gate];
+  return [...out.filter((o) => !shut(v, o.id)), gate];
 }
 
 /** Helps the hero find the way in town: signs over the keepers, a map, and a golden trail to what is worth doing. */
@@ -151,7 +152,7 @@ export class Wayfinder {
         `<h3 style="--c:${COL[k]}">${t}</h3>${SPOTS.filter((s) => s.kind === k)
           .map(
             (s) =>
-              `<button data-to="${s.id}" style="--c:${COL[k]}" class="${uselessFor(this.g.save.cls, s.id) ? 'dim' : ''}">${img(s.icon)}<span><b>${s.name}</b>${s.who ? `<i>${s.who}</i>` : ''}<small>${uselessFor(this.g.save.cls, s.id) ? 'Nothing for your hero' : why.get(s.id) ? `<em>${why.get(s.id)}</em>` : s.sub}</small></span></button>`,
+              `<button data-to="${s.id}" style="--c:${COL[k]}" class="${uselessFor(this.g.save.cls, s.id) || shut(this.g.save, s.id) ? 'dim' : ''}">${img(s.icon)}<span><b>${s.name}</b>${s.who ? `<i>${s.who}</i>` : ''}<small>${shut(this.g.save, s.id) ? `${img('lock')}${shut(this.g.save, s.id)}` : uselessFor(this.g.save.cls, s.id) ? 'Nothing for your hero' : why.get(s.id) ? `<em>${why.get(s.id)}</em>` : s.sub}</small></span></button>`,
           )
           .join('')}`,
     ).join('')}</div></div><p>Choose a place, and a golden trail shows the way.</p></div>`;
@@ -324,14 +325,15 @@ export class Wayfinder {
         lit = s.id === goal;
       g.pipe.toScreen({ x: p.x, y: heightAt(p.x, p.z) + (s.id === 'portal' ? 5.2 : s.id === 'mirror' ? 3.4 : 2.45), z: p.z } as never, q);
       if (q.x > 30 && q.x < W - 30 && q.y > S * 2.4 && q.y < H - 30 && free(q.x, q.y)) {
-        const off = uselessFor(g.save.cls, s.id) && !near,
+        const closed = !!shut(g.save, s.id),
+          off = closed || (uselessFor(g.save.cls, s.id) && !near),
           r = S * (near || lit ? 0.92 : 0.78),
           y = q.y;
         this.signsAt.push({ x: q.x, y: y - S });
         x.globalAlpha = off ? 0.55 : 1;
         write(s.name, q.x, y, S * (near || lit ? 1 : 0.86), lit ? '#ffe08a' : '#fbf5e6');
         if (s.who && Math.hypot(p.x - g.me.pos.x, p.z - g.me.pos.z) < 7) write(s.who, q.x, y + S * 0.76, S * 0.66, '#d8c8a0');
-        this.badge(x, s, q.x, y - S * 0.62 - r - (lit ? hop : 0), r, lit);
+        this.badge(x, closed ? { ...s, icon: 'lock' } : s, q.x, y - S * 0.62 - r - (lit ? hop : 0), r, lit);
         if (busy.has(s.id) && s.id !== 'portal') write('!', q.x + r * 1.15, y - S * 0.62 - r * 1.7 - (lit ? hop : 0), S * 1.15, '#ffd86a');
         x.globalAlpha = 1;
       } else if (lit) {

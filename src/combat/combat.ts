@@ -278,6 +278,9 @@ export class Combat {
     }
     if (!hit.quiet) {
       h.hits++;
+      g.thrill.hit();
+      e.blow = hit.hv || crush ? 1 : crit ? 0.7 : hit.mul >= 2.5 ? 0.85 : 0;
+      e.blowAt = g.time;
       g.gainUlt((hit.basic ? 1.3 : 0.9) * (hit.ult ?? 1) * (crit ? 1.5 : 1));
       g.gainStyle(hit.basic ? 0.9 : 1.5);
       if (s.leech) g.healMe(s.leech * (hit.basic ? 1 : 0.4), true);

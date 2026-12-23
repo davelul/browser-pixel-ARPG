@@ -111,6 +111,8 @@ export class Loot {
   drops: Drop[] = [];
   onPick: (k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3, id?: string) => boolean = () => true;
   onLand: (it: Item, p: THREE.Vector3) => void = () => {};
+  /** A piece of gear has just leapt out. */
+  onToss: (it: Item) => void = () => {};
   constructor(private fx: Fx) {}
   drop(k: DropKind, at: THREE.Vector3, n = 1, it?: Item, cls: Cls = 'knight', up = 1, id?: string) {
     let mat = shared,
@@ -137,15 +139,17 @@ export class Loot {
     m.scale.setScalar(s0);
     if (it?.slot === 'sword') m.rotation.z = 0.5;
     this.group.add(m);
-    const a = rnd(6.283),
-      s = rnd(0.8, it ? 2.4 : 3.1);
+    // A legendary goes high and takes its time, so that there is something to look forward to
+    const top = !!it && it.rar >= 4,
+      a = rnd(6.283),
+      s = top ? 0.7 : rnd(0.8, it ? 2.4 : 3.1);
     this.drops.push({
       k,
       n,
       it,
       id,
       m,
-      v: new THREE.Vector3(Math.cos(a) * s, rnd(4, 6.4) * up, Math.sin(a) * s),
+      v: new THREE.Vector3(Math.cos(a) * s, top ? 8.2 : rnd(4, 6.4) * up, Math.sin(a) * s),
       t: 0,
       land: false,
       col,
@@ -153,6 +157,7 @@ export class Loot {
       spin: rnd(3, 7),
       pull: false,
     });
+    if (it) this.onToss(it);
     if (this.drops.length > 100) {
       const i = this.drops.findIndex((d) => !d.it);
       if (i >= 0) this.remove(this.drops.splice(i, 1)[0]);
@@ -205,7 +210,8 @@ export class Loot {
         if (p.y < h && d.v.y < 0) {
           p.y = h;
           if (waterDepth(p.x, p.z) > 0.03) this.fx.ripple(p.x, p.z, 0.4);
-          if (d.v.y > -2.2) {
+          // A legendary lands once, and that is the moment
+          if (d.v.y > -2.2 || (d.it && d.it.rar >= 4)) {
             d.land = true;
             if (d.it) this.settle(d);
           }
@@ -213,7 +219,21 @@ export class Loot {
           d.v.x *= 0.55;
           d.v.z *= 0.55;
         }
-        if (d.it && d.it.rar >= 2 && Math.random() < dt * 60)
+        if (d.it && d.it.rar >= 4) {
+          this.fx.light(p, 5, new THREE.Vector3(3, 2.2, 0.9), 60);
+          for (let i = 0; i < 3; i++)
+            this.fx.parts.add({
+              x: p.x + rnd(-0.12, 0.12),
+              y: p.y + rnd(-0.12, 0.12),
+              z: p.z + rnd(-0.12, 0.12),
+              life: rnd(0.4, 0.9),
+              s0: 0.3,
+              s1: 0.03,
+              r: 3.2,
+              g: 2.3,
+              b: 0.8,
+            });
+        } else if (d.it && d.it.rar >= 2 && Math.random() < dt * 60)
           this.fx.parts.add({ x: p.x, y: p.y, z: p.z, life: 0.5, s0: 0.16, s1: 0.02, r: c.r * 2.6, g: c.g * 2.6, b: c.b * 2.6 });
       } else {
         if (d.k === 'coin' && d.t > 25) {
@@ -307,9 +327,17 @@ export class Loot {
         d.beams.push(b);
       }
     if (r >= 2) {
-      this.fx.disc(DISC.WAVE, p, 0.9 + r * 0.5, 0.6, c.clone().multiplyScalar(2));
+      if (r < 4) this.fx.disc(DISC.WAVE, p, 0.9 + r * 0.5, 0.6, c.clone().multiplyScalar(2));
       this.fx.flash(p.clone().setY(p.y + 0.4), 4 + r, 0.6, [c.r * 4, c.g * 4, c.b * 4]);
     }
-    if (r >= 3) d.rune = this.fx.disc(DISC.RUNE, p, 0.7 + (r - 3) * 0.35, 9999, c.clone().multiplyScalar(1.3));
+    // Gold rather than orange under a legendary: orange on the ground means danger
+    if (r >= 3)
+      d.rune = this.fx.disc(
+        DISC.RUNE,
+        p,
+        0.7 + (r - 3) * 0.35,
+        9999,
+        r >= 4 ? new THREE.Color(2.4, 1.8, 0.6) : c.clone().multiplyScalar(1.3),
+      );
   }
 }

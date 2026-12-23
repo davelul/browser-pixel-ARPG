@@ -1,12 +1,14 @@
 import { perks, trade } from './perks';
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
+import { BLESSINGS, FEATS } from '../world/feats';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
 import { ABILITIES } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
+import { HEAT, heatOf } from '../game/thrill';
 import { RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
@@ -17,9 +19,14 @@ import { Chart, guide } from './chart';
 import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
 import { reveal } from './reveal';
+import { StepsHud } from './steps-hud';
+import { doorOpen, SLOT_AT, slotOpen } from '../game/steps';
+import './thrill.css';
 import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+/** What a streak is called, step by step. The numbers are HEAT in game/thrill.ts. */
+const HOT = ['Kindled', 'Burning', 'Blazing', 'Radiant', 'Lightbringer'];
 export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
 /** The typeface of the menus, for text drawn on a canvas. */
 export const UI_FONT = "'Alegreya Sans', 'Segoe UI', sans-serif";
@@ -37,6 +44,7 @@ export class Hud {
   private rdy: Record<string, number> = {};
   private chart = new Chart();
   private way: Wayfinder;
+  private steps: StepsHud;
   /** Middle and radius of the round map. */
   private spot = { x: 0, y: 0, r: 0 };
   /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
@@ -45,6 +53,7 @@ export class Hud {
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
     this.way = new Wayfinder(g);
+    this.steps = new StepsHud(g, () => this.keys());
     $('#menuBtn').innerHTML = img('gear');
     $('#bagBtn').innerHTML = img('bag');
     $('#chatBtn').innerHTML = img('chat');
@@ -110,7 +119,11 @@ export class Hud {
         arrow = b.querySelector('.aim');
       b.innerHTML = `${ic[a] ? img(ic[a]) : ''}<span class="cd" style="transform:scaleY(0)"></span><span class="n"></span>${K[a] ? `<span class="k">${K[a]}</span>` : ''}`;
       if (arrow) b.append(arrow);
+      const i = ['a0', 'a1', 'a2', 'ult'].indexOf(a),
+        shut = i >= 0 && !slotOpen(g.save, i);
       b.classList.toggle('empty', !ic[a]);
+      b.classList.toggle('shut', shut);
+      if (shut) b.insertAdjacentHTML('beforeend', `<span class="at">${img('lock')}<b>Lv ${SLOT_AT[i]}</b></span>`);
     }
     this.last = {};
   }
@@ -122,12 +135,28 @@ export class Hud {
   }
 
   // ---- messages
-  banner(t: string, s = '', c = '') {
+  banner(t: string, s = '', c = '', k = '') {
     const b = $('#banner');
+    b.className = k;
     b.innerHTML = `<b${c ? ` style="color:${c}"` : ''}>${t}</b><small>${s}</small>`;
     b.classList.remove('go');
     void b.offsetWidth;
     b.classList.add('go');
+  }
+  /** Kills in a row, how hot the lantern burns, and a fuse that shows how long there is to find the next one. */
+  private streak(n: number) {
+    if (n < 4) return;
+    const e = $('#streak'),
+      h = heatOf(n),
+      was = +(e.dataset.h ?? 0),
+      next = HEAT[h];
+    e.classList.remove('paid', 'bump', 'up');
+    e.dataset.h = `${h}`;
+    e.querySelector('b')!.textContent = `${n}`;
+    e.querySelector('span')!.textContent = h ? HOT[h - 1] : 'in a row';
+    e.querySelector('small')!.textContent = next ? `${next - n} to ${HOT[h]}` : 'As hot as it gets';
+    void e.offsetWidth;
+    e.classList.add(h > was && n > 4 ? 'up' : 'bump');
   }
   say(t: string, c = '#fff') {
     const e = $('#say');
@@ -159,6 +188,7 @@ export class Hud {
   }
   event(e: string, d: unknown) {
     const g = this.g;
+    this.steps.event(e, d);
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
       if (w.cursed) this.banner('Cursed fight', 'There are many, and they are angry', '#ff8a8a');
@@ -177,14 +207,27 @@ export class Hud {
       const q = d as { i: number; s: number },
         c = g.map.def.journey!.sides[q.i];
       this.banner(c.name, q.s ? 'The treasure is yours' : 'Someone guards what lies here', q.s ? '#ffe08a' : '#d8a8ff');
-    } else if (e === 'level') this.banner(`Level ${d}`, 'New talent point in Lanternheim', '#ffe08a');
-    else if (e === 'streak') {
-      const n = d as number;
-      if (n >= 4) {
-        $('#streak').innerHTML = `<b>${n}</b> in a row`;
-        $('#streak').classList.add('on');
-        this.sT = 1.5;
-      }
+    } else if (e === 'feat') {
+      const q = d as { t: string; s: string; c: string };
+      this.banner(q.t, q.s && `${q.s}.`, q.c);
+    } else if (e === 'level') {
+      const r = d as { from: number; to: number; hp: number; dmg: number },
+        n = r.to - r.from;
+      this.banner(
+        `Level ${r.to}`,
+        `<i>+${r.hp} health</i><i>+${Math.max(1, Math.round(r.dmg))} damage</i><i>${n > 1 ? `${n} talent points` : 'New talent point'}</i>`,
+        '#ffe08a',
+        'level',
+      );
+    } else if (e === 'streak') this.streak(d as number);
+    else if (e === 'streakend') {
+      const b = $('#streak');
+      b.classList.add('paid');
+      b.querySelector('span')!.textContent = 'Paid in coins';
+      this.sT = 1.8;
+    } else if (e === 'friend') {
+      const f = d as { who: string; what: string; c: string };
+      this.feed(`<span style="color:${f.c}"><b>${esc(f.who)}</b> ${esc(f.what)}!</span>`);
     } else if (e === 'say') {
       const s = d as { t: string; c: string };
       this.say(s.t, s.c);
@@ -201,6 +244,8 @@ export class Hud {
           .join('')}</span>`,
       );
       this.picture(row, it);
+      // Its own box says more than the words that announced it
+      if (it.uniq) $('#banner').classList.remove('go');
       reveal(g, it);
       $('#bagBtn').classList.add('new');
     } else if (e === 'offer') {
@@ -212,7 +257,7 @@ export class Hud {
         b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b>${trade(it, g.char.eq[it.slot])}</span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
-    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
+    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ffb45a', 'legend');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
@@ -260,12 +305,12 @@ export class Hud {
     });
     this.set(
       'pu',
-      `${s.gold},${s.mats.gel},${s.mats.core}`,
+      `${s.gold},${s.mats.gel},${s.mats.core},${s.early},${s.unlocked}`,
       () =>
         ($('#purse').innerHTML =
           `<span>${img('coin')}${s.gold}</span>` +
           (['gel', 'core'] as Mat[])
-            .filter((m) => s.mats[m])
+            .filter((m) => s.mats[m] && doorOpen(s, 'forge'))
             .map((m) => `<span>${img(m)}${s.mats[m]}</span>`)
             .join('')),
     );
@@ -322,7 +367,13 @@ export class Hud {
         left = n - Math.ceil(cd / T - 0.001);
       slot('a' + i, l, T, l > 0.95 ? `${Math.ceil(l)}` : n > 1 && left > 0 ? `${left}` : '');
       // Lights up when this ability would finish a formula
-      const k = g.spark && g.time - g.spark.at < FUSE_WINDOW && g.time - g.fuseAt > FUSE_REST && fuseOf(g.spark.el, ABILITIES[id].el);
+      const k =
+        slotOpen(s, i) &&
+        doorOpen(s, 'runes') &&
+        g.spark &&
+        g.time - g.spark.at < FUSE_WINDOW &&
+        g.time - g.fuseAt > FUSE_REST &&
+        fuseOf(g.spark.el, ABILITIES[id].el);
       this.set('fz' + i, !!k && l <= 0, () => $(`#acts [data-act=a${i}]`).classList.toggle('sp-fuse', !!k && l <= 0));
     });
     const herbs = g.drinks;
@@ -379,7 +430,12 @@ export class Hud {
           )
           .join('')),
     );
-    if ((this.sT -= dt) < 0) $('#streak').classList.remove('on');
+    this.steps.update(dt);
+    this.sT -= dt;
+    const lit = g.streak >= 4 && g.mode === 'run';
+    this.set('so', lit || this.sT > 0, () => $('#streak').classList.toggle('on', lit || this.sT > 0));
+    if (lit)
+      this.set('sf', Math.round(g.thrill.fuse * 50), () => ($<HTMLElement>('#streak u').style.transform = `scaleX(${g.thrill.fuse})`));
     if ((this.sayT -= dt) < 0) $('#say').classList.remove('on');
     this.flowT -= dt;
     this.overlay(dt);
@@ -392,7 +448,13 @@ export class Hud {
       two = (a: string, b: string) => `${a}<small>${b}</small>`;
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
-      z = J.zones[g.quest.i];
+      z = J.zones[g.quest.i],
+      f = g.feats.now;
+    if (f) {
+      const s = f.end ? `${Math.max(0, Math.ceil(f.end - g.time))} s left` : '',
+        n = f.k === 'wisps' || f.k === 'seal' || (f.k === 'runes' && f.c) ? `${f.c} of ${f.n}` : '';
+      return two(FEATS[f.k].task, [n, s].filter(Boolean).join(', ') || (f.k === 'runes' ? 'Watch the order' : 'Only one of them'));
+    }
     if (to) return two(z ? z.name : 'Final fight', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m to go` : 'You are here');
     if (!z) return '';
     if (z.goal === 'hold') {
@@ -474,7 +536,7 @@ export class Hud {
         x.fillRect(X - 1, Y - 1, w + 2, 5);
         x.fillStyle = e.frozen > 0 ? '#8fe4ff' : e.sunder > 0 ? '#e59aff' : e.affix ? '#ffb84a' : '#e2483c';
         x.fillRect(X, Y, Math.round(w * k), 3);
-        if (e.affix) this.text(AFFIX[e.affix].name, q.x, Y - S * 0.5, S * 0.72, AFFIX[e.affix].col);
+        if (e.affix) this.text(e.title, q.x, Y - S * 0.5, S * 0.72, AFFIX[e.affix].col);
       }
       for (const d of g.loot.drops) {
         if (!d.it || !d.land || (d.it.rar === 0 && g.loot.drops.length > 14)) continue;
@@ -636,11 +698,54 @@ export class Hud {
         down(q.x, q.y - hop, S * 0.8, '#ffd86a');
       }
     }
+    this.extras(S, hop, down);
     if (g.nests && !g.bossE)
       for (const e of g.enemies) {
         if (e.dead || !isNest(e.kind)) continue;
         g.pipe.toScreen({ x: e.pos.x, y: e.top + 0.75, z: e.pos.z } as never, q);
         down(q.x, q.y - hop, S * 0.6, '#ff6a4a');
+      }
+  }
+  /** Marks over whatever belongs to a surprise. */
+  private extras(S: number, hop: number, down: (X: number, Y: number, k: number, col: string) => void) {
+    const g = this.g,
+      x = this.x,
+      q = this.tmp,
+      me = g.me.pos,
+      over = (p: { x: number; y: number; z: number }, y: number) => g.pipe.toScreen({ x: p.x, y: p.y + y, z: p.z } as never, q);
+    for (const p of g.props) {
+      if (p.gone) continue;
+      const near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z);
+      if (p.kind === 'cache' && near < 9) {
+        over(p.pos, 1.3);
+        this.text('?', q.x, q.y - hop * 0.6, S * 1.3, '#ffe08a');
+      } else if (p.kind === 'wisp' && !p.s) {
+        over(p.pos, 1.7);
+        down(q.x, q.y - hop, S * 0.45, '#9fe8ff');
+      } else if (p.kind === 'shrine' && g.run?.bless === undefined) {
+        const b = BLESSINGS[p.s];
+        over(p.pos, 2.9);
+        this.text(b.name, q.x, q.y, S * 0.95, b.css);
+        if (near < 7) this.text(b.text, q.x, q.y + S * 0.95, S * 0.62, '#f4ecd8');
+      } else if (p.kind === 'soul') {
+        over(p.pos, 2.1);
+        for (const [c, w, a] of [
+          ['#0a0a0ed0', S * 0.42, 1],
+          ['#ff9ae0', S * 0.22, 1 - p.s],
+        ] as const) {
+          x.strokeStyle = c;
+          x.lineWidth = w;
+          x.beginPath();
+          x.arc(q.x, q.y, S * 0.8, -1.571, -1.571 + 6.283 * a);
+          x.stroke();
+        }
+        this.text(`${Math.ceil((1 - p.s) * 7)}`, q.x, q.y, S * 0.8, '#ffe0f6');
+      }
+    }
+    for (const e of g.enemies)
+      if (e.affix === 'tyv' && !e.dead) {
+        over(e.pos, e.y + 2.5);
+        down(q.x, q.y - hop, S * 0.7, '#ffd84a');
       }
   }
   private arrows(S: number) {
@@ -680,7 +785,10 @@ export class Hud {
     else if (g.nests) {
       for (const e of g.enemies) if (isNest(e.kind)) mark(e.pos.x, e.pos.z, 0.8, '#ff5a4a');
     } else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
-    const to = guide(g);
+    for (const e of g.enemies) if (e.affix && (AFFIX[e.affix].rare || e.affix === 'tyv')) mark(e.pos.x, e.pos.z, 1, AFFIX[e.affix].col);
+    // The way on can wait while there is something else to do right here
+    const f = g.feats.now,
+      to = f && f.k !== 'shrine' && f.k !== 'wisps' ? null : guide(g);
     if (to && !(to.far <= 0)) {
       // golden chevrons that run from the hero towards the next place
       const p = g.me.pos,

@@ -48,7 +48,7 @@ export function veil(g: Game, h: Hero, T: number) {
   h.decoy.copy(h.pos);
   smoke(g, h.pos);
   pool(g, h.pos, 1.5, 1.6);
-  g.snd.play('vanish', h.mine ? 0.8 : 0.4, 1.2);
+  g.snd.play('r_veil', h.mine ? 0.8 : 0.4);
 }
 /** Only the hero's owner calls this one. */
 export const hide = (g: Game, h: Hero, T: number) => g.emit({ t: 'veil', p: h.id, n: T + h.sheet.t('longveil') });

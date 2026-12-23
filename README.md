@@ -21,6 +21,18 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 
 Tastene på PC kan byttes under Innstillinger, Styring.
 
+## Den første timen
+
+Nye figurer åpner spillet litt etter litt. Alt som styrer det, ligger i `src/game/steps.ts`:
+
+- `SLOT_AT`: nivået der hver evneknapp våkner på det første kartet. Fra kart to er alle åpne.
+- `DOORS`: når butikkene, treneren, Ylva og formlene, og smykker og oppgraderinger åpner.
+- `DEEDS` og `GIFT`: de små oppgavene under livet, og hvor mange som gir gaven.
+- `TIP`: én linje første gang en side åpnes.
+
+`save.early` holder dørene lukket. Lagringer fra før dette har alt åpent. En ny figur som blir med en venn
+langt foran, får alt åpnet for godt (`release`).
+
 ## Lanternheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.
@@ -65,6 +77,23 @@ Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker
 | Den hule borgen | Den Hule Kongen | Slå den som bærer den brennende kronen |
 
 Ved 75, 50 og 25 % liv gir hver boss en gåte med klokke, se `trial()` i `bosses.ts`. Bossen kan skades hele tiden, men dekker seg og tar halv skade. Løses gåten, ligger den åpen noen sekunder. Løses den ikke, mister alle 60 % av livet, og bossen får liv tilbake og slår hardere resten av kampen. For hver ekstra spiller får bossen 130 % mer liv og 15 % mer skade. Alle tallene står i `BOSS` i `enemy.ts`. Kart som er vunnet før, følger etter heltens nivå (`AHEAD` i `data.ts`).
+
+## Overraskelser
+
+Ingen tur er lik den forrige. `src/game/feats.ts` deler ut overraskelsene når turen starter: én til tre små hendelser, en sjelden elite på omtrent annenhver tur, og som regel en gjemt haug eller to. Ingen av dem må gjøres, og de som kom sist, kommer ikke neste gang.
+
+| Hendelse | Hva du gjør |
+| --- | --- |
+| The Light Thief | Fang gullslimen før den stikker av. Den mister gull når den blir truffet |
+| Stray lights | Løp gjennom sju lys langs veien før de slukner |
+| Star shower | Unngå stjernene og plukk opp det de legger igjen |
+| The sealed chest | Bryt seglet hvis du vil, og slå vaktene på 40 sekunder |
+| The singing stones | Se rekkefølgen, og ta på steinene i den samme |
+| Two old shrines | Velg én av to velsignelser. Den varer turen ut |
+
+De sjeldne elitene står i `AFFIX` i `enemy.ts` med `rare`. Hver har navn, et farget merke på bakken og én regel som vises når den kommer: Stormcaller, Twin, Many, Warden, Molten og Devourer.
+
+Alt avgjøres hos verten og sendes som `feat`, `elite`, `boon`, `bless` og `gone`. `src/game/featview.ts` viser det på hver skjerm. Hver helt får sin egen belønning (`boon()` i `game.ts`): mest gull og ting å selge, sjelden noe å ta på seg, aldri noe legendarisk. Tekstene og tidene står i `src/world/feats.ts`. For å prøve en bestemt: `dbg.game.host.feats.force = ['stars', 'elite', null, 'seal']` før turen starter, én for hvert sted.
 
 ## Samspill
 
@@ -119,6 +148,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat/shadows.ts` er snikmorderens skyggekloner og talentene rundt dem. Hver klon låner heltens positur i hver ramme. Eieren av helten bestemmer når en klon kommer og regner ut skaden, og alle andre får vite det gjennom hendelsen `umbra`. Hvordan skygge ser ut, ligger i `src/fx/umbra.ts`.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
+- `src/game/thrill.ts` er det som gjør et drap, en drapsrekke, et nytt nivå og et sjeldent funn til et øyeblikk. Hver spiller kjører sin egen. Store øyeblikk venter på tur (`stage`), og på at kameraet er tilbake etter en boss. Sakte film og farger som forsvinner brukes bare når ingen fiende er i ferd med å slå (`calm`). Rekken går fra gull mot hvitt, aldri rødt, for rødt betyr fare. Utseendet til teksten ligger i `src/ui/thrill.css`.
 - `src/net.ts`: rom og nettverk.
 - `src/ui/settings.ts`: hver innstilling er én rad. Legg til en rad her og nøkkelen i `Opts` i `items.ts`.
 - `src/ui`: HUD, menyer og styring. Teksten i spillet er på engelsk. Skriftene er Alegreya til navn og titler (`--title`) og Alegreya Sans til resten (`--ui`, og `UI_FONT` på lerret).
@@ -128,6 +158,8 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 ## Lyd
 
 Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
+
+Lydene ligger i ark. `fx` og `fx-big` er alltid lastet og kommer fra `sfx.mjs` og `extra.mjs`. I `cast.mjs` har hver helt og hver boss sitt eget ark, som bare er i minnet mens helten er med eller bossens kart er åpent. Navnene der har en forstavelse: `k_` ridder, `m_` magiker, `r_` snikmorder, `a_` bueskytter, og kartets navn for bosser. Bosskoden skriver `b_roar`, som blir til `sol_roar` i skogen, og til den vanlige `roar` hvis bossen ikke har noen egen. `npm run audio:check` sier fra om navn som mangler, og lister lyder ingen bruker ennå.
 
 En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
 
@@ -180,5 +212,5 @@ Det finnes ingen lasteskjerm. `game/passage.ts` styrer reisen: heltene går inn 
 - Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
 - Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
 - Menyene venter heller ikke: `itemSrc()` og `heroSrc()` gir et bilde som fylles inn når det er klart, `prepare()` lager det meste på forhånd når kartet er lastet, og `pump()` bruker høyst noen få millisekunder per bilde.
-- Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz, og musikken fra forrige sted slippes før den neste pakkes ut.
+- Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz (de store effektene i mono og 24 kHz), og musikken fra forrige sted slippes før den neste pakkes ut.
 - I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.

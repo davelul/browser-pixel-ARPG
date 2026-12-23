@@ -104,14 +104,19 @@ export class Chart {
     J.zones.forEach((z, i) => dot(z.x, z.z, 5, i < g.quest.i ? '#ffd86a' : '#5a5462'));
     J.sides.forEach((z, i) => g.quest.sides[i] < 2 && dot(z.x, z.z, 5, '#c98aff'));
     for (const q of g.props) if (q.kind === 'chest' && !q.s) dot(q.pos.x, q.pos.z, 4, '#ffb84a');
+    // What is hidden stays off the map. What has shown itself is marked.
+    for (const q of g.props) {
+      if (q.kind === 'seal' || q.kind === 'shrine') dot(q.pos.x, q.pos.z, 4, '#c8a8ff');
+      if (q.kind === 'wisp' && !q.s && !q.gone) dot(q.pos.x, q.pos.z, 3, '#9fe8ff');
+    }
     for (const e of g.enemies)
       if (!e.away && !e.dead)
         dot(
           e.pos.x,
           e.pos.z,
-          e.def.boss ? 7 : isNest(e.kind) ? 6 : e.affix ? 5 : 3,
+          e.def.boss ? 7 : isNest(e.kind) || (e.affix && AFFIX[e.affix].rare) ? 6 : e.affix ? 5 : 3,
           e.affix ? AFFIX[e.affix].col : '#ff5a4a',
-          !!e.def.boss || isNest(e.kind),
+          !!e.def.boss || isNest(e.kind) || e.affix === 'tyv',
         );
     x.restore();
     const to = guide(g);

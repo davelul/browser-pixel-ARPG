@@ -167,6 +167,7 @@ export class Hero implements Victim {
       5.1 *
       (1 + (s?.move ?? 0) / 100) *
       (this.slowT > 0 ? 0.55 : 1) *
+      (this.mine ? this.g.thrill.haste : 1) *
       (this.buff.haste > 0 ? 1.15 : 1) *
       (this.buff.avatar > 0 ? 1.15 : 1) *
       (this.cls === 'mage' ? 0.98 : 1)
@@ -228,6 +229,11 @@ export class Hero implements Victim {
       L = Math.hypot(dx, dz) || 1;
     this.vel.x += (dx / L) * Math.min(18, L * 5);
     this.vel.z += (dz / L) * Math.min(18, L * 5);
+  }
+  drag(x: number, z: number) {
+    if (!this.alive || this.actId === 'dash') return;
+    this.pos.x += x;
+    this.pos.z += z;
   }
   slow(t: number) {
     this.slowT = Math.max(this.slowT, t);

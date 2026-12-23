@@ -1,0 +1,199 @@
+/* The streak counter, and the words for a new level or a legendary. Hotter is whiter: red belongs to danger. */
+#streak {
+  position: absolute;
+  right: 16px;
+  top: max(45%, 340px);
+  width: 170px;
+  text-align: right;
+  color: var(--hot, #f0d8a0);
+  text-shadow:
+    2px 2px #08070b,
+    -1px 0 #08070b,
+    0 0 14px #08070b;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+#streak.on {
+  opacity: 1;
+  transition: none;
+}
+#streak b {
+  display: block;
+  font-family: var(--title);
+  font-size: calc(38px + var(--h, 0) * 5px);
+  line-height: 0.95;
+  transform-origin: right bottom;
+}
+#streak span {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+}
+#streak i {
+  display: block;
+  height: 5px;
+  margin: 3px 0 2px;
+  background: #08070bb0;
+}
+#streak u {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: right;
+}
+#streak small {
+  font-size: 14px;
+  color: #cfc8d8;
+}
+#streak[data-h='1'] {
+  --h: 1;
+  --hot: #ffd070;
+}
+#streak[data-h='2'] {
+  --h: 2;
+  --hot: #ffdc86;
+}
+#streak[data-h='3'] {
+  --h: 3;
+  --hot: #ffe9a8;
+}
+#streak[data-h='4'] {
+  --h: 4;
+  --hot: #fff6d8;
+}
+#streak[data-h='5'] {
+  --h: 5;
+  --hot: #e4f4ff;
+}
+#streak.bump b {
+  animation: streak 0.16s ease-out;
+}
+#streak.up b {
+  animation: streakup 0.5s ease-out;
+}
+#streak.up span {
+  animation: streakname 0.5s ease-out;
+}
+#streak.paid i,
+#streak.paid small {
+  visibility: hidden;
+}
+@keyframes streak {
+  from {
+    transform: scale(1.28);
+  }
+}
+@keyframes streakup {
+  0% {
+    transform: scale(2.1);
+    filter: brightness(2.2);
+  }
+  55% {
+    transform: scale(0.94);
+  }
+}
+@keyframes streakname {
+  0% {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+#banner.level.go,
+#banner.legend.go {
+  animation: ban 3.1s ease-out both;
+}
+#banner.level b,
+#banner.legend b {
+  display: inline-block;
+  font-family: var(--title);
+  font-size: 1.35em;
+}
+#banner.go.level b,
+#banner.go.legend b {
+  animation: rise 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+/* a line of light that opens under the words */
+#banner.level b::after,
+#banner.legend b::after {
+  content: '';
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, transparent, currentColor 25%, #fff 50%, currentColor 75%, transparent);
+  animation: open 0.9s 0.15s ease-out both;
+}
+#banner.level small {
+  margin-top: 8px;
+}
+#banner.level small i {
+  display: inline-block;
+  margin: 0 0.6em;
+  font-style: normal;
+  white-space: nowrap;
+  animation: gained 0.4s ease-out both;
+}
+#banner.level small i:nth-child(1) {
+  animation-delay: 0.35s;
+}
+#banner.level small i:nth-child(2) {
+  animation-delay: 0.5s;
+}
+#banner.level small i:nth-child(3) {
+  color: #ffe08a;
+  animation-delay: 0.65s;
+}
+@keyframes rise {
+  from {
+    transform: scale(0.4) translateY(30px);
+    filter: brightness(3);
+  }
+}
+@keyframes open {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes gained {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  #streak {
+    top: 338px;
+    width: 130px;
+  }
+  #streak b {
+    font-size: calc(30px + var(--h, 0) * 3px);
+  }
+  #streak span {
+    font-size: 17px;
+  }
+}
+/* On a phone lying down the thumb needs this corner, so it moves in beside the map and gets smaller. */
+@media (max-height: 480px) {
+  #streak {
+    top: 112px;
+    right: 176px;
+    width: 100px;
+  }
+  #streak small {
+    display: none;
+  }
+  #streak b {
+    font-size: 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #streak *,
+  #banner.level *,
+  #banner.legend *,
+  #banner b::after {
+    animation: none !important;
+  }
+}

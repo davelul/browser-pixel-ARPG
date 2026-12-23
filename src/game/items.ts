@@ -407,6 +407,10 @@ export interface Save {
   kills: number;
   /** Bosses beaten since the last legendary. */
   dry?: number;
+  /** A new character that opens up bit by bit. See steps.ts. */
+  early?: boolean;
+  /** How often each of the first deeds was done. Only a character that began with them has any. */
+  deeds?: Record<string, number>;
   /** The names of things are in English. */
   en?: boolean;
 }
@@ -470,6 +474,8 @@ export const fresh = (): Save => ({
   stock: {},
   brew: '',
   kills: 0,
+  early: true,
+  deeds: {},
   dry: 0,
   en: true,
 });
@@ -523,6 +529,9 @@ function revive(s: Save): Save {
     ...f,
     ...s,
     opts: { ...f.opts, ...s.opts },
+    // whoever was under way before the first steps existed keeps everything open
+    early: s.early ?? !s.seen?.hero,
+    deeds: s.deeds ?? (s.early === undefined && !s.seen?.hero ? {} : undefined),
     // a save from before a hero existed gets that hero fresh
     chars: every((c) => ({ ...f.chars[c], ...s.chars?.[c] })),
   };
@@ -589,7 +598,8 @@ function change(now: Save, next: Save): Save | null {
   }
 }
 /** A new character with nothing at all. The one being played is kept. */
-export const begin = (now: Save, name: string, cls: Cls) => change(now, { ...fresh(), name, cls, seen: { hero: true } });
+export const begin = (now: Save, name: string, cls: Cls, open = false) =>
+  change(now, { ...fresh(), name, cls, seen: { hero: true }, ...(open ? { early: false, deeds: undefined } : {}) });
 export function resume(now: Save, id: string): Save | null {
   const next = resting().find((s) => s.id === id);
   return next ? change(now, next) : null;

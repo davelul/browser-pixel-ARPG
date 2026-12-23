@@ -27,6 +27,44 @@
   height: 5.4rem;
   filter: drop-shadow(0 0 10px #ff8a2a);
 }
+#reveal .art {
+  position: relative;
+  flex: none;
+}
+#reveal .art > i {
+  position: absolute;
+  inset: -55%;
+  background: repeating-conic-gradient(#ffc46a55 0 9deg, transparent 9deg 30deg);
+  mask: radial-gradient(closest-side, #000 30%, transparent);
+  animation: turn 14s linear infinite;
+}
+#reveal .art img {
+  position: relative;
+  display: block;
+  animation: found 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+#reveal b span {
+  display: inline-block;
+}
+#reveal b i {
+  display: inline-block;
+  font-style: normal;
+  animation: letter 0.34s ease-out both;
+}
+#reveal p {
+  animation: letter 0.5s 0.9s ease-out both;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes found {
+  from {
+    transform: scale(0.2) rotate(-25deg);
+    filter: brightness(4);
+  }
+}
 #reveal small {
   color: #ffb877;
 }
@@ -78,5 +116,8 @@
 @media (prefers-reduced-motion: reduce) {
   #reveal {
     animation-timing-function: step-end;
+  }
+  #reveal * {
+    animation: none !important;
   }
 }

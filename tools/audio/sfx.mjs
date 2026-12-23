@@ -2,7 +2,7 @@
 import * as I from './inst.mjs';
 import { SR, SVF, TAU, clamp, curve, eq, filt, limit, look, mix, mix2, reverb, rng, secs, stereo, table } from './dsp.mjs';
 
-class Canvas {
+export class Canvas {
   constructor(len, r, st) {
     this.n = secs(len);
     this.r = r;
@@ -191,27 +191,27 @@ class Canvas {
   }
 }
 
-const BLADE = [
+export const BLADE = [
   [1, 1, 0.5],
   [2.32, 0.7, 0.38],
   [3.87, 0.6, 0.3],
   [5.61, 0.4, 0.2],
   [7.9, 0.25, 0.12],
 ];
-const PLATE = [
+export const PLATE = [
   [1, 1, 0.12],
   [1.83, 0.8, 0.1],
   [2.71, 0.6, 0.09],
   [4.33, 0.5, 0.07],
   [6.1, 0.3, 0.05],
 ];
-const CRYSTAL = [
+export const CRYSTAL = [
   [1, 1, 0.55],
   [2.41, 0.5, 0.35],
   [4.72, 0.3, 0.2],
 ];
 
-const whoosh = (x, dur, f0, f1, v, peak = 0.45) => {
+export const whoosh = (x, dur, f0, f1, v, peak = 0.45) => {
   const T = dur * peak;
   x.nz(
     0,
@@ -265,7 +265,7 @@ const whoosh = (x, dur, f0, f1, v, peak = 0.45) => {
     { dec: 0.5, att: 0.01, colour: 0.6 },
   );
 };
-const flesh = (x, r, w = 1) => {
+export const flesh = (x, r, w = 1) => {
   x.nz(
     0,
     0.03,
@@ -292,7 +292,7 @@ const flesh = (x, r, w = 1) => {
     { colour: 0.4 },
   );
 };
-const boom = (x, r, L, v = 1) => {
+export const boom = (x, r, L, v = 1) => {
   x.nz(
     0,
     0.05,
@@ -333,7 +333,7 @@ const boom = (x, r, L, v = 1) => {
     { dec: 6 },
   );
 };
-const fire = (x, r, L, v = 1, at = 0) => {
+export const fire = (x, r, L, v = 1, at = 0) => {
   x.nz(
     at,
     L,
@@ -369,7 +369,7 @@ const fire = (x, r, L, v = 1, at = 0) => {
   );
   for (let k = 0; k < L * 34; k++) x.nz(at + r() * L * 0.85, 0.012, v * r.in(0.15, 0.7), r.in(1800, 6500), 2, 'bp', { att: 0.0005 });
 };
-const sparks = (x, r, at, n, span, v) => {
+export const sparks = (x, r, at, n, span, v) => {
   for (let k = 0; k < n; k++)
     x.nz(at + r() ** 1.4 * span, r.in(0.004, 0.016), v * r.in(0.3, 1), r.in(2500, 9000), 1.4, 'bp', { att: 0.0004 });
 };
@@ -2180,31 +2180,61 @@ export const SFX = {
   ],
   legend: [
     1,
-    4.2,
-    -10,
+    4.8,
+    -7.5,
     1,
     (x, r) => {
-      x.thump(0, 110, 40, 0.8, 0.8, 2.4)
-        .notes(0, [62, 69, 74, 78, 81, 86, 90, 93], 0.085, 0.5, C, { up: 1, wide: 1 })
-        .notes(0, [50, 57, 62, 66, 69, 74, 78, 81], 0.085, 0.6, H, { d: 2 });
-      [62, 66, 69, 74].forEach((m) => x.put(0.5, I.choir(440 * 2 ** ((m - 69) / 12), 1.7, 0.85, r, { att: 0.3, rel: 1 }), 1.7));
-      [50, 57, 62].forEach((m) => x.put(0.6, I.brass(440 * 2 ** ((m - 69) / 12), 1.5, 0.75, r, { att: 0.2, rel: 0.8 }), 0.35));
-      x.put(0, I.cymbal(0.9, r, { rise: 0.65, dec: 1.4 }), 0.9)
-        .notes(0.7, [98, 102, 105, 110], 0.11, 0.18, G, { wide: 1 })
-        .air(3, 0.45);
+      const n = (m) => 440 * 2 ** ((m - 69) / 12);
+      x.nz(0, 0.04, 1, 5200, 0.6, 'bp', { att: 0.0004 })
+        .thump(0, 170, 28, 1.3, 1.3, 3)
+        .put(0, I.odaiko(1, r), 0.8)
+        .put(0, I.tower(146.8, 1, 0.9, r).slice(0, secs(4)), 0.4)
+        .put(0, I.cymbal(1, r, { dec: 2 }), 1);
+      x.notes(0.05, [62, 69, 74, 78, 81, 86, 90, 93, 98], 0.075, 0.45, C, { up: 1, wide: 1 }).notes(
+        0.05,
+        [38, 50, 57, 62, 66, 69, 74, 78],
+        0.075,
+        0.55,
+        H,
+        { d: 2 },
+      );
+      [62, 66, 69, 74, 78].forEach((m, k) => x.put(0.04, I.choir(n(m), 2.2, 0.95, r, { att: 0.12, rel: 1.2 }), 1.7, (k - 2) / 3));
+      [38, 50, 57, 62, 66].forEach((m, k) => x.put(0.02, I.brass(n(m), 1.8, 0.9, r, { att: 0.06, rel: 1 }), 0.36, (2 - k) / 3));
+      x.nz(
+        0,
+        2,
+        [
+          [0, 0],
+          [0.5, 0.4],
+          [2, 0],
+        ],
+        [
+          [0, 900],
+          [2, 9000],
+        ],
+        1,
+        'bp',
+        { dec: 0.5 },
+      ).air(3, 0.45);
     },
   ],
   level: [
     1,
-    2.8,
-    -12,
+    3.6,
+    -9,
     1,
     (x, r) => {
-      x.notes(0, [62, 69, 74, 78], 0.09, 0.6, H, { d: 1.6 }).notes(0, [74, 81, 86, 90], 0.09, 0.45, C, { wide: 1 });
-      [62, 66, 69, 74].forEach((m) => x.put(0.32, I.brass(440 * 2 ** ((m - 69) / 12), 0.9, 0.8, r, { voices: 3, rel: 0.6 }), 0.42));
-      x.put(0.34, I.taiko(0.8, r), 0.7)
-        .put(0.34, I.cymbal(0.7, r, { dec: 1 }), 0.8)
-        .air(2, 0.4);
+      const n = (m) => 440 * 2 ** ((m - 69) / 12);
+      x.thump(0, 150, 40, 0.6, 1, 2.4)
+        .notes(0, [50, 57, 62, 66, 69, 74], 0.06, 0.6, H, { d: 1.8 })
+        .notes(0.06, [74, 78, 81, 86, 90, 93], 0.07, 0.42, C, { up: 1, wide: 1 });
+      [62, 66, 69].forEach((m) => x.put(0, I.brass(n(m), 0.12, 0.85, r, { voices: 3, rel: 0.2 }), 0.4));
+      [50, 57, 62, 66, 69, 74].forEach((m, k) => x.put(0.3, I.brass(n(m), 1.4, 0.92, r, { voices: 3, rel: 0.8 }), 0.34, (k - 2.5) / 3));
+      [62, 66, 69, 74].forEach((m, k) => x.put(0.3, I.choir(n(m), 1.6, 0.9, r, { att: 0.15, rel: 1 }), 1.5, (k - 1.5) / 2));
+      x.put(0, I.taiko(0.8, r), 0.6)
+        .put(0.3, I.odaiko(1, r), 0.8)
+        .put(0.3, I.cymbal(0.9, r, { dec: 1.6 }), 1)
+        .air(2.4, 0.42);
     },
   ],
   chest: [
@@ -2624,8 +2654,8 @@ export function punch(st) {
   return 10 * Math.log10(Math.max(...e) + 1e-12);
 }
 /** All takes of one sound, levelled and trimmed. */
-export function sound(name) {
-  const [n, len, lv, st, build] = SFX[name],
+export function sound(name, def = SFX[name]) {
+  const [n, len, lv, st, build] = def,
     takes = [];
   for (let i = 0; i < n; i++) {
     const r = rng(name + i),

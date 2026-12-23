@@ -601,25 +601,6 @@ img {
 .touch #near kbd {
   display: none;
 }
-#streak {
-  position: absolute;
-  right: 16px;
-  top: max(45%, 340px);
-  font-size: 21px;
-  color: var(--gold);
-  text-shadow:
-    2px 2px #000,
-    -1px 0 #000;
-  opacity: 0;
-  transition: opacity 0.4s;
-}
-#streak b {
-  font-size: 34px;
-}
-#streak.on {
-  opacity: 1;
-  transition: none;
-}
 #style {
   position: absolute;
   right: 16px;
@@ -2712,9 +2693,6 @@ body.away #over {
   #style b {
     font-size: 48px;
   }
-  #streak {
-    top: 338px;
-  }
   .touch #say {
     bottom: calc(var(--s) * 3.4 + 92px);
   }
@@ -2741,9 +2719,6 @@ body.away #over {
   }
   #style b {
     font-size: 44px;
-  }
-  #streak {
-    top: 38%;
   }
   .hero > img {
     width: 130px;

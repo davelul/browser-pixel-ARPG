@@ -41,7 +41,9 @@ import { TownLife } from '../world/life';
 import { TitleScene } from '../world/title';
 import { SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
+import { BLESSINGS, FEATS } from '../world/feats';
 import { HOLD_R } from '../world/zones';
+import { FeatView } from './featview';
 import { Cine } from './cine';
 import { Control } from './control';
 import { AHEAD, mendTalents, SYNERGY, type Element } from './data';
@@ -75,13 +77,15 @@ import {
   type Slot,
 } from './items';
 import { Loot, type DropKind } from './loot';
-import { isUlt, newAt, taughtBy } from './spells';
+import { isUlt, taughtBy } from './spells';
+import { deed, release, shut, SLOT_AT } from './steps';
 import { sheet, styleOf } from './stats';
 import { fuseCast } from '../combat/fuse';
 import { spellCast } from '../combat/spells';
 import { Portal } from '../fx/portal';
 import type { Rift } from '../fx/rift/rift';
 import { Passage } from './passage';
+import { Thrill } from './thrill';
 import { Timeline } from './track';
 
 export interface Pop {
@@ -127,6 +131,8 @@ export interface Run {
   lost: number;
   /** Swigs left in the flask. */
   sips: number;
+  /** The blessing taken at a shrine. */
+  bless?: number;
 }
 export type Mode = 'title' | 'town' | 'run';
 export interface Link {
@@ -189,6 +195,7 @@ export class Game {
   link: Link | null = null;
   near: { kind: string; txt: string; spot?: Spot; id?: number } | null = null;
   run: Run | null = null;
+  readonly feats = new FeatView(this);
   bossE: Enemy | null = null;
   /** The riddle the boss has set, and when it runs out. */
   trial: { x: string; d: number; end: number } | null = null;
@@ -229,7 +236,7 @@ export class Game {
   private backlog: Ev[] = [];
   private keepT = 10;
   streak = 0;
-  private streakT = 0;
+  thrill = new Thrill(this);
   private styleT = 0;
   private eyeT = 0;
   private bossY = 0;
@@ -258,20 +265,15 @@ export class Game {
       () => (this.me.alive && this.mode === 'run' ? [this.me] : []),
       (n, v, p) => this.snd.play(n, v, p),
       (n, x, z) => this.combat.shake({ x, z }, n),
+      (x, z) => this.boon({ t: 'boon', k: 'star', x, z, n: 0 }),
       (id) => this.enemies.find((e) => e.id === id),
     );
     this.mend();
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
-    this.loot.onLand = (it, p) => {
-      if (it.rar >= 1) this.snd.play(it.rar >= 4 ? 'legend' : it.rar >= 3 ? 'epic' : 'item', 1, 1.2);
-      if (it.rar >= 4) {
-        this.feel(0.08, 6);
-        this.pipe.flash = 0.25;
-        this.onEvent('legend', p);
-      }
-    };
+    this.loot.onToss = (it) => this.thrill.tossed(it);
+    this.loot.onLand = (it, p) => this.thrill.landed(it, p);
     this.makeMe(0);
     this.loadMap('title', 0);
     this.warmNow();
@@ -324,7 +326,13 @@ export class Game {
   recalc(full = false) {
     const h = this.me,
       s = (h.sheet = sheet(this.char, this.save.cls, this.save.brew)),
-      k = h.hp / h.max;
+      k = h.hp / h.max,
+      b = BLESSINGS[this.run?.bless ?? -1];
+    if (b) {
+      if (b.stat === 'hp') s.hp = Math.round(s.hp * (1 + b.n / 100));
+      else if (b.stat === 'dmg') s.s.dmg *= 1 + b.n / 100;
+      else s.s[b.stat] += b.n;
+    }
     h.max = s.hp;
     h.lvl = this.char.lvl;
     h.hp = full ? s.hp : Math.min(s.hp, Math.max(1, Math.round(k * s.hp)));
@@ -604,6 +612,28 @@ export class Game {
         if (o) this.kill(o, e);
         break;
       }
+      case 'gone': {
+        const o = find(e.id);
+        if (!o) break;
+        o.dead = true;
+        this.enemies.splice(this.enemies.indexOf(o), 1);
+        this.haz.cancel(o.id);
+        this.feats.gone(o);
+        o.dispose();
+        break;
+      }
+      case 'feat':
+        this.feats.feat(e);
+        break;
+      case 'elite':
+        this.feats.elite(e);
+        break;
+      case 'bless':
+        this.feats.bless(e);
+        break;
+      case 'boon':
+        this.boon(e);
+        break;
       case 'wave': {
         this.wave = e.n;
         this.waveMax = e.of;
@@ -630,7 +660,7 @@ export class Game {
         this.quest.i = e.i;
         this.quest.s = e.s;
         this.wave = 0;
-        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
+        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('gate', 0.8);
         if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
           const z = J.zones[e.i];
           this.ring = this.fx.disc(DISC.HOLD, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(1.9, 1.2, 0.42), { manual: true, arc: 0 });
@@ -716,6 +746,7 @@ export class Game {
         if (p) {
           p.set(e.s);
           if (p.kind === 'chest' && e.s) this.chest(p);
+          if (p.kind === 'seal' && e.s) this.snd.play('seal', 1);
           if (p.kind === 'lantern' && e.s === 1)
             this.fx.parts.burst(22, p.pos.clone().setY(1.4), 2.6, 4, {
               life: 0.7,
@@ -744,7 +775,7 @@ export class Game {
       case 'phit': {
         this.props.find((p) => p.id === e.id)?.bump();
         this.snd.play('clank', 0.6, 1.4);
-        if (this.isHost) this.host.touch(e.id);
+        if (this.isHost) this.host.touch(e.id, e.p);
         break;
       }
       case 'ouch': {
@@ -815,6 +846,11 @@ export class Game {
       case 'emote': {
         const h = hero(e.p);
         if (h) this.onEvent('emote', { h, n: e.n });
+        break;
+      }
+      case 'cheer': {
+        const h = hero(e.p);
+        if (h) this.thrill.cheer(h, e.k, e.n, e.u);
         break;
       }
       case 'home':
@@ -894,7 +930,7 @@ export class Game {
           s: o.s,
         }));
     q.sides.forEach((s, i) => s && out.push({ t: 'side', i, s: s - 1 }));
-    out.push({ t: 'zone', i: q.i, s: q.s });
+    out.push({ t: 'zone', i: q.i, s: q.s }, ...this.host.feats.story());
     if (this.wave)
       out.push({
         t: 'wave',
@@ -931,6 +967,7 @@ export class Game {
     if (this.run && this.mode === 'run' && !kept) this.finish();
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
+    this.feats.clear();
     this.bossE = null;
     this.trial = null;
     this.fury = 0;
@@ -940,6 +977,7 @@ export class Game {
     this.combat.clear();
     for (const h of this.heroes.values()) banishAll(this, h);
     this.loot.clear();
+    this.thrill.clear();
     this.pieces.clear();
     this.waves.forEach((w) => w.r?.mesh.removeFromParent());
     this.waves = [];
@@ -1044,6 +1082,7 @@ export class Game {
         sips: SIPS,
       };
       if (!kept) powerReset();
+      else this.recalc();
       if (this.isHost) this.host.start(tier);
     }
   }
@@ -1147,6 +1186,7 @@ export class Game {
   private restart(i: number) {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
+    this.feats.clear();
     this.bossE = null;
     this.trial = null;
     this.fury = 0;
@@ -1157,7 +1197,7 @@ export class Game {
     this.fx.reset();
     this.ring = null;
     this.props = this.props.filter((p) => {
-      if (p.kind === 'beacon' || (p.kind === 'chest' && !p.s)) return true;
+      if (p.kind === 'beacon' || ((p.kind === 'chest' || p.kind === 'cache') && !p.s)) return true;
       p.dispose();
       return false;
     });
@@ -1306,7 +1346,7 @@ export class Game {
         this.fx.flash(p, 14, 0.9, scale(TINT(d.colour), 1.6));
         e.act('roar', 0.6);
         this.combat.later(0.35, () => {
-          this.snd.play('roar', 1, 0.6);
+          this.snd.play('b_roar', 1, 0.6);
           this.shock(p, 1);
           this.shake(10);
         });
@@ -1353,7 +1393,8 @@ export class Game {
     this.pipe.flash = 0.9;
     this.shake(26);
     this.shock(at, 1.6);
-    this.snd.play('doom');
+    this.snd.play('doom', 0.7);
+    this.snd.play('b_die');
     this.fx.disc(DISC.CRACK, p, 5, 9, new THREE.Color(...c));
     this.fx.disc(DISC.WAVE, p, 12, 1.2, new THREE.Color(...c));
     for (let i = 0; i < 6; i++)
@@ -1439,6 +1480,7 @@ export class Game {
     e.dead = true;
     this.enemies.splice(this.enemies.indexOf(e), 1);
     this.haz.cancel(e.id);
+    this.feats.lost(e);
     const c = V(e.pos.x, e.pos.y + Math.min(1.6, e.def.h * e.scale * 0.5), e.pos.z),
       goo = new THREE.Color(e.def.goo),
       wet = e.def.gore === 'goo' || e.def.gore === 'spore' || e.def.gore === 'void',
@@ -1454,12 +1496,15 @@ export class Game {
                 .add(V(0, 0.75, 0))
       ).normalize(),
       boss = !!e.def.boss;
+    // What dies from a heavy or a critical blow flies further
+    const blow = v.p === this.me.id && this.time - e.blowAt < 0.35 ? e.blow : 0,
+      force = v.f * (1 + blow * 0.7);
     e.hidden = false;
     e.body.mesh.visible = true;
     if (e.body instanceof Jelly)
-      this.pieces.cut(e.body, e.r, goo, n, v.x, v.z, v.f * 0.6, boss ? 4 : e.r > 0.5 || Math.random() < 0.45 ? 2 : 1);
+      this.pieces.cut(e.body, e.r, goo, n, v.x, v.z, force * 0.6, boss ? 4 : blow > 0.8 || e.r > 0.5 || Math.random() < 0.45 ? 2 : 1);
     else if (e.body instanceof Jointed)
-      this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, v.f * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
+      this.pieces.shatter(e.body, e.scale, goo, v.x, v.z, force * 0.7, wet, boss ? 16 : this.mobile ? 5 : 8);
     deathBurst(this.fx, this.pipe.view, c, e.r, goo, wet, v.x, v.z, n, this.mobile ? 0.65 : 1);
     this.snd.play(e.def.gore === 'bone' ? 'bones' : e.def.gore === 'magma' ? 'land' : 'splat', 0.9, 0.9 / (0.45 + e.r), e.pos);
     e.dispose();
@@ -1471,9 +1516,8 @@ export class Game {
       p = e.pos.clone();
     if (this.run) this.run.kills++;
     this.save.kills++;
-    this.streak = this.streakT > 0 ? this.streak + 1 : 1;
-    this.streakT = 2.4;
-    if (this.streak >= 3) this.onEvent('streak', this.streak);
+    deed(this, 'kill');
+    this.thrill.kill(e, p, mine, blow, v.x, v.z);
     if (!e.nodrop || boss) this.reward(e);
     if (mine) {
       this.gainUlt(2.2);
@@ -1659,7 +1703,7 @@ export class Game {
     if (boss) {
       this.good(2, p, 1 + this.tier, up);
       for (let i = 0; i < 3; i++) this.good(1, p, 1, up);
-      l.drop('item', p, 1, this.prize(id), c, up);
+      this.thrill.gift(this.prize(id), p, up);
     } else {
       if (Math.random() < 0.08 * Math.min(L, 4) * more) this.good(0, p);
       if (Math.random() < (e.affix ? 0.2 : e.kind === 'gold' ? 1 : 0.008) * more) this.good(1, p);
@@ -1671,11 +1715,74 @@ export class Game {
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
   }
+  /** What the first deeds lead up to. On a trip it falls at the hero's feet, at home it goes in the bag. */
+  gift(k: 'weapon' | 'armor') {
+    const s = this.save,
+      it = this.roll(
+        k === 'weapon' ? { slot: 'sword', minRar: 2, maxRar: 2 } : { slots: ['helm', 'chest', 'legs', 'boots'], minRar: 3, maxRar: 3 },
+        1,
+      );
+    if (this.mode === 'run' && this.run && !this.run.won) {
+      this.combat.later(0.8, () => this.loot.drop('item', this.me.pos.clone(), 1, it, s.cls, 1.35));
+      return;
+    }
+    it.isNew = true;
+    s.bag.push(it);
+    if (this.run) this.run.found.push(it);
+    this.onEvent('loot', it);
+  }
+  /** The reward of a surprise. Mostly gold and things to sell: something to wear is as rare here as anywhere else. */
+  private boon(v: Extract<Ev, { t: 'boon' }>) {
+    const at = V(v.x, heightAt(v.x, v.z) + 0.5, v.z),
+      c = this.save.cls,
+      w = this.map.def.lvl + this.tier * 6,
+      coins = (n: number, k = 1) => {
+        for (let i = 0; i < n; i++)
+          this.combat.later(n > 4 ? i * 0.04 : 0, () =>
+            this.loot.drop('coin', at, Math.ceil(rnd(1.5, 3) * k * (1 + w * 0.11)), undefined, c, 1.2),
+          );
+      },
+      find = (chance: number, luck: number) => {
+        if (Math.random() < chance) this.combat.later(0.7, () => this.loot.drop('item', at, 1, this.roll({ maxRar: 3 }, luck), c, 1.35));
+      };
+    if (v.k === 'wisp') {
+      this.snd.play('wisp', 0.9, 0.85 + v.n * 0.07);
+      this.fx.flash(at, 4, 0.4, [1.6, 3, 4]);
+      this.fx.parts.burst(14, at, 2, 4, { life: 0.6, s0: 0.12, s1: 0.03, r: 1.2, g: 2.4, b: 3.2 });
+      this.me.buff.haste = Math.max(this.me.buff.haste, 1.6);
+      return coins(1);
+    }
+    if (v.k === 'spill') return coins(2);
+    if (v.k === 'star') {
+      if (Math.random() < 0.5) coins(1, 1.4);
+      return;
+    }
+    if (v.k === 'elite') {
+      coins(14, 1.3);
+      this.good(1, at, 1, 1.3);
+      this.good(0, at, 2, 1.3);
+      this.loot.drop('heart', at);
+      find(0.25, 0.7);
+      this.gainXp(v.n);
+      return;
+    }
+    if (v.k === 'secret') {
+      this.snd.play('secret', 1);
+      this.onEvent('feat', { t: 'A hidden hoard', s: 'Somebody meant to come back for this', c: '#ffe08a' });
+      this.fx.parts.burst(26, at, 3, 6, { life: 0.8, grav: 13, s0: 0.2, s1: 0.1, spin: 8, r: 0.4, g: 0.28, b: 0.16, ground: true });
+    }
+    this.fx.flash(at, 8, 0.9, [5, 3.8, 1.4]);
+    coins(v.k === 'stars' ? 5 : 9, 1.2);
+    this.good(v.k === 'secret' || Math.random() < 0.5 ? 1 : 0, at, 1, 1.3);
+    this.good(0, at, 1, 1.3);
+    find(0.06, 0.4);
+  }
   private chest(p: Prop) {
     const at = p.pos.clone().setY(p.pos.y + 0.5),
       c = this.save.cls,
       w = this.map.def.lvl;
     this.snd.play('chest');
+    deed(this, 'chest');
     this.fx.flash(at, 9, 1, [5, 3.8, 1.4]);
     this.fx.disc(DISC.WAVE, p.pos, 3.4, 0.7, new THREE.Color(3, 2.2, 0.7));
     this.fx.parts.burst(44, at, 3, 9, {
@@ -1701,7 +1808,8 @@ export class Game {
       });
   }
   gainXp(n: number) {
-    const c = this.char;
+    const c = this.char,
+      was = { lvl: c.lvl, hp: this.me.max, dmg: this.me.sheet.s.dmg };
     c.xp += n;
     if (this.run) this.run.xp += n;
     while (c.xp >= xpNeed(c.lvl)) {
@@ -1709,38 +1817,10 @@ export class Game {
       c.lvl++;
       growLegends(c);
       this.recalc(true);
-      const p = this.me.pos;
-      this.snd.play('level');
-      this.onEvent('level', c.lvl);
-      const fresh = newAt(this.save.cls, c.lvl);
-      if (fresh.length)
-        this.combat.later(1.6, () =>
-          this.onEvent('say', {
-            t: `New ability at the runemaster: ${fresh.map((a) => a.name).join(' and ')}`,
-            c: '#ffe08a',
-          }),
-        );
-      this.fx.disc(DISC.WAVE, p, 4, 0.8, new THREE.Color(3, 2.2, 0.7));
-      this.fx.disc(DISC.RUNE, p, 1.8, 1.3, new THREE.Color(2.4, 1.7, 0.5), {
-        follow: p,
-      });
-      this.fx.flash(p.clone().setY(1.2), 8, 0.9, [5, 3.8, 1.4]);
-      this.fx.parts.burst(46, p, 1.8, 7, {
-        life: 1,
-        s0: 0.12,
-        s1: 0.03,
-        r: 3,
-        g: 2.1,
-        b: 0.7,
-      });
-      if (this.mode === 'run')
-        this.combat.blast(this.me, p.x, p.z, 3.5, {
-          mul: 0.5,
-          el: 'arcane',
-          kb: 10,
-          quiet: true,
-        });
+      // the ultimate wakes ready to be tried
+      if (c.lvl === SLOT_AT[3] && this.save.early && !this.save.unlocked) this.me.ult = 100;
     }
+    if (c.lvl > was.lvl) this.thrill.level(was.lvl, c.lvl, this.me.max - was.hp, this.me.sheet.s.dmg - was.dmg);
   }
   private pick(k: DropKind, n: number, it: Item | undefined, p: THREE.Vector3, id = '') {
     const s = this.save,
@@ -1760,6 +1840,7 @@ export class Game {
       } else s.bag.push(it);
       this.snd.play('item', 1, 0.9 + it.rar * 0.1);
       this.onEvent('loot', it);
+      this.thrill.got(it);
       if (!bare && s.bag.includes(it) && this.better(it)) {
         // the best find wins if several land at once
         if (!this.offer || this.offer.slot !== it.slot || score(it) > score(this.offer)) this.offer = it;
@@ -1863,7 +1944,9 @@ export class Game {
   private finish() {
     this.toll();
     const r = this.run!;
+    if (r.won) deed(this, `boss${MISSIONS.indexOf(r.map)}`);
     this.run = null;
+    this.thrill.flush();
     this.loot.sweep();
     for (const id in r.goods) this.save.goods[id] = (this.save.goods[id] ?? 0) + r.goods[id];
     r.style = Math.round(this.me.best);
@@ -2083,6 +2166,7 @@ export class Game {
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
     this.input.buzz(20);
     this.onEvent('perfect');
+    deed(this, 'perfect');
   }
   private rise(h: Hero, k: number) {
     h.hp = Math.round(h.max * k);
@@ -2094,6 +2178,8 @@ export class Game {
     const n = this.near;
     if (!n || this.passage.leaving) return;
     if (n.kind === 'spot') {
+      // the sign already says when it opens
+      if (shut(this.save, n.spot!.id)) return void this.snd.play('wrong', 0.4);
       this.snd.play('ui');
       this.onEvent('spot', n.spot!.id);
     } else if (n.kind === 'prop') this.emit({ t: 'phit', id: n.id!, p: this.me.id });
@@ -2108,21 +2194,35 @@ export class Game {
   }
   private look() {
     const p = this.me.pos;
+    release(this);
     let n: typeof this.near = null;
     if (this.mode === 'town') {
       const s = SPOTS.map((q) => ({
         q,
         d: Math.hypot(q.x - p.x, q.z - p.z) - q.r,
       })).sort((a, b) => a.d - b.d)[0];
-      if (s.d < 0) n = { kind: 'spot', txt: s.q.verb, spot: s.q };
+      if (s.d < 0) n = { kind: 'spot', txt: shut(this.save, s.q.id) || s.q.verb, spot: s.q };
     } else if (this.mode === 'run' && this.me.alive) {
       const q = this.props.find(
-        (o) => (o.kind === 'chest' || o.kind === 'altar') && !o.s && !o.gone && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < o.r + 1.3,
+        (o) =>
+          !o.gone &&
+          Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < o.r + 1.3 &&
+          (o.kind === 'shrine'
+            ? this.run?.bless === undefined
+            : ((o.kind === 'chest' || o.kind === 'altar' || o.kind === 'cache') && !o.s) ||
+              (o.kind === 'seal' && !o.s && this.quest.s === 'go' && !this.feats.now)),
       );
       if (q)
         n = {
           kind: 'prop',
-          txt: q.kind === 'chest' ? 'Open the chest' : 'Lift the curse: a harder wave, more loot',
+          txt:
+            q.kind === 'shrine'
+              ? `Blessing of the ${BLESSINGS[q.s].name}: ${BLESSINGS[q.s].text}`
+              : ({
+                  altar: 'Lift the curse: a harder wave, more loot',
+                  cache: 'Dig up what glitters',
+                  seal: `Break the seal: ${FEATS.seal.d} seconds to defeat its guards`,
+                }[q.kind as string] ?? 'Open the chest'),
           id: q.id,
         };
       else if (this.won) n = { kind: 'home', txt: 'Back to Lanternheim' };
@@ -2272,6 +2372,7 @@ export class Game {
       this.keepT = 10;
       store(this.save);
     }
+    this.feats.update(dt);
     this.passives(dt);
     if (!going) this.look();
     this.light();
@@ -2283,7 +2384,7 @@ export class Game {
     }
     this.fx.ambient(this.map.def.ambient, dt, this.pipe.target, this.mobile ? 0.6 : 1);
     this.fx.update(dt);
-    this.streakT -= dt;
+    this.thrill.update(dt, frame);
     this.styleT -= dt;
     if (this.offer && ((this.offerT -= dt) <= 0 || !this.save.bag.includes(this.offer) || !this.better(this.offer))) {
       this.offer = null;
@@ -2474,6 +2575,7 @@ export class Game {
     this.kickV.y += (-this.kicked.y * 420 - this.kickV.y * 26) * s;
     this.kicked.addScaledVector(this.kickV, s);
     P.shake.add(this.kicked);
+    P.hush = this.thrill.hush;
     P.flash = Math.max(0, P.flash - f * 2.4);
     P.hurt = Math.max(
       P.hurt * Math.exp(-4 * f),
@@ -2486,6 +2588,7 @@ export class Game {
     P.low += ((me.alive || this.mode !== 'run' ? 0 : this.coop ? 0.6 : 1) - P.low) * damp(1.5, f);
     if (!this.front) G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
     this.snd.scene(this.mode === 'title' ? 'title' : this.map.def.id);
+    this.snd.cast(this.heroes.values());
     this.snd.ear = me.pos;
     this.snd.weak = this.mode === 'run' && me.alive && me.hp < me.max * 0.28;
     this.snd.intensity +=

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WATER_Y } from '../engine/globals';
 import { angDiff, rnd } from '../engine/util';
 import { DISC, SHAPE, type Disc, type Fx, type Laser } from '../fx/fx';
-import { heightAt } from '../world/terrain';
+import { edgeAt, heightAt } from '../world/terrain';
 
 export type HazCol = 'red' | 'goo' | 'poison' | 'soul' | 'fire' | 'void' | 'gold' | 'ice' | 'sea' | 'sand' | 'storm';
 export const HCOL: Record<HazCol, [number, number, number]> = {
@@ -23,6 +23,19 @@ export const HCOL: Record<HazCol, [number, number, number]> = {
  * and what only shows that a blow has landed wears the monster's own colour, turned well down.
  * Heroes never put red on the ground. Green on the ground is always shelter.
  */
+/** What a warning sounds like when it goes off. */
+const BURST: Partial<Record<HazCol, string>> = {
+  goo: 'haz_goo',
+  poison: 'haz_goo',
+  soul: 'haz_void',
+  fire: 'haz_fire',
+  void: 'haz_void',
+  gold: 'haz_gold',
+  ice: 'haz_ice',
+  sea: 'haz_sea',
+  sand: 'haz_sand',
+  storm: 'haz_storm',
+};
 const WARN = () => new THREE.Color(3.0, 0.2, 0.12);
 const SAFE = () => new THREE.Color(0.35, 2.8, 0.9);
 /** The colour of the aftermath. `k` is how much of the glow is left. */
@@ -47,6 +60,10 @@ export type Haz = {
       d: number;
       pool?: 'poison' | 'lava';
       pd?: number;
+      /** Draws everyone close by towards the middle at this speed while it gathers. */
+      suck?: number;
+      /** A star that falls from the sky, and leaves gold behind. */
+      star?: boolean;
     }
   | {
       k: 'cone';
@@ -140,6 +157,8 @@ export interface Victim {
   hurt(dmg: number, x: number, z: number, kb: number, h: Haz): boolean;
   pull(x: number, z: number): void;
   slow(t: number): void;
+  /** Moved by this much, without being knocked off balance. */
+  drag(x: number, z: number): void;
 }
 interface Live {
   h: Haz;
@@ -156,6 +175,10 @@ interface Live {
 
 export class Hazards {
   private live: Live[] = [];
+  /** Something is about to strike. Pools only lie there. */
+  get busy() {
+    return this.live.some((l) => !l.done && l.h.k !== 'pool');
+  }
   /** Blows that landed just now. The more there are, the less each of them glows. */
   private din = 0;
   constructor(
@@ -163,6 +186,8 @@ export class Hazards {
     private victims: () => Victim[],
     private sound: (n: string, v?: number, p?: number) => void,
     private shake: (n: number, x: number, z: number) => void,
+    /** A star has landed here. */
+    private star: (x: number, z: number) => void,
     private source: (id: number) => { pos: THREE.Vector3; x: number[]; dead: boolean } | undefined,
   ) {}
 
@@ -171,6 +196,7 @@ export class Hazards {
       p = new THREE.Vector3(h.x, 0, h.z),
       c = WARN();
     if (h.k === 'circle' && h.d > 0) l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c);
+    if (h.k === 'circle' && h.star) this.sound('starfall', 0.5, rnd(0.9, 1.15));
     if (h.k === 'cone') l.disc = this.fx.disc(DISC.DANGER, p, h.r, h.d + 0.05, c, { arc: h.arc, ang: h.a });
     if (h.k === 'strip') l.disc = this.fx.disc(DISC.STRIP, p, h.w, h.d + 0.05, c, { ang: h.a, len: h.len, arc: h.w });
     if (h.k === 'ring') l.disc = this.fx.disc(DISC.DANGER, p, h.r, 99, c, { manual: true, arc: RIM });
@@ -303,7 +329,11 @@ export class Hazards {
         b: c.b,
       });
       if (!h.hush) {
-        this.sound('boom', Math.min(0.8, 0.2 + h.r * 0.16), 1.5 - h.r * 0.15);
+        this.sound(
+          BURST[h.c ?? 'red'] ?? 'boom',
+          Math.min(0.8, 0.2 + h.r * 0.16),
+          BURST[h.c ?? 'red'] ? 1.25 - h.r * 0.07 : 1.5 - h.r * 0.15,
+        );
         this.shake(h.r * 1.8, h.x, h.z);
       }
       if (h.pool)
@@ -365,6 +395,57 @@ export class Hazards {
     }
   }
 
+  /** The air rushes towards the middle, and takes people with it. */
+  private whirl(h: Of<'circle'>, k: number, V: Victim[], dt: number) {
+    for (const v of V) {
+      const dx = h.x - v.pos.x,
+        dz = h.z - v.pos.z,
+        L = Math.hypot(dx, dz);
+      if (L > 0.7 && L < h.r + 3) v.drag((dx / L) * h.suck! * dt, (dz / L) * h.suck! * dt);
+    }
+    const c = tint(h.c, 0.7);
+    if (Math.random() < dt * (30 + 40 * k)) {
+      const a = rnd(6.283),
+        d = h.r + rnd(3);
+      this.fx.parts.add({
+        x: h.x + Math.cos(a) * d,
+        y: heightAt(h.x, h.z) + rnd(0.2, 1.4),
+        z: h.z + Math.sin(a) * d,
+        vx: -Math.cos(a) * d * 1.9 - Math.sin(a) * 2.4,
+        vz: -Math.sin(a) * d * 1.9 + Math.cos(a) * 2.4,
+        life: 0.5,
+        s0: 0.1,
+        s1: 0.03,
+        stretch: 0.2,
+        r: c.r,
+        g: c.g,
+        b: c.b,
+      });
+    }
+  }
+  /** A star on its way down. `k` runs from 1 to 0. */
+  private falling(h: Of<'circle'>, k: number) {
+    const x = h.x - k * 5,
+      z = h.z - k * 2,
+      y = heightAt(h.x, h.z) + k * 11 + 0.2,
+      P = this.fx.parts;
+    P.add({ x, y, z, life: 0.05, shape: SHAPE.GLOW, s0: 0.9, s1: 0.9, r: 3, g: 2.3, b: 1 });
+    P.add({
+      x: x + rnd(-0.1, 0.1),
+      y,
+      z: z + rnd(-0.1, 0.1),
+      life: 0.45,
+      shape: SHAPE.SPARK,
+      s0: 0.42,
+      s1: 0.04,
+      rot: rnd(3),
+      r: 3,
+      g: 2,
+      b: 0.8,
+    });
+    this.fx.light(new THREE.Vector3(x, y, z), 3.5, new THREE.Vector3(1.6, 1.2, 0.5), 9);
+  }
+
   update(dt: number) {
     const V = this.victims();
     this.din *= Math.exp(-6 * dt);
@@ -377,10 +458,15 @@ export class Hazards {
       }
       const hurt = (v: Victim, x = h.x, z = h.z) => v.hurt(h.dmg, x, z, h.kb ?? 5, h);
       if (h.k === 'circle' || h.k === 'cone' || h.k === 'strip') {
-        if (l.t < h.d) return true;
+        if (l.t < h.d) {
+          if (h.k === 'circle' && h.suck) this.whirl(h, l.t / h.d, V, dt);
+          if (h.k === 'circle' && h.star) this.falling(h, 1 - l.t / h.d);
+          return true;
+        }
         if (!l.done) {
           l.done = true;
           this.boom(l);
+          if (h.k === 'circle' && h.star) this.star(h.x, h.z);
           for (const v of V)
             if (this.inside(l, v)) {
               const ok = hurt(v);
@@ -546,7 +632,7 @@ export class Hazards {
               return false;
             }
           }
-        return l.t < h.life && Math.hypot(h.x, h.z) < 20;
+        return l.t < h.life && edgeAt(h.x, h.z) < 0.5;
       }
       if (h.k === 'mortar') {
         const u = l.t / h.T,

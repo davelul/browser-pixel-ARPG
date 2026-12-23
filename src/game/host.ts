@@ -8,6 +8,7 @@ import type { Prop, PropKind } from '../world/props';
 import { HOLD_R, type Zone } from '../world/zones';
 import type { SynId } from './data';
 import type { Ev, HitEv } from './events';
+import { Feats } from './feats';
 import type { Game } from './game';
 
 export type Phase = 'off' | 'intro' | 'roam' | 'fight' | 'breath' | 'rest' | 'boss' | 'won' | 'lost';
@@ -58,13 +59,16 @@ export class Host implements Arena {
   private sent = 0;
   private beacons: number[] = [];
   private sprung = new Set<number>();
+  readonly feats: Feats;
   private sides: { s: number; ids: number[] }[] = [];
   private nestT = 0;
   /** Monsters that came without being part of a counted wave, in this place. */
   private extra = 0;
   private strayT = 0;
   private stray = new Map<number, number>();
-  constructor(private g: Game) {}
+  constructor(private g: Game) {
+    this.feats = new Feats(g, this);
+  }
   get n() {
     return Math.max(1, this.g.heroes.size);
   }
@@ -233,6 +237,7 @@ export class Host implements Arena {
     if (king) this.wound(king, d * BOSS.guard, p, v);
     if (e.dead) return;
     e.hp = Math.max(e.floor, e.hp - d);
+    this.feats.hurt(e);
     if (e.hp > 0) return;
     const L = v ? Math.hypot(v.x, v.z) : 0;
     let x = v && L > 0.1 ? v.x : rnd(-1, 1),
@@ -251,6 +256,7 @@ export class Host implements Arena {
       b: e.burn > 0 ? (e.by.burn ?? 0) : 0,
       eat: !!e.by.eat,
     });
+    this.feats.dead(e);
     if (e.affix === 'splitt')
       this.cast({ k: 'circle', src: 0, x: e.pos.x, z: e.pos.z, r: 2.4, d: 0.8, dmg: e.dmg * 1.2, c: 'fire', kb: 10 });
     if (e.kind === 'sporeling')
@@ -348,6 +354,7 @@ export class Host implements Arena {
     this.stray.clear();
     this.sides = (this.map.def.journey?.sides ?? []).map(() => ({ s: 0, ids: [] }));
     this.beacons = this.zones.map((z) => this.addProp('beacon', z.x, z.z).id);
+    this.feats.start();
   }
   /** Everyone fell. Set the current place back to how it was and let them try again. */
   again() {
@@ -357,6 +364,7 @@ export class Host implements Arena {
     this.wave = 0;
     this.prog = this.sent = 0;
     this.stray.clear();
+    this.feats.reset();
     // Heroes come back halfway down the road, so the ambush there is spent.
     this.sprung.add(this.zi);
     this.g.emit({ t: 'again', i: this.zi, n: this.falls });
@@ -389,7 +397,7 @@ export class Host implements Arena {
       if (q) q.a = pick(AFFIXES);
     }
   }
-  private get crowd() {
+  get crowd() {
     return (1 + 0.4 * (this.n - 1)) * (this.cursed ? 1.35 : 1);
   }
   private get elites() {
@@ -420,6 +428,7 @@ export class Host implements Arena {
   private begin() {
     const z = this.zones[this.zi],
       d = this.map.def;
+    this.feats.hush();
     this.wave = 0;
     this.extra = 0;
     this.prog = this.sent = 0;
@@ -453,10 +462,11 @@ export class Host implements Arena {
       if (this.clean) this.say('Nobody was hit. A chest appears!', '#ffe08a');
     }
     this.cursed = false;
-    if (!last && Math.random() < 0.6 && !g.quick) {
+    if (!last && Math.random() < 0.6 && !g.quick && !this.feats.claims(this.zi)) {
       const p = spot();
       this.addProp('altar', p.x, p.z);
     }
+    this.feats.cleared(this.zi);
     this.zi++;
     this.wave = 0;
     this.phase = 'roam';
@@ -471,7 +481,7 @@ export class Host implements Arena {
     const J = this.map.def.journey!,
       z = J.zones[this.zi],
       road = this.zi ? J.paths[this.zi - 1] : null;
-    if (road && !this.sprung.has(this.zi)) {
+    if (road && !this.sprung.has(this.zi) && !this.feats.taken(this.zi)) {
       const [x, y] = road.pts[4];
       if (this.anyone(x, y, 8)) {
         this.sprung.add(this.zi);
@@ -483,11 +493,12 @@ export class Host implements Arena {
     if (z) {
       if (this.anyone(z.x, z.z, z.r - 2.5)) this.begin();
     } else if (this.anyone(0, 0, this.map.R - 5)) {
+      this.feats.leave();
       this.phase = 'rest';
       this.t = this.g.quick ? 0.4 : 1.8;
     }
   }
-  private pack(x: number, z: number, n: number, elite: boolean) {
+  pack(x: number, z: number, n: number, elite: boolean) {
     const ids: number[] = [],
       pool = this.pool(this.zi + 2).filter((f) => f[0] !== 'gold');
     for (let i = 0; i < n; i++) {
@@ -543,10 +554,11 @@ export class Host implements Arena {
     this.g.emit({ t: 'boss', id: e.id });
   }
   /** Somebody touched something: a lantern, a chest or the altar. */
-  touch(id: number) {
+  touch(id: number, by = 0) {
     const p = this.g.props.find((o) => o.id === id) as Prop | undefined;
     if (!p || p.gone) return;
     p.hits++;
+    if (this.feats.touch(p, by)) return;
     if (p.kind === 'chest' && !p.s) {
       this.setProp(id, 1);
       this.chests++;
@@ -599,6 +611,7 @@ export class Host implements Arena {
     }
     if (this.phase === 'roam' || this.phase === 'fight' || this.phase === 'breath') this.detours();
     if (this.phase === 'roam') this.roam();
+    this.feats.update(dt);
     if (this.phase === 'fight') this.fight(dt);
     if (this.phase === 'breath' && this.t <= 0) this.next();
     if (this.phase === 'rest' && this.t <= 0) {
