@@ -231,6 +231,7 @@ export class HeroModel {
       HERO_PARTS.map((n) => [n, g[n]] as [string, THREE.BufferGeometry]),
       this.u,
     );
+    this.u.uInk.value = 0.8;
     this.capeMat = solidMat(this.u);
     this.cape = new Cape(this.capeMat);
     this.group.add(this.body.mesh, this.cape.mesh);
@@ -277,6 +278,10 @@ export class HeroModel {
     this.u.uFlash.value = 0.55;
   }
 
+  /** Seconds between two equal steps of the same foot at this speed. */
+  stride(speed: number) {
+    return (1.04 * this.build.stride * 2) / speed;
+  }
   /** Advance the pose. Swings run in sub-steps so the trail stays a smooth arc at any frame rate. */
   update(dt: number, pos: THREE.Vector3, facing: number, vel: THREE.Vector3, onStep?: () => void) {
     const n = this.clip && onStep ? Math.max(1, Math.ceil(dt / 0.006)) : 1;
@@ -334,7 +339,11 @@ export class HeroModel {
       tgt.tr = -10 * dx * mv;
       tgt.ty = lerp(tgt.ty, 6 + sw * 16, mv);
       tgt.head = lerp(tgt.head, -sw * 11, mv);
-      const run: Partial<Pose> = { la: -62 + sw * 38, lr: 0.36, lh: 1.0 + sw * 0.1 };
+      const run: Partial<Pose> = {
+        la: -62 + sw * 38,
+        lr: 0.36,
+        lh: 1.0 + sw * 0.1,
+      };
       for (const ch in this.st.run) run[ch as keyof Pose] = this.st.run[ch as keyof Pose];
       for (const ch in this.st.swing) run[ch as keyof Pose] = (run[ch as keyof Pose] ?? 0) + sw * this.st.swing[ch as keyof Pose]!;
       // The lean belongs to the way it runs, not to the weapon alone
@@ -509,6 +518,8 @@ export class HeroModel {
       new THREE.Quaternion().setFromEuler(
         new THREE.Euler((p.tp * 0.35 - this.flinch * 25 + this.dip * 60) * RAD, (-p.ty * 0.5 - p.head) * RAD, p.tr * 0.5 * RAD, 'YXZ'),
       ),
+      // Heads and hands are a little larger than life, since they say the most from far away
+      V(1.07, 1.07, 1.07),
     );
     const w = B.w,
       sR = chest(-w, 0.4, 0),
@@ -593,7 +604,7 @@ export class HeroModel {
           f,
           1,
         );
-    const thin = V(B.limb, B.limb, B.limb).lerp(one, 0.35);
+    const thin = V(B.limb, B.limb, B.limb).lerp(one, 0.35).multiplyScalar(1.1);
     if (bow) {
       const x = od.clone().cross(bz2),
         q = basis(x, od);
@@ -673,14 +684,36 @@ export class HeroModel {
     const to = (q: Partial<Pose>) => {
       for (const c in q) p[c as keyof Pose] = lerp(p[c as keyof Pose], q[c as keyof Pose]!, on);
     };
-    if (this.kind === 'sword') to({ ty: 6, head: 16, ha: 42, hr: 0.36, hh: 1.1, sa: 150, sp: 48, la: -78, lr: 0.29, lh: 0.92 });
+    if (this.kind === 'sword')
+      to({
+        ty: 6,
+        head: 16,
+        ha: 42,
+        hr: 0.36,
+        hh: 1.1,
+        sa: 150,
+        sp: 48,
+        la: -78,
+        lr: 0.29,
+        lh: 0.92,
+      });
     else if (this.kind === 'dagger') {
       // tossed, turned once in the air and caught
       to({ ha: 30, hr: 0.44, hh: 1.12, sp: 60, head: -26 });
       p.sp += 360 * (S(0.9, 1.35) + S(1.75, 2.2));
       p.hh += Math.sin(S(0.9, 1.35) * 3.14) * 0.1 + Math.sin(S(1.75, 2.2) * 3.14) * 0.1;
       if (t > 2.6) p.sp -= 720;
-    } else if (this.kind === 'bow') to({ ty: 58, la: -6, lr: 0.62, lh: 1.24, oa: 88, op: 70, dr: 0.45 * S(0.8, 1.6), head: -30 });
+    } else if (this.kind === 'bow')
+      to({
+        ty: 58,
+        la: -6,
+        lr: 0.62,
+        lh: 1.24,
+        oa: 88,
+        op: 70,
+        dr: 0.45 * S(0.8, 1.6),
+        head: -30,
+      });
     else if (this.kind === 'staff') {
       to({ head: 12, la: -30, lh: 1.24, lr: 0.4 });
       p.hh += (Math.sin(S(0.7, 1.1) * 3.14) + Math.sin(S(1.4, 1.8) * 3.14)) * 0.1;
@@ -788,7 +821,12 @@ export class HeroModel {
 /** Translucent afterimages left behind by a dash. */
 export class Ghosts {
   group = new THREE.Group();
-  private pool: { m: THREE.Mesh; mat: THREE.ShaderMaterial; b: THREE.Matrix4[]; t: number }[] = [];
+  private pool: {
+    m: THREE.Mesh;
+    mat: THREE.ShaderMaterial;
+    b: THREE.Matrix4[];
+    t: number;
+  }[] = [];
   private i = 0;
   constructor(
     private h: HeroModel,

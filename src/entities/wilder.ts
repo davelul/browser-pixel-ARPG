@@ -68,7 +68,7 @@ const ready = function* (e: Enemy, w: Arena, reach: number, T: number): Generato
 
 Object.assign(ENEMIES, {
   // ---------------------------------------------------------------- 6. Rimfjellet
-  rimling: D('Rimling', 34, 12, 3.7, 12, 1.1, 0.34, 1.05, '#9adcff', 'mist', function* (e, w) {
+  rimling: D('Rimeling', 34, 12, 3.7, 12, 1.1, 0.34, 1.05, '#9adcff', 'mist', function* (e, w) {
     yield* hover(e, w, 2.6, 4.6, rnd(0.4, 1.1));
     if (e.cd > 0 || !w.token(e)) return;
     const h = e.target(w);
@@ -88,7 +88,7 @@ Object.assign(ENEMIES, {
     yield* air(e);
     e.cd = rnd(1.1, 2.1) / e.fast;
   }),
-  yeti: D('Snøtroll', 145, 21, 1.6, 30, 3, 0.82, 2.3, '#d8ecff', 'mist', function* (e, w) {
+  yeti: D('Snow Troll', 145, 21, 1.6, 30, 3, 0.82, 2.3, '#d8ecff', 'mist', function* (e, w) {
     const h = e.target(w);
     if (!h) return void (yield 0.4);
     if (e.cd <= 0 && e.dist(h.pos) > 3.4 && e.dist(h.pos) < 9 && w.token(e)) {
@@ -136,7 +136,7 @@ Object.assign(ENEMIES, {
     e.cd = rnd(1.4, 2.4) / e.fast;
   }),
   isvette: D(
-    'Isvette',
+    'Ice Wisp',
     38,
     14,
     1.7,
@@ -184,7 +184,7 @@ Object.assign(ENEMIES, {
   ),
 
   // ---------------------------------------------------------------- 7. Det druknede tempelet
-  krabbe: D('Panserkrabbe', 95, 16, 2.1, 22, 2.2, 0.66, 1.1, '#e0704a', 'goo', function* (e, w) {
+  krabbe: D('Armored Crab', 95, 16, 2.1, 22, 2.2, 0.66, 1.1, '#e0704a', 'goo', function* (e, w) {
     // Sideways, always with the shell towards you
     const s = Math.random() < 0.5 ? 1 : -1;
     for (let t = 0, T = rnd(0.7, 1.5); t < T; t += e.dt) {
@@ -214,7 +214,7 @@ Object.assign(ENEMIES, {
     e.cd = rnd(1.2, 2.2) / e.fast;
   }),
   manet: D(
-    'Brennmanet',
+    'Stinging Jelly',
     42,
     14,
     1.35,
@@ -256,7 +256,7 @@ Object.assign(ENEMIES, {
     },
     { fly: true },
   ),
-  dypling: D('Dypling', 52, 15, 2.7, 16, 1.5, 0.4, 1.8, '#3ac8a8', 'goo', function* (e, w) {
+  dypling: D('Deepling', 52, 15, 2.7, 16, 1.5, 0.4, 1.8, '#3ac8a8', 'goo', function* (e, w) {
     const far = Math.random() < 0.35;
     if (far) yield* hover(e, w, 4.5, 7.5, rnd(0.8, 1.6));
     else yield* chase(e, w, 2.4, 6);
@@ -287,7 +287,7 @@ Object.assign(ENEMIES, {
   }),
 
   // ---------------------------------------------------------------- 8. Solgravene
-  skarabe: D('Skarabé', 26, 11, 3.4, 9, 0.9, 0.36, 0.7, '#3ad0b0', 'goo', function* (e, w) {
+  skarabe: D('Scarab', 26, 11, 3.4, 9, 0.9, 0.36, 0.7, '#3ad0b0', 'goo', function* (e, w) {
     yield* hover(e, w, 2.4, 4.8, rnd(0.4, 1.2));
     if (e.cd > 0 || !w.token(e)) return;
     const T = 0.5 * fw(w);
@@ -302,7 +302,7 @@ Object.assign(ENEMIES, {
     e.cd = rnd(1, 2) / e.fast;
     yield 0.45;
   }),
-  mumie: D('Gravvokter', 105, 18, 1.15, 22, 2, 0.46, 1.95, '#d8c28a', 'bone', function* (e, w) {
+  mumie: D('Tomb Guardian', 105, 18, 1.15, 22, 2, 0.46, 1.95, '#d8c28a', 'bone', function* (e, w) {
     yield* chase(e, w, 5.2, 5);
     yield* turn(e, w, 2.2);
     const h = e.target(w);
@@ -321,7 +321,7 @@ Object.assign(ENEMIES, {
     yield T * 0.7 + 0.9;
     e.cd = rnd(1.6, 2.6) / e.fast;
   }),
-  kobra: D('Tempelkobra', 46, 15, 2.0, 16, 1.6, 0.42, 1.6, '#e8b83a', 'goo', function* (e, w) {
+  kobra: D('Temple Cobra', 46, 15, 2.0, 16, 1.6, 0.42, 1.6, '#e8b83a', 'goo', function* (e, w) {
     yield* hover(e, w, 3.6, 7, rnd(0.7, 1.5));
     const h = e.target(w);
     if (!h || e.cd > 0 || !w.token(e)) return;
@@ -349,7 +349,7 @@ Object.assign(ENEMIES, {
 
   // ---------------------------------------------------------------- 9. Stormtinden
   harpe: D(
-    'Harpye',
+    'Harpy',
     44,
     16,
     3.7,
@@ -389,7 +389,7 @@ Object.assign(ENEMIES, {
     },
     { fly: true },
   ),
-  vindridder: D('Vindridder', 115, 19, 2.2, 27, 2.6, 0.5, 2.0, '#c8d8ff', 'mist', function* (e, w) {
+  vindridder: D('Wind Knight', 115, 19, 2.2, 27, 2.6, 0.5, 2.0, '#c8d8ff', 'mist', function* (e, w) {
     const h = yield* ready(e, w, 1.9, 0);
     if (!h) return;
     const T0 = 0.5 * fw(w);
@@ -414,7 +414,7 @@ Object.assign(ENEMIES, {
     e.cd = rnd(1.4, 2.4) / e.fast;
   }),
   gnist: D(
-    'Tordengnist',
+    'Thunder Spark',
     40,
     16,
     3.2,
@@ -452,7 +452,7 @@ Object.assign(ENEMIES, {
   ),
 
   // ---------------------------------------------------------------- 10. Den hule borgen
-  skyggeridder: D('Skyggeridder', 110, 21, 2.9, 30, 2.8, 0.46, 2.0, '#e8b84a', 'void', function* (e, w) {
+  skyggeridder: D('Shadow Knight', 110, 21, 2.9, 30, 2.8, 0.46, 2.0, '#e8b84a', 'void', function* (e, w) {
     const h = e.target(w);
     if (!h) return void (yield 0.4);
     if (e.dist(h.pos) > 4.5 && e.cd <= 0 && w.token(e)) {
@@ -490,7 +490,7 @@ Object.assign(ENEMIES, {
     yield 0.9;
     e.cd = rnd(1.3, 2.2) / e.fast;
   }),
-  hoffmagiker: D('Hoffmagiker', 54, 18, 1.2, 24, 2.2, 0.42, 2.0, '#c84aff', 'void', function* (e, w) {
+  hoffmagiker: D('Court Mage', 54, 18, 1.2, 24, 2.2, 0.42, 2.0, '#c84aff', 'void', function* (e, w) {
     yield* hover(e, w, 4.5, 8, rnd(0.6, 1.3));
     const h = e.target(w);
     if (!h || e.cd > 0 || !w.token(e)) return;

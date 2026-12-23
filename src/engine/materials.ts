@@ -39,6 +39,8 @@ export const solidUniforms = () => ({
   uCut: { value: 0 },
   /** burn, freeze, shock, ghost */
   uFx: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** How dark the outline of a hero is drawn. */
+  uInk: { value: 0 },
   /** Coloured light along the silhouette, for monsters. */
   uRim: { value: new THREE.Color(0, 0, 0) },
   /** Size of the warts on a toadstool cap. */
@@ -187,6 +189,8 @@ export const discMat = (kind: number) =>
     FX,
   );
 export const beamMat = () => mk(S.beamVert, S.beamFrag, { uCol: { value: new THREE.Color() }, uK: { value: 1 } }, FX);
+/** A door of light, see fx/portal.ts. */
+export const portalMat = (c: THREE.Color) => mk(S.portalVert, S.portalFrag, { uCol: { value: c }, uK: { value: 1 } }, FX);
 export const laserMat = () =>
   mk(
     S.laserVert,

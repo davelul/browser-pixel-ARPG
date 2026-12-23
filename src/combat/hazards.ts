@@ -27,6 +27,8 @@ export type Haz = {
   c?: HazCol;
   kb?: number;
   hush?: boolean;
+  /** Takes this share of a hero's life. Nothing but shelter helps. */
+  sure?: number;
 } & (
   | {
       k: 'circle';

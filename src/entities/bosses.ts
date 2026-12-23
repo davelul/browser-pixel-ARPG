@@ -1,6 +1,6 @@
 import { shaded, type HazCol } from '../combat/hazards';
 import { angDiff, clamp, pick, rnd } from '../engine/util';
-import { aim, air, D, ENEMIES, lob, type Arena, type Brain, type Enemy, type HeroRef, type PropRef } from './enemy';
+import { aim, air, BOSS, D, ENEMIES, lob, type Arena, type Brain, type Enemy, type HeroRef, type PropRef } from './enemy';
 
 const adds = (w: Arena) => w.enemies.filter((o) => !o.def.boss && o.kind !== 'core').length;
 const spot = (w: Arena, a: number, d: number) => {
@@ -48,10 +48,74 @@ const solved = (e: Enemy, w: Arena, t: number, txt: string) => {
   w.stagger(e, t);
 };
 
+/** What a riddle gives back: seconds the boss lies open, or nothing if it went wrong. */
+type Riddle = Generator<number | void, number | void, void>;
+/**
+ * A riddle against the clock. The boss can be hurt all the while, though he guards himself. Solve it and he lies open.
+ * Leave it, and it costs everyone dearly: a blow nothing but standing up again helps against, and an angrier boss from then on.
+ */
+function* trial(
+  e: Enemy,
+  w: Arena,
+  T: number,
+  goal: string,
+  won: string,
+  lost: string,
+  c: HazCol,
+  body: Riddle,
+  clean?: () => void,
+): Brain {
+  e.shield = 99;
+  w.trial(goal, T, e.fury);
+  // By the clock on the wall, not the boss's own, which runs slow when he is chilled
+  const t0 = e.born;
+  let open: number | void = 0;
+  while (e.born - t0 < T) {
+    const r = body.next();
+    if (r.done) {
+      open = r.value;
+      break;
+    }
+    yield r.value;
+  }
+  clean?.();
+  e.hidden = false;
+  e.ghost = 0;
+  e.halt();
+  if (open) {
+    w.trial('', 0, e.fury);
+    solved(e, w, open, won);
+    return;
+  }
+  e.phase++;
+  e.fury++;
+  w.trial('', 0, e.fury);
+  w.cancel(e.id);
+  w.say(lost, '#ff6a5a');
+  w.sound('roar', 1, 0.45);
+  e.act('roar', 1.5);
+  w.cast({ k: 'gale', src: 0, x: 0, z: 0, r: w.map.R + 1, d: 1.5, dmg: 1, sure: BOSS.toll, c, kb: 12, safe: [] });
+  yield 1.6;
+  e.hp = Math.min(e.max, e.hp + e.max * BOSS.heal);
+  e.x = [];
+  e.shield = 0;
+  yield 0.6;
+}
+
 // ------------------------------------------------------------------ 1. The Slime King eats his own
 function* king(e: Enemy, w: Arena): Brain {
   if (e.due) {
-    yield* feast(e, w);
+    yield* trial(
+      e,
+      w,
+      24,
+      'Kill the core slimes before the King eats them',
+      'Empty belly! The King is stunned.',
+      'The King is full, and furious!',
+      'goo',
+      feast(e, w),
+      () => w.enemies.forEach((o) => o.kind === 'core' && (o.hp = 0)),
+    );
     return;
   }
   const h = e.target(w);
@@ -107,9 +171,8 @@ function* king(e: Enemy, w: Arena): Brain {
       yield 0.18;
     }
 }
-function* feast(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Kongen er sulten. Drep kjerneslimene før han svelger dem!', '#ffb84a');
+function* feast(e: Enemy, w: Arena): Riddle {
+  w.say('The King is hungry! Kill the core slimes before he swallows them.', '#ffb84a');
   e.act('squash', 0.5);
   w.sound('roar', 0.9, 0.7);
   yield 0.5;
@@ -125,7 +188,7 @@ function* feast(e: Enemy, w: Arena): Brain {
     w.spawn('core', s.x, s.z, { drop: false });
   }
   yield 0.4;
-  for (let t = 0; t < 26 && left > 0; t += e.dt) {
+  for (let t = 0; t < 99 && left > 0; t += e.dt) {
     if (e.at > 0.9) e.act('squash', 0.5);
     for (const c of w.enemies.filter((o) => o.kind === 'core' && !o.dead))
       if (e.dist(c.pos) < e.r + 0.55 && !c.air) {
@@ -139,22 +202,23 @@ function* feast(e: Enemy, w: Arena): Brain {
     left = w.enemies.filter((o) => o.kind === 'core' && !o.dead).length;
     yield;
   }
-  if (eaten === 0) solved(e, w, 7, 'Tom mage! Kongen er lammet.');
-  else if (eaten < n / 2) solved(e, w, 4, 'Han fikk ikke nok. Slå til!');
-  else {
-    e.phase++;
-    e.shield = 0;
-    w.say('Kongen spiste seg sterk …', '#ff8a7a');
-    for (let i = 0; i < 3; i++)
-      w.cast({ k: 'ring', src: e.id, x: e.pos.x, z: e.pos.z, r: 13, sp: 6.5, d: i * 0.6, dmg: e.dmg * 0.7, c: 'goo' });
-    yield 2;
-  }
+  return eaten === 0 ? 6 : eaten < n / 2 ? 3 : 0;
 }
 
 // ------------------------------------------------------------------ 2. The Spore Mother and her lanterns
 function* mother(e: Enemy, w: Arena): Brain {
   if (e.due) {
-    yield* lanterns(e, w);
+    yield* trial(
+      e,
+      w,
+      30 + w.n,
+      'Strike the lanterns in the order they lit up',
+      'The light tears the spores off her!',
+      'Darkness falls. Her spores burst!',
+      'poison',
+      lanterns(e, w),
+      () => w.dropProps('lantern'),
+    );
     return;
   }
   const h = e.target(w);
@@ -212,9 +276,8 @@ function* mother(e: Enemy, w: Arena): Brain {
     yield 1.6;
   }
 }
-function* lanterns(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Husk rekkefølgen, og slå lyktsoppene i samme rekkefølge.', '#c77bff');
+function* lanterns(e: Enemy, w: Arena): Riddle {
+  w.say('Remember the order the lanterns light up, then strike them in that order.', '#c77bff');
   w.sound('roar', 0.8, 0.6);
   const n = Math.min(6, 3 + (e.phase > 0 ? 1 : 0) + (w.n > 2 ? 1 : 0)),
     ps: PropRef[] = [],
@@ -269,7 +332,7 @@ function* lanterns(e: Enemy, w: Arena): Brain {
         if (slips++) bad = true;
         else {
           w.sound('wrong', 0.5, 1.3);
-          w.say('Ikke den! Én feil til, så må du se på nytt.', '#ffb84a');
+          w.say('Not that one! One more mistake and they start over.', '#ffb84a');
         }
       }
       yield;
@@ -279,20 +342,29 @@ function* lanterns(e: Enemy, w: Arena): Brain {
     w.sound('wrong', 0.9);
     if (bad)
       for (const h of w.heroes) w.cast({ k: 'circle', src: e.id, x: h.pos.x, z: h.pos.z, r: 1.6, d: 0.95, dmg: e.dmg * 0.7, c: 'poison' });
-    w.say(bad ? 'Feil lykt. Se en gang til.' : 'Se en gang til.', '#ff8a7a');
+    w.say(bad ? 'Wrong lantern. Watch again.' : 'Watch again.', '#ff8a7a');
     yield 1.1;
     for (const q of ps) w.setProp(q.id, 0);
     yield 0.35;
   }
   yield 0.35;
-  w.dropProps('lantern');
-  solved(e, w, 7.5, 'Lyset river sporene av henne!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 3. The Bell Ringer
 function* bell(e: Enemy, w: Arena): Brain {
   if (e.due) {
-    yield* toll(e, w);
+    yield* trial(
+      e,
+      w,
+      24,
+      'Hide behind a gravestone when the bell tolls',
+      'The bell cracks!',
+      'The last toll shakes the graveyard!',
+      'soul',
+      toll(e, w),
+      () => w.dropProps('grave'),
+    );
     return;
   }
   const h = e.target(w);
@@ -339,9 +411,8 @@ function* bell(e: Enemy, w: Arena): Brain {
     yield 0.9;
   }
 }
-function* toll(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Klokken løftes. Finn dekning bak en gravstein!', '#8fb8ff');
+function* toll(e: Enemy, w: Arena): Riddle {
+  w.say('The bell is raised. Hide behind a gravestone!', '#8fb8ff');
   w.sound('growl', 0.8, 0.5);
   for (let t = 0; t < 4 && Math.hypot(e.pos.x, e.pos.z) > 0.4; t += e.dt) {
     e.go(e.ang({ x: 0, z: 0 }), 2.6);
@@ -384,10 +455,9 @@ function* toll(e: Enemy, w: Arena): Brain {
     }
     w.dropProps('grave');
     if (clean) {
-      solved(e, w, clean > 1 ? 7.5 : 4.5, clean > 1 ? 'Klokken slo sprekk!' : 'Klokken vakler. Slå til!');
-      return;
+      return clean > 1 ? 6 : 3.5;
     }
-    w.say('Tonen traff. Han løfter klokken igjen.', '#ff8a7a');
+    w.say('The toll found you. He raises the bell again.', '#ff8a7a');
     yield 1.2;
   }
 }
@@ -395,7 +465,17 @@ function* toll(e: Enemy, w: Arena): Brain {
 // ------------------------------------------------------------------ 4. The Molten Smith
 function* smith(e: Enemy, w: Arena): Brain {
   if (e.due) {
-    yield* quench(e, w);
+    yield* trial(
+      e,
+      w,
+      w.n > 2 || e.phase > 1 ? 34 : 26,
+      'Make him charge into a water basin',
+      'The steel cracks in the water!',
+      'The heat bursts out of him!',
+      'fire',
+      quench(e, w),
+      () => w.dropProps('basin'),
+    );
     return;
   }
   const h = e.target(w);
@@ -462,11 +542,13 @@ function* smith(e: Enemy, w: Arena): Brain {
     yield 0.8;
   }
 }
-function* quench(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
+function* quench(e: Enemy, w: Arena): Riddle {
   const layers = w.n > 2 || e.phase > 1 ? 2 : 1;
   let left = layers;
-  w.say(layers > 1 ? 'Rustningen gløder i to lag. Lokk ham i karene!' : 'Rustningen gløder. Lokk ham inn i et vannkar!', '#ff9a4a');
+  w.say(
+    layers > 1 ? 'His armor glows in two layers. Lure him into the water basins!' : 'His armor glows. Lure him into a water basin!',
+    '#ff9a4a',
+  );
   w.sound('roar', 1, 0.5);
   e.act('roar', 0.6);
   const a0 = rnd(6.28),
@@ -519,7 +601,7 @@ function* quench(e: Enemy, w: Arena): Brain {
       w.sound('steam', 1);
       w.cast({ k: 'ring', src: e.id, x: e.pos.x, z: e.pos.z, r: 4, sp: 9, dmg: 0, c: 'soul' });
       if (left > 0) {
-        w.say('Ett lag igjen!', '#ffb84a');
+        w.say('One layer left!', '#ffb84a');
         e.act('stun');
         yield 1.4;
       }
@@ -530,14 +612,23 @@ function* quench(e: Enemy, w: Arena): Brain {
       yield 1.1;
     }
   }
-  w.dropProps('basin');
-  solved(e, w, 7.5, 'Stålet sprekker i vannet!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 5. The Thing That Sees
 function* eye(e: Enemy, w: Arena): Brain {
   if (e.due) {
-    yield* gaze(e, w);
+    yield* trial(
+      e,
+      w,
+      30 + 2 * w.n,
+      'Lead its gaze into every crystal',
+      'Blinded by its own gaze!',
+      'It has seen enough!',
+      'void',
+      gaze(e, w),
+      () => ((e.x = [0, 0, 0]), w.dropProps('crystal')),
+    );
     return;
   }
   const h = e.target(w);
@@ -613,9 +704,8 @@ function* eye(e: Enemy, w: Arena): Brain {
     yield 0.8;
   }
 }
-function* gaze(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Det ser deg. Lokk blikket inn i krystallene!', '#ff7ad0');
+function* gaze(e: Enemy, w: Arena): Riddle {
+  w.say('It sees you. Lead its gaze into the crystals!', '#ff7ad0');
   w.sound('roar', 1, 0.4);
   e.act('shut', 0.4);
   const n = 3 + (w.n - 1) + (e.phase > 1 ? 1 : 0),
@@ -630,7 +720,7 @@ function* gaze(e: Enemy, w: Arena): Brain {
   yield 1.3;
   const h0 = e.target(w);
   e.x = [0.3, h0 ? e.ang(h0.pos) : a0, 20];
-  w.cast({ k: 'gaze', src: e.id, x: 0, z: 0, w: 0.42, dmg: e.dmg * 0.55, c: 'void' });
+  w.cast({ k: 'gaze', src: e.id, x: 0, z: 0, w: 0.42, dmg: e.dmg * 0.38, c: 'void' });
   w.sound('charge', 1, 0.6);
   e.act('cast', 0.6);
   let t = 0,
@@ -683,15 +773,17 @@ function* gaze(e: Enemy, w: Arena): Brain {
     w.cast({ k: 'strip', src: 0, x: c.pos.x, z: c.pos.z, a, len: e.dist(c.pos), w: 0.3, d: 0.02, dmg: 0, c: 'gold', laser: 0.6 });
   }
   yield 0.45;
-  w.dropProps('crystal');
-  solved(e, w, 8, 'Det ble blendet av sitt eget blikk!');
+  return 6;
 }
 
 Object.assign(ENEMIES, {
-  king: D('Slimkongen', 1050, 15, 1, 120, 30, 1.25, 2.4, '#a8e82e', 'goo', king, { boss: true, jelly: ['#a8e82e', '#287a1c', '#ffd23a'] }),
-  mother: D('Sporemoren', 1100, 15, 0, 180, 30, 1.35, 4, '#c77bff', 'spore', mother, { boss: true }),
-  bell: D('Klokkeren', 1150, 16, 2.2, 240, 30, 0.9, 3.6, '#8fb8ff', 'mist', bell, { boss: true, fly: true }),
-  smith: D('Smeltesmeden', 1250, 18, 1.8, 320, 30, 1.1, 3.2, '#ff7a2a', 'magma', smith, { boss: true }),
-  eye: D('Det Som Ser', 1150, 13.5, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
+  king: D('The Slime King', 1050, 15, 1, 120, 30, 1.25, 2.4, '#a8e82e', 'goo', king, {
+    boss: true,
+    jelly: ['#a8e82e', '#287a1c', '#ffd23a'],
+  }),
+  mother: D('The Spore Mother', 1100, 15, 0, 180, 30, 1.35, 4, '#c77bff', 'spore', mother, { boss: true }),
+  bell: D('The Bell Ringer', 1150, 16, 2.2, 240, 30, 0.9, 3.6, '#8fb8ff', 'mist', bell, { boss: true, fly: true }),
+  smith: D('The Molten Smith', 1250, 18, 1.8, 320, 30, 1.1, 3.2, '#ff7a2a', 'magma', smith, { boss: true }),
+  eye: D('The Thing That Sees', 980, 11, 0, 420, 34, 1.4, 4.2, '#d05aff', 'void', eye, { boss: true, fly: true }),
 });
-export { adds, crawl, solved, spot, summon, under };
+export { adds, crawl, spot, summon, trial, under, type Riddle };

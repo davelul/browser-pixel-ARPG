@@ -120,7 +120,7 @@ export class Chart {
         beat = 6 + Math.abs(Math.sin(performance.now() / 320)) * 2;
       dot(c.x, c.z, beat, '#fff0b0', true);
     }
-    for (const h of g.heroes.values()) if (h !== g.me) dot(h.pos.x, h.pos.z, 5, h.alive ? '#8af06a' : '#ff8a7a', true);
+    for (const h of g.heroes.values()) if (h !== g.me && !h.away) dot(h.pos.x, h.pos.z, 5, h.alive ? '#8af06a' : '#ff8a7a', true);
     // the hero, pointing the way they face
     x.rotate(Math.PI * 0.75 - g.me.face);
     for (const [col, m] of [

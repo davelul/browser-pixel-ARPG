@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Track } from '../game/track';
 import { WATER_Y } from '../engine/globals';
 import { angDiff, clamp, damp, rnd } from '../engine/util';
-import type { Haz } from '../combat/hazards';
+import type { Haz, HazCol } from '../combat/hazards';
 import type { Fx } from '../fx/fx';
 import { heightAt, waterDepth } from '../world/terrain';
 import type { GameMap } from '../world/world';
@@ -26,9 +26,9 @@ export interface PropRef {
 }
 export type Affix = 'rask' | 'splitt' | 'vern' | '';
 export const AFFIX: Record<Exclude<Affix, ''>, { name: string; col: string }> = {
-  rask: { name: 'Rask', col: '#7fe6ff' },
-  splitt: { name: 'Eksplosiv', col: '#ff9a4a' },
-  vern: { name: 'Beskyttet', col: '#c8a8ff' },
+  rask: { name: 'Swift', col: '#7fe6ff' },
+  splitt: { name: 'Explosive', col: '#ff9a4a' },
+  vern: { name: 'Shielded', col: '#c8a8ff' },
 };
 export interface SpawnOpts {
   scale?: number;
@@ -58,6 +58,8 @@ export interface Arena {
   say(t: string, c?: string): void;
   seed: number;
   stagger(e: Enemy, t: number): void;
+  /** Tell everyone what the riddle is and how long they have. */
+  trial(x: string, d: number, fury: number): void;
 }
 export type Brain = Generator<number | void, void, void>;
 export type Gore = 'goo' | 'bone' | 'magma' | 'void' | 'spore' | 'mist';
@@ -78,8 +80,41 @@ export interface EnemyDef {
   brain: (e: Enemy, w: Arena) => Brain;
 }
 
+/**
+ * How hard the bosses are. `life` and `blow` turn the whole fight up or down, on the first maps and on the last.
+ * The other life and damage numbers are what each extra player adds.
+ */
+export const BOSS = {
+  life: [6.8, 3.6],
+  lifeEach: 1.3,
+  /** Damage on the first maps and on the last. Life and armour catch up much later than the hero's own damage does. */
+  blow: [1.9, 1],
+  blowEach: 0.15,
+  /** What gets through while a riddle is on, and what an unguarded boss takes once it is solved. */
+  guard: 0.5,
+  open: 1.6,
+  /** A riddle left unsolved: this much of everyone's life, health back to the boss, and more damage for the rest of the fight. */
+  toll: 0.6,
+  heal: 0.06,
+  fury: 0.2,
+};
+/** From the first number on the first maps to the second at level `full`. */
+const byLevel = ([a, b]: number[], lvl: number, full: number) => a + (b - a) * clamp((lvl - 6) / (full - 6), 0, 1);
 const GRAV = 14,
   GATES = [0.75, 0.5, 0.25];
+/** The colour of the blows that hunt everyone. */
+const HOUND: Record<string, HazCol> = {
+  king: 'goo',
+  mother: 'poison',
+  bell: 'soul',
+  smith: 'fire',
+  eye: 'void',
+  jotun: 'ice',
+  kraken: 'sea',
+  orm: 'sand',
+  drage: 'storm',
+  hulkonge: 'gold',
+};
 let nextId = 1;
 export const ANIMS = [
   '',
@@ -108,7 +143,7 @@ export const ANIMS = [
  */
 const steep = (lvl: number, first: number, full: number) => {
   // The middle maps meet a hero who has just found powers and high ranks. After them the levels alone are steep enough.
-  const late = lvl < 13 ? 1 : lvl < 16 ? 0.93 : lvl < 24 ? 1.1 : lvl < 28 ? 0.78 : 0.88;
+  const late = lvl < 13 ? 1 : lvl < 16 ? 0.84 : lvl < 24 ? 1.1 : lvl < 28 ? 0.78 : 0.88;
   return (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * late;
 };
 
@@ -181,6 +216,10 @@ export class Enemy {
   /** Extra numbers a boss shares with every screen, such as the angle of a beam. */
   x: number[] = [];
   phase = 0;
+  /** Riddles the players left unsolved. */
+  fury = 0;
+  /** Seconds until the ground is struck under everyone. */
+  private hound = 6;
   born = 0;
   hold = 0;
   nodrop = false;
@@ -204,7 +243,7 @@ export class Enemy {
       d.hp *
       Math.pow(1.135, lvl - 1) *
       steep(lvl, 1.2, 2.1) *
-      (d.boss ? 1.95 * (1 + 0.75 * (n - 1)) : 1.2 * (1 + 0.3 * (n - 1)) * scale * scale) *
+      (d.boss ? byLevel(BOSS.life, lvl, 30) * (1 + BOSS.lifeEach * (n - 1)) : 1.2 * (1 + 0.45 * (n - 1)) * scale * scale) *
       (affix ? 3.4 : 1);
     this.pos.set(x, heightAt(x, z), z);
     this.last.copy(this.pos);
@@ -219,7 +258,14 @@ export class Enemy {
   get dmg() {
     // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
     const n = this.lvl - 1;
-    return this.def.dmg * Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) * steep(this.lvl, 1.5, 3.3) * (this.affix ? 1.3 : 1);
+    return (
+      this.def.dmg *
+      Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) *
+      steep(this.lvl, 1.5, 3.3) *
+      (this.affix ? 1.3 : 1) *
+      (1 + BOSS.blowEach * (this.n - 1)) *
+      (this.def.boss ? byLevel(BOSS.blow, this.lvl, 22) * (this.lvl < 6 ? 0.75 : 1) * (1 + BOSS.fury * this.fury) : 1)
+    );
   }
   get fast() {
     return this.affix === 'rask' ? 1.5 : 1;
@@ -234,12 +280,12 @@ export class Enemy {
   get combat() {
     return (this.frozen > 0 && !this.def.boss) || this.stun > 0;
   }
-  /** A boss cannot be burned past a phase until its riddle is solved. */
+  /** A boss cannot be burned past a riddle. While one is on, the next one is the limit, and past the last he can fall. */
   get floor() {
-    return this.def.boss && this.phase < 3 ? GATES[this.phase] * this.max : 0;
+    return this.def.boss ? (GATES[this.phase + (this.shield > 0 ? 1 : 0)] ?? 0) * this.max : 0;
   }
   get due() {
-    return !!this.def.boss && this.phase < 3 && this.hp <= this.floor + 0.5;
+    return !!this.def.boss && this.phase < 3 && this.hp <= GATES[this.phase] * this.max + 0.5;
   }
 
   aggroBy(p: number, d: number) {
@@ -292,18 +338,22 @@ export class Enemy {
     return b;
   }
 
+  /** What a stagger adds to every hit. */
+  get open() {
+    return this.vuln > 0 ? (this.def.boss ? BOSS.open : 2) : 1;
+  }
   /** How much of a hit gets through. Colour tells the player why. */
   resist(el: string, dx: number, dz: number): [number, string] {
-    if (this.shield > 0) return [0.08, 'BESKYTTET'];
-    let k = this.vuln > 0 ? 2 : 1;
-    if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'TÅKE'];
+    if (this.shield > 0) return [BOSS.guard, 'GUARDED'];
+    let k = this.open;
+    if (this.kind === 'ghost' && el === 'phys' && this.solid <= 0 && !this.combat) return [0.25 * k, 'MIST'];
     if (this.kind === 'golem' && !this.combat && this.an !== 'stun' && dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35)
-      return [0.35 * k, 'PANSER'];
+      return [0.35 * k, 'ARMOR'];
     const front = dx * Math.sin(this.face) + dz * Math.cos(this.face) < -0.35;
-    if (this.kind === 'krabbe' && !this.combat && this.an !== 'stun' && front) return [0.35 * k, 'SKALL'];
-    if (this.kind === 'vindridder' && !this.combat && this.attacking <= 0 && front) return [0.25 * k, 'SKJOLD'];
-    if (this.kind === 'gargoyle' && this.an === 'sleep' && !this.combat) return [0.2 * k, 'STEIN'];
-    if (this.kind === 'smith' && this.vuln <= 0) k *= 0.6;
+    if (this.kind === 'krabbe' && !this.combat && this.an !== 'stun' && front) return [0.35 * k, 'SHELL'];
+    if (this.kind === 'vindridder' && !this.combat && this.attacking <= 0 && front) return [0.25 * k, 'SHIELD'];
+    if (this.kind === 'gargoyle' && this.an === 'sleep' && !this.combat) return [0.2 * k, 'STONE'];
+    if (this.kind === 'smith' && this.vuln <= 0) k *= 0.8;
     return [k, ''];
   }
 
@@ -359,9 +409,29 @@ export class Enemy {
     M.visible = !(this.hidden && this.ghost > 0.98);
   }
 
+  /** A boss never lets anyone stand still: the ground is struck under each hero, whoever he is after. */
+  private hunt(dt: number, w: Arena) {
+    if ((this.hound -= dt) > 0) return;
+    this.hound = Math.max(2.8, 7 - this.phase * 1.1 - this.fury * 0.6 - (this.n > 1 ? 1 : 0)) * rnd(0.9, 1.1);
+    for (const h of w.heroes)
+      w.cast({
+        k: 'circle',
+        src: this.id,
+        x: h.pos.x + h.vel.x * 0.3,
+        z: h.pos.z + h.vel.z * 0.3,
+        r: 1.7,
+        d: 1,
+        dmg: this.dmg * 0.6,
+        c: HOUND[this.kind] ?? 'void',
+      });
+  }
   private simulate(dt: number, w: Arena) {
-    const k = this.slow > 0 ? 0.42 : 1,
+    // A boss rests less between his blows for each phase, each riddle left unsolved and each player.
+    const k =
+        (this.slow > 0 ? 0.42 : 1) *
+        (this.def.boss && this.shield <= 0 ? Math.min(1.5, 1.1 + this.phase * 0.06 + this.fury * 0.08 + (this.n - 1) * 0.07) : 1),
       d = dt * k;
+    if (this.def.boss && this.hold <= 0 && this.shield <= 0 && !this.combat) this.hunt(dt, w);
     for (const s of ['burn', 'frozen', 'shock', 'sunder', 'stun', 'slow', 'vuln', 'solid', 'comboCd', 'attacking', 'tauntT'] as const)
       if (this[s] > 0) this[s] -= dt;
     if (this.chill > 0 && this.frozen <= 0) this.chill = Math.max(0, this.chill - dt * 0.12);
@@ -701,16 +771,20 @@ const D = (
   o: Partial<EnemyDef> = {},
 ): EnemyDef => ({ name, hp, dmg, speed, xp, loot, r, h, goo, gore, brain, ...o });
 export const ENEMIES: Record<string, EnemyDef> = {
-  green: D('Skogslim', 26, 8, 1, 6, 1, 0.52, 1.0, '#6fe02c', 'goo', slime({ reach: 2.5 }), { jelly: ['#6fe02c', '#10a832', '#06b04a'] }),
-  pink: D('Bærslim', 14, 6, 1.45, 5, 0.8, 0.38, 0.8, '#ff4fa0', 'goo', slime({ reach: 2.6 }), { jelly: ['#ff4fa0', '#8c1468', '#5a0b52'] }),
-  blue: D('Tåkeslim', 30, 9, 0.8, 9, 1.3, 0.56, 1.1, '#38b4ff', 'goo', slime({ reach: 2.2, spit: true, shy: true }), {
+  green: D('Forest Slime', 26, 8, 1, 6, 1, 0.52, 1.0, '#6fe02c', 'goo', slime({ reach: 2.5 }), {
+    jelly: ['#6fe02c', '#10a832', '#06b04a'],
+  }),
+  pink: D('Berry Slime', 14, 6, 1.45, 5, 0.8, 0.38, 0.8, '#ff4fa0', 'goo', slime({ reach: 2.6 }), {
+    jelly: ['#ff4fa0', '#8c1468', '#5a0b52'],
+  }),
+  blue: D('Mist Slime', 30, 9, 0.8, 9, 1.3, 0.56, 1.1, '#38b4ff', 'goo', slime({ reach: 2.2, spit: true, shy: true }), {
     jelly: ['#38b4ff', '#1240a8', '#e9fbff'],
   }),
-  gold: D('Gullslim', 40, 5, 1.6, 25, 9, 0.46, 0.9, '#ffc93a', 'goo', slime({ reach: 0, run: true }), {
+  gold: D('Gold Slime', 40, 5, 1.6, 25, 9, 0.46, 0.9, '#ffc93a', 'goo', slime({ reach: 0, run: true }), {
     jelly: ['#ffc93a', '#b8680c', '#fff3b0'],
   }),
-  core: D('Kjerneslim', 52, 0, 1, 4, 0.4, 0.44, 0.9, '#ffb84a', 'goo', coreBrain, { jelly: ['#ffb84a', '#c84a14', '#fff6c0'] }),
-  sporeling: D('Sporling', 26, 9, 2.7, 7, 1, 0.34, 0.95, '#b05ad8', 'spore', function* (e, w) {
+  core: D('Core Slime', 52, 0, 1, 4, 0.4, 0.44, 0.9, '#ffb84a', 'goo', coreBrain, { jelly: ['#ffb84a', '#c84a14', '#fff6c0'] }),
+  sporeling: D('Sporeling', 26, 9, 2.7, 7, 1, 0.34, 0.95, '#b05ad8', 'spore', function* (e, w) {
     yield* chase(e, w, 1.4);
     yield* turn(e, w, 0.9);
     const h = e.target(w);
@@ -736,7 +810,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.1, 2.0) / e.fast;
     yield 0.4;
   }),
-  frog: D('Myrfrosk', 44, 11, 1.8, 11, 1.4, 0.5, 0.85, '#8fc84a', 'goo', function* (e, w) {
+  frog: D('Bog Frog', 44, 11, 1.8, 11, 1.4, 0.5, 0.85, '#8fc84a', 'goo', function* (e, w) {
     const h = e.target(w);
     if (!h) {
       yield 0.4;
@@ -775,7 +849,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     w.sound('hop', 0.2, 0.7);
     yield* air(e);
   }),
-  caster: D('Soppkaster', 38, 12, 0.7, 12, 1.5, 0.55, 1.7, '#8a6ae0', 'spore', function* (e, w) {
+  caster: D('Shroom Lobber', 38, 12, 0.7, 12, 1.5, 0.55, 1.7, '#8a6ae0', 'spore', function* (e, w) {
     yield* hover(e, w, 4, 7.5, rnd(0.8, 1.6));
     if (!w.token(e)) return;
     const h = e.target(w);
@@ -795,7 +869,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     }
     yield rnd(1.4, 2.2) / e.fast;
   }),
-  bones: D('Beinkriger', 40, 13, 2.1, 10, 1.1, 0.38, 1.75, '#d8ceb2', 'bone', function* (e, w) {
+  bones: D('Bone Warrior', 40, 13, 2.1, 10, 1.1, 0.38, 1.75, '#d8ceb2', 'bone', function* (e, w) {
     yield* chase(e, w, 1.5);
     yield* turn(e, w, 1.1);
     const h = e.target(w);
@@ -814,7 +888,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     yield 0.3;
   }),
   ghost: D(
-    'Gjenferd',
+    'Wraith',
     34,
     12,
     2.0,
@@ -861,7 +935,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  hound: D('Gravhund', 28, 12, 4.3, 9, 1, 0.42, 0.95, '#6a7ab0', 'bone', function* (e, w) {
+  hound: D('Grave Hound', 28, 12, 4.3, 9, 1, 0.42, 0.95, '#6a7ab0', 'bone', function* (e, w) {
     yield* hover(e, w, 3.2, 5.2, rnd(0.6, 1.4));
     if (e.cd > 0 || !w.token(e)) return;
     const h = e.target(w);
@@ -880,7 +954,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.5, 2.6) / e.fast;
     yield 0.35;
   }),
-  imp: D('Gloimp', 28, 12, 3.0, 10, 1.1, 0.32, 1.1, '#ff7a2a', 'magma', function* (e, w) {
+  imp: D('Ember Imp', 28, 12, 3.0, 10, 1.1, 0.32, 1.1, '#ff7a2a', 'magma', function* (e, w) {
     yield* hover(e, w, 3.4, 6.5, rnd(0.7, 1.5));
     if (!w.token(e)) return;
     const h = e.target(w);
@@ -914,7 +988,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
       yield* air(e);
     }
   }),
-  golem: D('Magmagolem', 130, 21, 1.15, 26, 3, 0.85, 2.3, '#ff6a1a', 'magma', function* (e, w) {
+  golem: D('Magma Golem', 130, 21, 1.15, 26, 3, 0.85, 2.3, '#ff6a1a', 'magma', function* (e, w) {
     yield* chase(e, w, 1.9);
     yield* turn(e, w, 1.6);
     const h = e.target(w);
@@ -930,7 +1004,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.4, 2.4) / e.fast;
   }),
   bat: D(
-    'Askebat',
+    'Ash Bat',
     22,
     11,
     3.8,
@@ -960,7 +1034,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  stalker: D('Skyggevandrer', 40, 16, 3.1, 13, 1.4, 0.38, 1.95, '#a04aff', 'void', function* (e, w) {
+  stalker: D('Shadow Walker', 40, 16, 3.1, 13, 1.4, 0.38, 1.95, '#a04aff', 'void', function* (e, w) {
     yield* chase(e, w, 4.2, 5);
     if (e.cd > 0 || !w.token(e)) {
       yield* hover(e, w, 3, 5, 0.5);
@@ -987,7 +1061,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     e.cd = rnd(1.6, 2.8) / e.fast;
   }),
   watcher: D(
-    'Vaktøye',
+    'Watching Eye',
     36,
     15,
     1.6,
@@ -1023,7 +1097,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
     { fly: true },
   ),
-  maw: D('Gapet', 74, 19, 2.8, 18, 2, 0.6, 1.5, '#c03a6a', 'void', function* (e, w) {
+  maw: D('The Maw', 74, 19, 2.8, 18, 2, 0.6, 1.5, '#c03a6a', 'void', function* (e, w) {
     e.act('down');
     e.hidden = true;
     e.ghost = 1;

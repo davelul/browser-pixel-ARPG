@@ -23,7 +23,12 @@ export type PowerId =
   | 'crowd'
   | 'calm'
   | 'cloud'
-  | 'bell';
+  | 'bell'
+  | 'glass'
+  | 'caster'
+  | 'brawler'
+  | 'patient'
+  | 'stone';
 export interface Power {
   id: PowerId;
   n: number;
@@ -34,32 +39,39 @@ interface PDef {
   text: (n: string) => string;
   /** Found on sets only. */
   set?: boolean;
+  /** Strong, but it costs something. Found on epics only, and never better for everyone. */
+  deal?: boolean;
 }
 export const POWERS: Record<PowerId, PDef> = {
-  giant: { lo: 8, hi: 18, text: (n) => `${n} % mer skade mot bosser og mestere.` },
-  opener: { lo: 15, hi: 35, text: (n) => `${n} % mer skade på fiender med fullt liv.` },
-  leap: { lo: 20, hi: 50, text: (n) => `Første treff etter et byks gjør ${n} % mer skade.` },
-  feast: { lo: 0.6, hi: 1.5, text: (n) => `Hvert drap leger ${n} % av livet ditt.` },
-  shell: { lo: 8, hi: 18, text: (n) => `Åtte sekunder uten å bli truffet gir et skjold på ${n} % av livet ditt.` },
-  brand: { lo: 10, hi: 24, text: (n) => `${n} % mer skade på fiender som brenner.` },
-  frost: { lo: 10, hi: 24, text: (n) => `${n} % mer skade på fiender som er nedkjølt eller frosne.` },
-  hunger: { lo: 8, hi: 20, text: (n) => `Drep mange på rad, og du gjør opptil ${n} % mer skade.` },
-  spark: { lo: 4, hi: 10, text: (n) => `Grunnangrep har ${n} % sjanse for kjedelyn.` },
-  echo: { lo: 8, hi: 20, text: (n) => `${n} % sjanse for at fiender du dreper, eksploderer.` },
-  grace: { lo: 3, hi: 7, text: (n) => `Et perfekt byks leger ${n} % av livet ditt.` },
-  trophy: { lo: 15, hi: 35, text: (n) => `${n} % større sjanse for at fiender slipper materialer.` },
-  rage: { lo: 10, hi: 25, text: (n) => `Den ultimate evnen lades ${n} % raskere.` },
-  crowd: { lo: 2, hi: 4, text: (n) => `${n} % mer skade for hver fiende i nærheten, opptil seks.` },
-  calm: { lo: 10, hi: 22, text: (n) => `${n} % mer skade når du ikke er truffet på fire sekunder.` },
+  giant: { lo: 12, hi: 28, text: (n) => `${n}% more damage to bosses and champions.` },
+  opener: { lo: 30, hi: 70, text: (n) => `${n}% more damage to enemies at full life.` },
+  leap: { lo: 40, hi: 90, text: (n) => `Your first hit after a dash deals ${n}% more damage.` },
+  feast: { lo: 1, hi: 2.5, text: (n) => `Every kill heals ${n}% of your life.` },
+  shell: { lo: 15, hi: 32, text: (n) => `Eight seconds without being hit gives you a shield worth ${n}% of your life.` },
+  brand: { lo: 15, hi: 36, text: (n) => `${n}% more damage to burning enemies.` },
+  frost: { lo: 15, hi: 36, text: (n) => `${n}% more damage to chilled or frozen enemies.` },
+  hunger: { lo: 15, hi: 35, text: (n) => `Kill many in a row, and you deal up to ${n}% more damage.` },
+  spark: { lo: 8, hi: 18, text: (n) => `Basic attacks have a ${n}% chance to throw chain lightning.` },
+  echo: { lo: 15, hi: 35, text: (n) => `Enemies you kill have a ${n}% chance to explode.` },
+  grace: { lo: 5, hi: 12, text: (n) => `A perfect dash heals ${n}% of your life.` },
+  trophy: { lo: 25, hi: 60, text: (n) => `Enemies are ${n}% more likely to drop materials to sell.` },
+  rage: { lo: 15, hi: 40, text: (n) => `Your ultimate charges ${n}% faster.` },
+  crowd: { lo: 3, hi: 7, text: (n) => `${n}% more damage for every enemy close to you, up to six.` },
+  calm: { lo: 14, hi: 32, text: (n) => `${n}% more damage when you have not been hit for four seconds.` },
   cloud: {
     lo: 40,
     hi: 40,
     set: true,
-    text: (n) => `Bykset ditt etterlater en giftsky som gjør ${n} % av skaden din to ganger i sekundet.`,
+    text: (n) => `Your dash leaves a poison cloud that deals ${n}% damage twice a second.`,
   },
-  bell: { lo: 220, hi: 220, set: true, text: (n) => `Hvert tolvte treff slår en klokke som gjør ${n} % skade rundt fienden og lammer.` },
+  bell: { lo: 220, hi: 220, set: true, text: (n) => `Every twelfth hit tolls a bell that deals ${n}% damage around the enemy and stuns.` },
+  glass: { lo: 28, hi: 48, deal: true, text: (n) => `You deal ${n}% more damage, but take 25% more.` },
+  caster: { lo: 35, hi: 60, deal: true, text: (n) => `Abilities deal ${n}% more damage, basic attacks 30% less.` },
+  brawler: { lo: 35, hi: 60, deal: true, text: (n) => `Basic attacks deal ${n}% more damage, abilities 30% less.` },
+  patient: { lo: 60, hi: 110, deal: true, text: (n) => `Heavy attacks deal ${n}% more damage, but you attack 15% slower.` },
+  stone: { lo: 15, hi: 28, deal: true, text: (n) => `You take ${n}% less damage, but run 12% slower.` },
 };
-export const powerText = (p: Power) => POWERS[p.id].text(String(p.n).replace('.', ','));
+export const powerText = (p: Power) => POWERS[p.id].text(String(p.n));
 
 // ------------------------------------------------------------------ sets
 export type SetId = 'slim' | 'spore' | 'klokke' | 'smie' | 'blikk' | 'jotun' | 'dyp' | 'farao' | 'torden' | 'konge';
@@ -93,8 +105,8 @@ const set = (
 /** One set from each land. No set uses the slot its land's boss has a legendary for. */
 export const SETS: Record<SetId, SetDef> = {
   slim: set(
-    'Slimvokteren',
-    'Slimvokterens',
+    'The Slime Keeper',
+    "Slime Keeper's",
     'sol',
     ['chest', 'legs', 'gloves', 'boots'],
     { metal: '#5a7a4a', trim: '#ffc83c', cloth: '#3a8a2a', glow: '#8fff4a' },
@@ -102,8 +114,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['echo', 35],
   ),
   spore: set(
-    'Sporevandreren',
-    'Sporevandrerens',
+    'The Spore Walker',
+    "Spore Walker's",
     'sopp',
     ['shoulder', 'chest', 'boots', 'cape'],
     { metal: '#5a4a7a', trim: '#5fffd8', cloth: '#6a2a7a', glow: '#c98bff' },
@@ -111,8 +123,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['cloud', 40],
   ),
   klokke: set(
-    'Klokkevakten',
-    'Klokkevaktens',
+    'The Bell Warden',
+    "Bell Warden's",
     'grav',
     ['helm', 'chest', 'legs', 'amulet'],
     { metal: '#4a5368', trim: '#c8b88a', cloth: '#2a3a5a', glow: '#8fb4ff' },
@@ -120,8 +132,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['bell', 220],
   ),
   smie: set(
-    'Smeltemesteren',
-    'Smeltemesterens',
+    'The Melter',
+    "Melter's",
     'gloed',
     ['helm', 'shoulder', 'gloves', 'chest'],
     { metal: '#4a2a22', trim: '#ff8a2a', cloth: '#7a2210', glow: '#ff6a1a' },
@@ -129,8 +141,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['leap', 90],
   ),
   blikk: set(
-    'De tusen øyne',
-    'Den seendes',
+    'The Thousand Eyes',
+    "Seer's",
     'avgrunn',
     ['helm', 'cape', 'gloves', 'ring'],
     { metal: '#2e2246', trim: '#e84aff', cloth: '#1c1034', glow: '#ff4ab0' },
@@ -139,7 +151,7 @@ export const SETS: Record<SetId, SetDef> = {
   ),
   jotun: set(
     'Jotunbane',
-    'Jotunbanens',
+    "Jotunbane's",
     'frost',
     ['helm', 'chest', 'gloves', 'boots'],
     { metal: '#b8d4e8', trim: '#ff9a4a', cloth: '#e4ecf2', glow: '#8fe4ff' },
@@ -147,8 +159,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['shell', 35],
   ),
   dyp: set(
-    'Dypets prest',
-    'Dypprestens',
+    'Priest of the Deep',
+    "Deep Priest's",
     'hav',
     ['helm', 'shoulder', 'legs', 'amulet'],
     { metal: '#d8e4e0', trim: '#ff8a7a', cloth: '#127a7a', glow: '#3affe0' },
@@ -156,8 +168,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['crowd', 9],
   ),
   farao: set(
-    'Solfaraoen',
-    'Solfaraoens',
+    'The Sun Pharaoh',
+    "Sun Pharaoh's",
     'sand',
     ['helm', 'chest', 'gloves', 'cape'],
     { metal: '#f0c040', trim: '#1ec8b8', cloth: '#f0e4c8', glow: '#ffe06a' },
@@ -165,8 +177,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['calm', 45],
   ),
   torden: set(
-    'Tordenrytteren',
-    'Tordenrytterens',
+    'The Thunder Rider',
+    "Thunder Rider's",
     'storm',
     ['shoulder', 'legs', 'boots', 'ring'],
     { metal: '#5a6a8a', trim: '#d88a4a', cloth: '#dce6f4', glow: '#5aa8ff' },
@@ -174,8 +186,8 @@ export const SETS: Record<SetId, SetDef> = {
     ['spark', 30],
   ),
   konge: set(
-    'Kongedreperen',
-    'Kongedreperens',
+    'The Kingslayer',
+    "Kingslayer's",
     'krone',
     ['helm', 'chest', 'legs', 'cape'],
     { metal: '#1c1a22', trim: '#ffd040', cloth: '#7a0a1a', glow: '#ff3a3a' },

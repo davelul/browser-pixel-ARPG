@@ -212,7 +212,7 @@ void main(){
 export const solidFrag = /* glsl */ `
 ${COMMON}${FRAG_OUT}
 in vec3 vP,vN,vCol,vL,vLN; in vec4 vMat; flat in float vPat;
-uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform vec3 uRim; uniform float uDot,uFlash,uEdge,uCut; uniform vec4 uFx;
+uniform vec3 uTrim,uBlade,uFlashCol,uCloth,uMetal,uGlow; uniform vec3 uRim; uniform float uDot,uFlash,uEdge,uCut,uInk; uniform vec4 uFx;
 /** Round stars on a grid that stays put on the screen, 26 cells to the metre. */
 float stars(float few,out float h){ vec2 u=(gl_FragCoord.xy+uPix)*26./uPPM; h=hash(floor(u)); return h>few?1.8*smoothstep(.5,.1,length(fract(u)-.5)):0.; }
 /** Surface coordinates that follow walls and slopes at any heading. */
@@ -366,7 +366,8 @@ void main(){
     float n=noise(vL.xy*9.+vL.z*7.),r=1.-max(dot(N,uView),0.); alb*=.62+.5*n; alb=mix(alb,vec3(.92,.98,1.),smoothstep(.07,.0,abs(noise(vL.xy*5.-vL.z*6.+3.)-.5))*.6); add=vCol*(emis*(.7+.6*n)+pow(r,1.6)*.75); emis=0.; gloss=1.;
   }
   vec3 c=shade(alb,N,vP,metal,gloss,0.,ao)+add+((pat==6||pat==17||pat==14||pat==24||pat==25||pat==27)?vec3(0):vCol*emis);
-  c+=uRim*pow(1.-max(dot(N,uView),0.),2.4);
+  float turn=1.-max(dot(N,uView),0.); c+=uRim*pow(turn,2.4);
+  c*=1.-uInk*smoothstep(.45,.95,turn)*clamp(1.-N.y*1.3,0.,1.); // drawn in ink where the shape turns away, but not along the top
   c=statusFx(c,vP,N,uFx);
   c=mix(c,uFlashCol*(.16+.9*clamp(dot(c,vec3(.3,.55,.15))*1.5,0.,1.)),uFlash);
   put(fogged(c,vP)*win,N,uEdge*(uFx.w>0.?.0:1.)); if(uFx.w>0.){ oCol.a=1.-uFx.w; oNrm=vec4(0); }
@@ -909,6 +910,20 @@ void main(){ // a pillar of light with strands that wind around it
   a*=up*uK; if(a<=.004) discard; a=min(a,1.25); o=vec4(ramp(uCol*1.35,a)*a,a*.42); }`;
 export const beamVert = /* glsl */ `
 uniform vec3 uBR; varying vec2 vUv; varying vec3 vP; void main(){ vUv=vec2(position.x*2.,position.y); vec3 c=modelMatrix[3].xyz; vec3 s=vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),1.); vP=c+uBR*position.x*s.x+vec3(0,position.y*s.y,0); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`;
+
+/** An upright door of light: the left and right of the screen, but standing straight up in the world. */
+export const portalVert = /* glsl */ `
+uniform vec3 uBR; out vec2 vP; void main(){ vP=position.xy; vec3 c=modelMatrix[3].xyz; vec3 w=c+uBR*position.x*length(modelMatrix[0].xyz)+vec3(0.,position.y*length(modelMatrix[1].xyz),0.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+export const portalFrag = /* glsl */ `
+${FXCOMMON}
+in vec2 vP; uniform vec3 uCol; uniform float uK;
+void main(){ // torn light around a deep whirl
+  depthCut(.0006); vec2 p=vP*1.38; float r=length(p),t=uTime,an=atan(p.y,p.x);
+  float rag=(noise(vec2(cos(an),sin(an))*2.1+vec2(t*1.3,-t))-.5)*.20+(noise(vec2(cos(an),sin(an))*6.-t*2.2)-.5)*.09; float e=.94+rag-r;
+  vec2 q=turn(3.2*(1.-r)-t*1.7)*p; float n=noise(q*3.1+t*.3),m=noise(turn(r*5.-t*2.6)*p*5.2+n*2.); float vein=smoothstep(.13,.0,abs(m-.5));
+  float in1=smoothstep(-.01,.03,e),glow=exp(-max(0.,-e)*9.)*smoothstep(1.38,1.05,r),lip=exp(-abs(e)*15.);
+  float k=lip*1.05+in1*(.10+n*.28+vein*.42*smoothstep(0.,.7,r)+exp(-r*r*7.)*.85); vec3 c=ramp(uCol,k)*(in1*(.25+k)+(1.-in1)*lip)+uCol*glow*(1.-in1)*.16;
+  float a=max(in1,lip); a=max(a,glow*.12); if(a<.01) discard; o=vec4(c*uK,a*uK); }`;
 
 /** Camera-facing beam between two world points, used for lasers, tethers and tongues. */
 export const laserVert = /* glsl */ `

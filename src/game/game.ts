@@ -6,7 +6,18 @@ import { showBreak, showSlam } from '../combat/impact';
 import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
 import '../combat/rogue';
 import '../combat/archer';
-import { powerHurt, powerKill, powerPerfect, powerReset, powerTick } from '../combat/powers';
+import {
+  powerCoin,
+  powerGuard,
+  powerHurt,
+  powerKill,
+  powerPerfect,
+  powerReset,
+  powerRise,
+  powerTick,
+  ravens,
+  slime,
+} from '../combat/powers';
 import { talentHurt, talentKill, talentTick } from '../combat/talents';
 import { Hazards, type Haz } from '../combat/hazards';
 import { G, MAX_FEET, MAX_PUSH, WATER_Y } from '../engine/globals';
@@ -32,7 +43,7 @@ import { GameMap } from '../world/world';
 import { HOLD_R } from '../world/zones';
 import { Cine } from './cine';
 import { Control } from './control';
-import { mendTalents, SYNERGY, type Element } from './data';
+import { AHEAD, mendTalents, SYNERGY, type Element } from './data';
 import type { Ev, HeroSnap, LookEv } from './events';
 import { Hero, type Script } from './hero';
 import { Host } from './host';
@@ -40,6 +51,7 @@ import {
   BAG,
   fits,
   gearOf,
+  growLegends,
   load,
   GOODS,
   HAUL,
@@ -66,6 +78,9 @@ import { isUlt, newAt, taughtBy } from './spells';
 import { sheet, styleOf } from './stats';
 import { fuseCast } from '../combat/fuse';
 import { spellCast } from '../combat/spells';
+import { Portal } from '../fx/portal';
+import type { Rift } from '../fx/rift/rift';
+import { Passage } from './passage';
 import { Timeline } from './track';
 
 export interface Pop {
@@ -148,6 +163,9 @@ export class Game {
   pieces: Pieces;
   control: Control;
   cine: Cine;
+  passage: Passage;
+  /** Counts the journeys of the team, so nobody mixes up two of them. */
+  trip = 0;
   save: Save = load();
   me!: Hero;
   heroes = new Map<number, Hero>();
@@ -161,6 +179,8 @@ export class Game {
   fuseAt = -99;
   mode: Mode = 'title';
   tier = 0;
+  /** Levels added to the map for heroes who have long outgrown it. */
+  extra = 0;
   paused = false;
   quick = false;
   time = 0;
@@ -169,6 +189,10 @@ export class Game {
   near: { kind: string; txt: string; spot?: Spot; id?: number } | null = null;
   run: Run | null = null;
   bossE: Enemy | null = null;
+  /** The riddle the boss has set, and when it runs out. */
+  trial: { x: string; d: number; end: number } | null = null;
+  /** Riddles left unsolved in this fight. */
+  fury = 0;
   wave = 0;
   waveMax = 0;
   /** Where the journey stands: place i is being fought for (do) or walked to (go). Past the last is the boss. */
@@ -200,14 +224,13 @@ export class Game {
   private kickV = new THREE.Vector2();
   private punch = 0;
   private punched = 0;
-  private pending: { id: MapId; tier: number; n: number; re?: boolean } | null = null;
+  private pending: { id: MapId; tier: number; re?: boolean; up?: number } | null = null;
   private backlog: Ev[] = [];
   private keepT = 10;
   streak = 0;
   private streakT = 0;
   private styleT = 0;
   private eyeT = 0;
-  private pity = 0;
   private bossY = 0;
   /** The circle of light to stand in while a lantern catches. */
   private ring: Disc | null = null;
@@ -219,6 +242,7 @@ export class Game {
     public input: Input,
     public snd: Sound,
     public mobile: boolean,
+    rift: Rift,
   ) {
     this.fx = new Fx(mobile);
     this.combat = new Combat(this);
@@ -227,6 +251,7 @@ export class Game {
     this.host = new Host(this);
     this.control = new Control(this);
     this.cine = new Cine(pipe, (on) => this.onEvent('cine', on));
+    this.passage = new Passage(this, rift);
     this.haz = new Hazards(
       this.fx,
       () => (this.me.alive && this.mode === 'run' ? [this.me] : []),
@@ -234,7 +259,7 @@ export class Game {
       (n, x, z) => this.combat.shake({ x, z }, n),
       (id) => this.enemies.find((e) => e.id === id),
     );
-    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+    this.mend();
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.fx.group, this.pieces.group, this.loot.group);
     this.loot.onPick = (k, n, it, p, id) => this.pick(k, n, it, p, id);
@@ -248,6 +273,7 @@ export class Game {
     };
     this.makeMe(0);
     this.loadMap('title', 0);
+    this.warmNow();
     this.settings();
   }
   get char() {
@@ -258,7 +284,7 @@ export class Game {
   }
   /** How dangerous this place is. Guests know it as well as the host. */
   get level() {
-    return this.map.def.lvl + this.tier * 8;
+    return this.map.def.lvl + this.tier * 8 + this.extra;
   }
   get coop() {
     return this.heroes.size > 1;
@@ -319,6 +345,7 @@ export class Game {
     if (i >= 0) s.bag.splice(i, 1);
     if (old) s.bag.push(old);
     eq[it.slot] = it;
+    growLegends(this.char);
     it.isNew = false;
     this.refit();
     const c = new THREE.Color(it.rar ? RARITY[it.rar].col : '#ffffff'),
@@ -378,6 +405,16 @@ export class Game {
       z: h.pos.z,
     };
   }
+  private mend() {
+    for (const c of CLASSES) this.save.chars[c].talents = mendTalents(c, this.save.chars[c].talents);
+  }
+  /** Play on as another character. Only from the title screen. */
+  become(s: Save) {
+    this.save = s;
+    this.mend();
+    this.makeMe(this.me.id);
+    this.settings();
+  }
   swap(c: Cls) {
     if (this.save.cls === c) return;
     this.save.cls = c;
@@ -424,6 +461,7 @@ export class Game {
   }
   apply(e: Ev) {
     if (this.pending && e.t !== 'map' && e.t !== 'look' && e.t !== 'leave') {
+      if (e.t === 'here' && e.n === this.trip) this.passage.ahead(e.p);
       this.backlog.push(e);
       return;
     }
@@ -465,11 +503,13 @@ export class Game {
           n.lvl = e.lvl;
           n.hp = n.max = e.hp;
           n.place(at.x, at.z);
+          // Whoever joins a trip has to load the place first
+          n.away = h ? h.away : this.mode === 'run' && !this.busy;
           this.heroes.set(e.p, n);
           if (!h) {
-            this.puffAt(n.pos, [1.6, 1.4, 1]);
+            if (!n.away) this.puffAt(n.pos, [1.6, 1.4, 1]);
             this.snd.play('summon', 0.6, 1.4);
-            this.onEvent('toast', { t: `${e.name} er med!`, c: '#a5f56a' });
+            this.onEvent('toast', { t: `${e.name} joined!`, c: '#a5f56a' });
           }
         }
         this.onEvent('party');
@@ -477,7 +517,7 @@ export class Game {
       }
       case 'leave': {
         const h = hero(e.p);
-        if (h) this.onEvent('toast', { t: `${h.name} dro`, c: '#c9d0d4' });
+        if (h) this.onEvent('toast', { t: `${h.name} left`, c: '#c9d0d4' });
         this.dropHero(e.p);
         break;
       }
@@ -512,6 +552,10 @@ export class Game {
       case 'cancel':
         this.haz.cancel(e.id);
         break;
+      case 'trial':
+        this.trial = e.d > 0 ? { x: e.x, d: e.d, end: this.time + e.d } : null;
+        this.fury = e.n;
+        break;
       case 'stag': {
         const o = find(e.id);
         if (o) {
@@ -531,7 +575,7 @@ export class Game {
           this.snd.play('stagger');
           this.feel(0.12, 12);
           this.shock(c, 1);
-          this.pop(c.setY(c.y + 1), 'LAMMET! Dobbel skade', '#ffe08a', 1.4);
+          this.pop(c.setY(c.y + 1), 'STUNNED! Double damage', '#ffe08a', 1.4);
         }
         break;
       }
@@ -613,13 +657,28 @@ export class Game {
         break;
       }
       case 'map': {
-        this.pending = { id: e.id, tier: e.tier, n: 0, re: e.re };
+        this.trip = e.trip;
+        // What was waiting belonged to a place we never got to
+        this.backlog = [];
+        this.pending = { id: e.id, tier: e.tier, re: e.re, up: e.up };
         this.onEvent('loading', MAPS[e.id]);
+        this.passage.start(MAPS[e.id].colour);
+        break;
+      }
+      case 'here': {
+        const h = hero(e.p);
+        if (!h?.away || e.n !== this.trip) break;
+        h.away = false;
+        h.place(e.x, e.z);
+        if (this.passage.hidden) this.passage.ahead(e.p);
+        else this.passage.emerge(h);
+        this.onEvent('party');
         break;
       }
       case 'put': {
         const h = hero(e.p);
         this.cine.stop();
+        if (h === this.me) this.placed = true;
         if (this.run) this.run.t = Math.max(this.run.t, e.s);
         if (h) {
           h.place(e.x, e.z);
@@ -690,7 +749,7 @@ export class Game {
           if (this.run && h.mine) this.run.downs++;
           if (this.coop)
             this.onEvent('toast', {
-              t: h.mine ? 'Du er slått ned. En venn kan reise deg.' : `${h.name} er nede! Stå ved siden av for å hjelpe.`,
+              t: h.mine ? 'You are down. A friend can help you up.' : `${h.name} is down! Stand next to them to help.`,
               c: '#ff8a7a',
             });
         }
@@ -764,34 +823,43 @@ export class Game {
     this.link?.send(this.lookEv());
     // A host may already have sent the party somewhere else
     if (this.pending) return;
-    this.pending = { id: 'town', tier: 0, n: 0 };
+    // Whoever is in our team stands there already
+    this.pending = { id: 'town', tier: 0, re: true };
     this.onEvent('loading', MAPS.town);
+    this.passage.start(MAPS.town.colour);
   }
   toTitle() {
     this.run = null;
     this.mode = 'title';
+    this.passage.clear();
     this.loadMap('title', 0);
+    this.warmNow();
     if (this.front) this.front.view = 'menu';
     this.pipe.fade = 1;
   }
   travel(id: MapId, tier = 0) {
-    if (this.isHost && !this.pending) this.emit({ t: 'map', id, tier, seed: 1 });
+    if (!this.isHost || this.busy) return;
+    // Falling, learning and coming back stronger is the way through a new map, so only the ones already won keep up with the hero
+    const lvls = [...this.heroes.values()].map((h) => h.lvl),
+      mean = lvls.reduce((a, b) => a + b, 0) / Math.max(1, lvls.length),
+      up = !this.save.tiers[id] ? 0 : Math.max(0, Math.round(mean) - AHEAD - MAPS[id].lvl - tier * 8);
+    this.emit({ t: 'map', id, tier, trip: this.trip + 1, up });
   }
   /** On the way to another place. */
   get busy() {
-    return !!this.pending;
+    return !!this.pending || this.passage.hidden;
   }
   /** Where the team is, for someone who joins now. */
   whereabouts(): Extract<Ev, { t: 'map' }> {
     const q = this.pending;
-    if (q) return { t: 'map', id: q.id, tier: q.tier, seed: 1 };
+    if (q) return { t: 'map', id: q.id, tier: q.tier, trip: this.trip, up: q.up };
     return this.mode === 'run'
-      ? { t: 'map', id: this.map.def.id, tier: this.tier, seed: 1, re: true }
-      : { t: 'map', id: 'town', tier: 0, seed: 1 };
+      ? { t: 'map', id: this.map.def.id, tier: this.tier, trip: this.trip, re: true, up: this.extra }
+      : { t: 'map', id: 'town', tier: 0, trip: this.trip };
   }
   /** A free spot next to someone who is standing, for a hero who joins along the way. */
   beside() {
-    const h = [...this.heroes.values()].find((o) => o.alive) ?? this.me;
+    const h = [...this.heroes.values()].find((o) => o.alive && !o.away) ?? this.me;
     return this.map.freeSpot(0.6, 1, 2.5, h.pos.x, h.pos.z);
   }
   /** What has happened on this trip so far, told again to a hero who joins along the way. */
@@ -833,10 +901,12 @@ export class Game {
         });
     out.push({ t: 'put', p, x: at.x, z: at.z, s: this.run?.t ?? 0 });
     if (this.bossE) out.push({ t: 'boss', id: this.bossE.id, q: true });
+    if (this.fury || this.trial)
+      out.push({ t: 'trial', x: this.trial?.x ?? '', d: this.trial ? Math.max(0.1, this.trial.end - this.time) : 0, n: this.fury });
     if (this.won) out.push({ t: 'win' });
     return out;
   }
-  private loadMap(id: MapId, tier: number, re = false) {
+  private loadMap(id: MapId, tier: number, re = false, up = 0) {
     // Somewhere else already: a walk into town that was still under way must not pull this hero back later
     this.leaving = 0;
     // Coming back to the trip we fell out of: carry on with it instead of settling up.
@@ -845,6 +915,8 @@ export class Game {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
     this.bossE = null;
+    this.trial = null;
+    this.fury = 0;
     this.props.forEach((p) => p.dispose());
     this.props = [];
     this.haz.clear();
@@ -869,6 +941,7 @@ export class Game {
     this.scene.add(this.map.group);
     if (id !== 'town' && id !== 'title') prepare([...MAPS[id].foes.map((f) => f[0]), 'core', MAPS[id].boss, `nest_${id}`]);
     this.tier = tier;
+    this.extra = up;
     this.wave = 0;
     this.ring = null;
     this.quest = {
@@ -902,17 +975,20 @@ export class Game {
     else TitleScene.reset(this.pipe);
     this.snd.boss = false;
     if (this.mode !== 'title') this.mode = town ? 'town' : 'run';
-    [...this.heroes.values()].forEach((h, i) => {
-      const a = i * 1.57;
-      h.end();
-      h.alive = true;
-      h.place(
-        town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
-        town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
-        0.785,
-      );
-      h.inv = 0;
-    });
+    // The same order on every machine, so nobody comes out on top of somebody else
+    [...this.heroes.values()]
+      .sort((a, b) => a.id - b.id)
+      .forEach((h, i) => {
+        const a = i * 1.57;
+        h.end();
+        h.alive = true;
+        h.place(
+          town ? 1.6 + Math.cos(a) * i : from.x + Math.cos(a) * Math.min(1, i) * 1.4 + 1.6,
+          town ? 4.8 + Math.sin(a) * i : from.z + Math.sin(a) * Math.min(1, i) * 1.4 + 1.6,
+          0.785,
+        );
+        h.inv = 0;
+      });
     me.shield = 0;
     me.ult = town ? 0 : me.ult;
     me.phoenix = true;
@@ -951,13 +1027,71 @@ export class Game {
       };
       if (!kept) powerReset();
       if (this.isHost) this.host.start(tier);
-      this.arrive();
     }
-    this.warm();
-    this.onEvent('map', MAPS[id]);
   }
-  /** Everything this map can throw at the player, drawn once behind the loading screen. */
-  private warm() {
+  /** Behind the curtain: leave the old place for good and build the next. */
+  enter() {
+    const q = this.pending;
+    if (!q) return;
+    this.pending = null;
+    this.passage.clear();
+    this.loadMap(q.id, q.tier, q.re, q.up);
+    // The rest of the team is somewhere in the tunnel until they say otherwise. Those we join are here already.
+    for (const h of this.heroes.values()) h.away = h === this.me || !q.re;
+    this.placed = false;
+    const b = this.backlog;
+    this.backlog = [];
+    b.forEach((e) => this.apply(e));
+  }
+  /** Everything is built. The curtain is still closed. */
+  settled() {
+    this.onEvent('map', this.map.def);
+  }
+  /** The curtain opens. Returns true if the team was already on its way and we were put down beside them. */
+  arrive() {
+    const me = this.me,
+      d = this.map.def;
+    let joined = this.placed;
+    // While we were under way the others moved on
+    for (const h of this.heroes.values()) if (h !== me && !h.away) h.place(h.heard.x, h.heard.z);
+    if (this.mode === 'run' && !joined) {
+      const near = [...this.heroes.values()]
+        .filter((h) => h !== me && h.alive && !h.away)
+        .sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+      if (near && near.pos.distanceTo(me.pos) > 14) {
+        const p = this.map.freeSpot(0.6, 1, 2.5, near.pos.x, near.pos.z);
+        me.place(p.x, p.z);
+        joined = true;
+      }
+    }
+    this.camAt.copy(me.pos).setY(me.pos.y * 0.5 + 0.75);
+    this.pipe.target.copy(this.camAt);
+    this.link?.send({ t: 'here', p: me.id, x: me.pos.x, z: me.pos.z, n: this.trip });
+    if (this.mode === 'run' && !this.quick) {
+      if (!joined) this.overture();
+      else this.onEvent('card', { t: d.name, s: d.sub, k: 'map', c: d.colour, n: TIER_NAME(this.tier) });
+    }
+    return joined;
+  }
+  /** Everything stops where it is, on the way out of a place. */
+  halt() {
+    this.cine.stop();
+    this.slow = this.stop = 0;
+    if (this.near) {
+      this.near = null;
+      this.onEvent('near', null);
+    }
+    for (const h of this.heroes.values()) h.end();
+    if (!this.front) this.cineZoom(this.mode === 'town' ? 0.98 : 1.12, 1.2);
+  }
+  /** Put down in the middle of a trip by the host, so there is no way in to show. */
+  private placed = false;
+  private warmNow() {
+    for (const _ of this.warm(false));
+    this.settled();
+  }
+  /** Everything this map can throw at the player, drawn once behind the curtain. Goes on when the shaders are ready. */
+  *warm(wait = true): Generator<void, void, void> {
     const d = this.map.def,
       at = this.me.pos.clone(),
       box = new THREE.Group(),
@@ -966,13 +1100,24 @@ export class Game {
         .filter((k) => ENEMIES[k])
         .map((k) => new Enemy(k, at.x, at.z, 1, 1)),
       done = this.fx.samples(at);
-    box.add(trail.mesh, ...mobs.map((m) => m.body.mesh));
+    const door = Portal.sample(new THREE.Color(1, 1, 1));
+    door.position.copy(at);
+    box.add(trail.mesh, door, ...mobs.map((m) => m.body.mesh));
     this.fx.splat.flush(this.pipe.renderer, 1);
-    this.pipe.warm(this.scene, box);
-    done();
-    mobs.forEach((m) => m.dispose());
-    trail.mesh.geometry.dispose();
-    (trail.mesh.material as THREE.Material).dispose();
+    try {
+      if (wait) {
+        this.pipe.request(this.scene, box);
+        // Drawing with a shader that is not ready stops the whole graphics chip, and the curtain with it
+        for (let i = 0; i < 600 && !this.pipe.ready; i++) yield;
+      }
+      this.pipe.warm(this.scene, box);
+    } finally {
+      done();
+      door.material.dispose();
+      mobs.forEach((m) => m.dispose());
+      trail.mesh.geometry.dispose();
+      (trail.mesh.material as THREE.Material).dispose();
+    }
   }
   /** Where the heroes stand when place i begins: at its start, or at the way in after a defeat. */
   private entry(i: number) {
@@ -985,6 +1130,8 @@ export class Game {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
     this.bossE = null;
+    this.trial = null;
+    this.fury = 0;
     this.snd.boss = false;
     this.haz.clear();
     this.combat.clear();
@@ -1056,7 +1203,8 @@ export class Game {
       return false;
     });
   }
-  private arrive() {
+  /** The camera takes in the way ahead and comes back to the heroes. */
+  private overture() {
     const d = this.map.def,
       me = this.me,
       z0 = d.journey?.zones[1] ?? {
@@ -1065,9 +1213,8 @@ export class Game {
       },
       far = V(z0.x - me.pos.x, 0, z0.z - me.pos.z),
       land = V(me.pos.x, 1.4, me.pos.z).add(far.setLength(Math.min(15, far.length()))),
-      here = V(me.pos.x, 0.9, me.pos.z);
-    this.pipe.fade = 1;
-    if (this.quick) return;
+      here = V(me.pos.x, me.pos.y * 0.5 + 0.9, me.pos.z),
+      some = here.clone().lerp(land, 0.72);
     this.onEvent('card', {
       t: d.name,
       s: d.sub,
@@ -1077,40 +1224,9 @@ export class Game {
     });
     this.cine.play(
       [
-        {
-          T: 2.1,
-          from: land,
-          to: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
-          zoom: [1.25, 1.05],
-          pitch: [0.36, 0.5],
-          yaw: [0.95, 0.85],
-        },
-        {
-          T: 1.5,
-          from: land.clone().lerp(V(me.pos.x, 0.8, me.pos.z), 0.3),
-          to: here,
-          zoom: [1.05, 1.18],
-          pitch: [0.5, 0.6283],
-          yaw: [0.85, 0.785],
-          at: () => {
-            for (const h of this.heroes.values()) {
-              this.fx.disc(DISC.RUNE, h.pos, 1.6, 1.6, new THREE.Color(...TINT(d.colour)));
-              const b = this.fx.beam(new THREE.Color(d.colour));
-              b.position.copy(h.pos);
-              let t = 0;
-              this.jobs.push((dt) => {
-                t += dt;
-                b.scale.set(1.4 * (1 - t / 1.4), 14, 1);
-                b.material.uniforms.uK.value = Math.max(0, 1 - t / 1.4);
-                if (t < 1.4) return true;
-                this.fx.drop({ m: b });
-                return false;
-              });
-              this.puffAt(h.pos, TINT(d.colour));
-            }
-            this.snd.play('summon', 0.8, 1.3);
-          },
-        },
+        { T: 1.15, from: here, to: here, zoom: [1.3, 1.16], pitch: [0.55, 0.52], yaw: [0.785, 0.8] },
+        { T: 1.6, from: here, to: some, zoom: [1.16, 1.1], pitch: [0.52, 0.44], yaw: [0.8, 0.9] },
+        { T: 1.1, from: some, to: here, zoom: [1.1, 1.05], pitch: [0.44, 0.6283], yaw: [0.9, 0.785] },
       ],
       () => this.onEvent('say', { t: d.story, c: '#e8dfc8' }),
     );
@@ -1266,8 +1382,8 @@ export class Game {
           pitch: [0.44, 0.6283],
           at: () =>
             this.onEvent('card', {
-              t: 'Seier',
-              s: `${d.bossName} er beseiret`,
+              t: 'Victory',
+              s: `${d.bossName} is defeated`,
               k: 'win',
               c: '#ffd86a',
             }),
@@ -1355,29 +1471,15 @@ export class Game {
           this.combat.blast(me, p.x, p.z, r, hit);
         });
       if (S.uniq.has('fire'))
-        boom(2.6, {
-          mul: 0.6,
+        boom(2.8, {
+          mul: 2.2,
           el: 'fire',
           kb: 6,
           power: true,
           quiet: true,
           st: { burn: 2.5 },
         });
-      if (S.uniq.has('crown') && Math.random() < 0.3)
-        this.combat.shot(me, {
-          x: p.x,
-          y: p.y + 0.5,
-          z: p.z,
-          a: rnd(6.28),
-          sp: 6,
-          r: 0.4,
-          life: 3.4,
-          home: 9,
-          grav: 14,
-          hop: 4,
-          look: 'slime',
-          hit: { mul: 1.6, el: 'phys', kb: 7, stop: 0.03 },
-        });
+      if (S.uniq.has('crown')) slime(this, me, p);
     }
     if (v.b === me.id && S.t('wildfire') && v.b)
       this.combat.later(0.12, () => {
@@ -1448,7 +1550,7 @@ export class Game {
       this.feel(0.05, 6);
       if (this.run) this.run.syn++;
     }
-    if (v.p === me.id && me.sheet.uniq.has('bond')) this.emit({ t: 'heal', p: me.id, k: 0.03 });
+    if (v.p === me.id && me.sheet.uniq.has('bond')) this.emit({ t: 'heal', p: me.id, k: 0.06 });
   }
 
   // ------------------------------------------------------------------ loot and progress
@@ -1462,7 +1564,7 @@ export class Game {
     const cls = this.save.cls,
       eq = this.char.eq,
       lvl = Math.max(1, Math.round((this.host.level + this.char.lvl) / 2)),
-      k = 0.1 + luck + styleOf(this.me.style) * 0.12 + this.tier * 0.5 + ++this.pity * 0.03 + (this.heroes.size - 1) * 0.15,
+      k = luck + styleOf(this.me.style) * 0.05 + this.tier * 0.3 + (this.heroes.size - 1) * 0.05,
       opts: RollOpts = {
         cls,
         slots: this.wanted(),
@@ -1471,12 +1573,13 @@ export class Game {
         ...o,
       };
     let it = rollItem(lvl, k, opts);
+    // Another go at something useful, but never at something rarer
+    opts.minRar = opts.maxRar = it.rar;
     for (let i = 0; i < 4; i++) {
       const w = eq[it.slot];
       if (!w || it.uniq || it.set || (it.pow && it.pow.id !== w.pow?.id) || score(it) > score(w)) break;
       it = rollItem(lvl, k, opts);
     }
-    if (it.rar >= 4) this.pity = 0;
     return it;
   }
   /** Empty slots come first, then the ones with the weakest or oldest gear. */
@@ -1498,6 +1601,21 @@ export class Game {
       set: id,
       slot: pick(left.length ? left : SETS[id].slots),
     });
+  }
+  /**
+   * The one thing a boss leaves behind. Each win without a legendary makes the next one likelier, so a hero sees about
+   * two on the way through all ten lands. The boss's own comes first.
+   */
+  private prize(id: Land) {
+    const s = this.save,
+      dry = s.dry ?? 0;
+    s.dry = dry + 1;
+    if (Math.random() < 0.05 + dry * 0.03 + this.tier * 0.04) {
+      s.dry = 0;
+      const own = (Object.keys(UNIQUE) as Unique[]).find((u) => UNIQUE[u].boss === id);
+      return this.roll(own && !this.owned().has(own) ? { uniq: own } : { minRar: 4, boss: id, slots: undefined });
+    }
+    return Math.random() < 0.4 + this.tier * 0.1 ? this.setPiece() : this.roll({ minRar: 2, maxRar: 3 });
   }
   private good(tier: 0 | 1 | 2, at: THREE.Vector3, n = 1, up = 1) {
     const haul = HAUL[this.map.def.id as Land];
@@ -1522,19 +1640,7 @@ export class Game {
     if (boss) {
       this.good(2, p, 1 + this.tier, up);
       for (let i = 0; i < 3; i++) this.good(1, p, 1, up);
-      l.drop('item', p, 1, this.setPiece(), c, up);
-      // the boss has one legendary of its own, and gives it up more easily while the hero lacks it
-      const own = (Object.keys(UNIQUE) as Unique[]).find((u) => UNIQUE[u].boss === id);
-      l.drop(
-        'item',
-        p,
-        1,
-        own && Math.random() < (this.owned().has(own) ? 0.05 : 0.35 + this.tier * 0.1)
-          ? this.roll({ uniq: own })
-          : this.roll({ minRar: 2, boss: id }, 1),
-        c,
-        up,
-      );
+      l.drop('item', p, 1, this.prize(id), c, up);
     } else {
       if (Math.random() < 0.08 * Math.min(L, 4) * more) this.good(0, p);
       if (Math.random() < (e.affix ? 0.2 : e.kind === 'gold' ? 1 : 0.008) * more) this.good(1, p);
@@ -1542,8 +1648,7 @@ export class Game {
       const first = FIRST_FINDS[this.save.kills],
         gift = first && !this.char.eq[first] ? first : null;
       if (gift) l.drop('item', p, 1, this.roll({ slot: gift, minRar: 0 }), c);
-      else if (Math.random() < (e.affix ? 0.12 : e.kind === 'gold' ? 0.25 : 0.0035 * L))
-        l.drop('item', p, 1, this.roll({}, e.affix ? 0.6 : 0), c);
+      else if (Math.random() < (e.affix ? 0.045 : e.kind === 'gold' ? 0.15 : 0)) l.drop('item', p, 1, this.roll({}, e.affix ? 0.8 : 0), c);
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
   }
@@ -1570,9 +1675,9 @@ export class Game {
         this.snd.play('coin', 0.4, 0.8 + i * 0.05);
       });
     for (let i = 0; i < 3; i++) this.combat.later(0.4 + i * 0.12, () => this.good(i ? 0 : 1, at, i ? 2 : 1, 1.3));
-    if (this.won || Math.random() < 0.6)
+    if (this.won || Math.random() < 0.3)
       this.combat.later(0.9, () => {
-        this.loot.drop('item', at, 1, this.roll({ minRar: this.won ? 2 : 1 }, 1), c, 1.35);
+        this.loot.drop('item', at, 1, this.roll({ maxRar: 3 }, this.won ? 0.8 : 0.4), c, 1.35);
         this.snd.play('mat', 0.8, 1.2);
       });
   }
@@ -1583,6 +1688,7 @@ export class Game {
     while (c.xp >= xpNeed(c.lvl)) {
       c.xp -= xpNeed(c.lvl);
       c.lvl++;
+      growLegends(c);
       this.recalc(true);
       const p = this.me.pos;
       this.snd.play('level');
@@ -1591,7 +1697,7 @@ export class Game {
       if (fresh.length)
         this.combat.later(1.6, () =>
           this.onEvent('say', {
-            t: `Ny evne hos runemesteren: ${fresh.map((a) => a.name).join(' og ')}`,
+            t: `New ability at the runemaster: ${fresh.map((a) => a.name).join(' and ')}`,
             c: '#ffe08a',
           }),
         );
@@ -1629,7 +1735,7 @@ export class Game {
         const v = sellPrice(it);
         s.gold += v;
         this.onEvent('toast', {
-          t: `Sekken er full. ${it.name} ble solgt for ${v} gull.`,
+          t: `Your bag is full. ${it.name} sold for ${v} gold.`,
           c: '#ff8a7a',
         });
       } else s.bag.push(it);
@@ -1642,7 +1748,7 @@ export class Game {
         this.onEvent('offer', this.offer);
       }
     } else if (k === 'coin') {
-      if (this.me.sheet.uniq.has('andvare')) this.healMe(this.me.max * 0.006, true);
+      powerCoin(this, this.me);
       const v = Math.max(1, Math.round(n * (1 + this.me.sheet.s.gold / 100) * (1 + styleOf(this.me.style) * 0.08)));
       s.gold += v;
       if (r) r.gold += v;
@@ -1763,7 +1869,7 @@ export class Game {
         const a = taughtBy(s.cls, i);
         if (a.length)
           this.onEvent('say', {
-            t: `${this.map.def.bossName} har lært deg noe: ${a.map((q) => q.name).join(' og ')}. Snakk med runemesteren.`,
+            t: `${this.map.def.bossName} taught you something: ${a.map((q) => q.name).join(' and ')}. Talk to the runemaster.`,
             c: '#ffe08a',
           });
       }
@@ -1780,7 +1886,7 @@ export class Game {
       s.gold += bonus;
       r.gold += bonus;
       if (g === 'S') {
-        const it = this.roll({ minRar: 2 }, 2);
+        const it = this.roll({ minRar: 2, maxRar: 3 });
         it.isNew = true;
         if (s.bag.length < BAG) s.bag.push(it);
         r.found.push(it);
@@ -1800,14 +1906,15 @@ export class Game {
   hurtHero(h: Hero, dmg: number, x: number, z: number, kb: number, z0: Haz): boolean {
     if (!h.mine || !h.alive || this.mode !== 'run' || dmg <= 0 || this.host.phase === 'won' || this.won || this.cine.on) return false;
     const pool = z0.k === 'pool' || z0.k === 'gaze';
-    if (h.actId === 'dash' || h.inv > 0) {
+    if (z0.sure) dmg = h.max * z0.sure;
+    else if (h.actId === 'dash' || h.inv > 0) {
       if (h.actId === 'dash' && !pool && h.t < 0.26 && h.guard !== 0.99) {
         h.guard = 0.99;
         this.perfect(h);
       }
       return false;
     }
-    if (h.buff.parry > 0 && !pool) {
+    if (h.buff.parry > 0 && !pool && !z0.sure) {
       h.buff.parry = 0;
       h.inv = 0.7;
       this.emit({
@@ -1825,8 +1932,10 @@ export class Game {
     }
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
-    let d = Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * rnd(0.9, 1.1));
-    if (h.guard === 0) return false;
+    let d = z0.sure
+      ? dmg
+      : Math.max(1, dmg * (soak / (soak + h.sheet.s.armor)) * h.guard * (h.buff.ragna > 0 ? 0.5 : 1) * powerGuard(h) * rnd(0.9, 1.1));
+    if (h.guard === 0 && !z0.sure) return false;
     if (h.shield > 0) {
       const a = Math.min(h.shield, d);
       h.shield -= a;
@@ -1877,29 +1986,20 @@ export class Game {
     if (S.uniq.has('thorn') && !pool)
       this.combat.later(0.05, () => {
         this.fx.disc(DISC.WAVE, h.pos, 2.8, 0.4, new THREE.Color(1.4, 2.6, 0.6));
-        this.combat.blast(h, h.pos.x, h.pos.z, 2.8, {
-          mul: 1.4,
+        this.combat.blast(h, h.pos.x, h.pos.z, 3.2, {
+          mul: 5,
           el: 'phys',
           kb: 7,
           power: true,
           quiet: true,
         });
       });
-    if (S.uniq.has('spore'))
-      this.combat.zone(h, 'poison', h.pos.x, h.pos.z, 2.4, 3, 0.5, {
-        mul: 0.35,
-        el: 'arcane',
-        kb: 0,
-        quiet: true,
-        power: true,
-        st: { slow: 0.6 },
-      });
     if (h.hp > 0 && h.hp < h.max * 0.25 && h.standCd <= 0) {
       if (S.t('stand')) {
         h.standCd = 40;
         h.shield = h.max * 0.4;
         this.snd.play('epic');
-        this.pop(h.pos, 'SISTE SKANSE', '#7ac8ff', 1.2);
+        this.pop(h.pos, 'LAST STAND', '#7ac8ff', 1.2);
       }
       if (S.t('escape')) {
         h.standCd = 40;
@@ -1916,10 +2016,11 @@ export class Game {
       h.hp = 0;
       if (S.uniq.has('phoenix') && h.phoenix) {
         h.phoenix = false;
-        h.hp = h.max * 0.5;
+        h.hp = h.max;
         h.inv = 2;
+        powerRise();
         this.snd.play('legend');
-        this.pop(h.pos, 'FØNIKS!', '#ffb03a', 1.6);
+        this.pop(h.pos, 'PHOENIX!', '#ffb03a', 1.6);
         this.combat.boom(h.pos, 4.5, 'fire', 2);
         this.combat.blast(h, h.pos.x, h.pos.z, 4.5, {
           mul: 4,
@@ -1948,26 +2049,14 @@ export class Game {
     powerPerfect(this, h);
     classPerfect(this, h);
     if (S.uniq.has('raven')) {
-      const near = this.enemies
-        .filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8)
-        .sort((a, b) => a.dist(h.pos) - b.dist(h.pos))
-        .slice(0, 6);
-      near.forEach((o, i) =>
-        this.combat.later(0.08 + i * 0.05, () =>
-          this.combat.shot(h, {
-            x: h.pos.x,
-            y: h.pos.y + 1,
-            z: h.pos.z,
-            a: Math.atan2(o.pos.x - h.pos.x, o.pos.z - h.pos.z),
-            sp: 13,
-            r: 0.35,
-            life: 0.8,
-            home: 6,
-            look: 'shard',
-            hit: { mul: 0.9, el: 'arcane', kb: 3, power: true, quiet: true },
-          }),
-        ),
-      );
+      const near = this.enemies.filter((o) => !o.away && !o.dead && o.dist(h.pos) < 8).sort((a, b) => a.dist(h.pos) - b.dist(h.pos));
+      if (near.length)
+        ravens(
+          this,
+          h,
+          Array.from({ length: 6 }, (_, i) => near[i % near.length]),
+          0.9,
+        );
     }
     if (S.t('dance')) this.healMe(h.max * 0.05 * S.t('dance'), true);
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
@@ -1982,7 +2071,7 @@ export class Game {
   // ------------------------------------------------------------------ using things
   use() {
     const n = this.near;
-    if (!n) return;
+    if (!n || this.passage.leaving) return;
     if (n.kind === 'spot') {
       this.snd.play('ui');
       this.onEvent('spot', n.spot!.id);
@@ -1993,7 +2082,7 @@ export class Game {
     if (this.isHost) this.travel('town');
     else {
       this.link?.send({ t: 'home' });
-      this.onEvent('toast', { t: 'Verten tar dere tilbake …', c: '#c9d0d4' });
+      this.onEvent('toast', { t: 'The host is taking you back …', c: '#c9d0d4' });
     }
   }
   private look() {
@@ -2012,10 +2101,10 @@ export class Game {
       if (q)
         n = {
           kind: 'prop',
-          txt: q.kind === 'chest' ? 'Åpne kisten' : 'Løft forbannelsen: farligere bølge, mer loot',
+          txt: q.kind === 'chest' ? 'Open the chest' : 'Lift the curse: a harder wave, more loot',
           id: q.id,
         };
-      else if (this.won) n = { kind: 'home', txt: 'Tilbake til Lyktheim' };
+      else if (this.won) n = { kind: 'home', txt: 'Back to Lanternheim' };
     }
     if (n?.txt !== this.near?.txt || n?.id !== this.near?.id) {
       this.near = n;
@@ -2084,21 +2173,13 @@ export class Game {
     this.clock += real;
     this.link?.begin(real);
     this.input.poll();
-    if (this.pending) {
-      this.pipe.fade = Math.min(1, this.pipe.fade + frame * 6);
-      if (++this.pending.n > 2 && this.pipe.fade >= 1) {
-        const q = this.pending;
-        this.pending = null;
-        this.loadMap(q.id, q.tier, q.re);
-        const b = this.backlog;
-        this.backlog = [];
-        b.forEach((e) => this.apply(e));
-      }
+    if (this.passage.update(frame, real)) {
       this.link?.tick(real);
       return;
     }
+    const going = this.passage.leaving;
     this.pipe.fade = Math.max(0, this.pipe.fade - frame * 1.6);
-    if (this.paused && !this.coop) return;
+    if (this.paused && !this.coop && !going) return;
     let ts = 1;
     if (this.stop > 0) {
       this.stop -= frame;
@@ -2115,12 +2196,12 @@ export class Game {
     if (this.cine.on && this.input.any > 0 && this.cine.age > 0.7) this.cine.stop();
     this.input.any = 0;
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
-    if (this.isHost && this.mode === 'run') this.host.update(dt);
-    this.control.update(dt, locked);
+    if (this.isHost && this.mode === 'run' && !going) this.host.update(dt);
+    if (!me.led) this.control.update(dt, locked || going);
     for (const h of this.heroes.values()) h.update(dt);
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
-      if (!e.dead) {
+      if (!e.dead && !going) {
         this.host.source = e;
         e.update(dt, this.host, this.line.t);
         if (e === this.bossE && this.bossY > 0) {
@@ -2138,7 +2219,7 @@ export class Game {
       }
     this.combat.update(dt);
     this.crescents(dt);
-    this.haz.update(dt);
+    if (!going) this.haz.update(dt);
     // A job that ends may start another, so the new ones are gathered on the side.
     const jobs = this.jobs;
     this.jobs = [];
@@ -2168,7 +2249,7 @@ export class Game {
       store(this.save);
     }
     this.passives(dt);
-    this.look();
+    if (!going) this.look();
     this.light();
     if (this.ring?.manual) {
       const u = this.ring.m.material.uniforms,
@@ -2194,6 +2275,7 @@ export class Game {
     }
     this.pops = this.pops.filter((p) => p.t < p.life);
     this.camera(frame, real);
+    this.passage.aim();
     this.link?.tick(real);
   }
   private passives(dt: number) {
@@ -2205,11 +2287,11 @@ export class Game {
     }
     powerTick(this, me, dt);
     classTick(this, me, dt);
-    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 4) this.healMe(me.max * 0.02 * dt, true);
+    if (me.alive && me.sheet.uniq.has('troll') && me.hurtT > 2) this.healMe(me.max * 0.04 * dt, true);
     if (me.alive && me.sheet.uniq.has('eye') && (this.eyeT -= dt) <= 0) {
       const e = this.enemies.filter((o) => !o.away && o.dist(me.pos) < 9).sort((a, b) => a.dist(me.pos) - b.dist(me.pos))[0];
       if (e) {
-        this.eyeT = 3;
+        this.eyeT = 2;
         const a = Math.atan2(e.pos.x - me.pos.x, e.pos.z - me.pos.z),
           l = this.fx.laser(new THREE.Color(3, 0.4, 0.9), 0.26);
         let t = 0;
@@ -2223,17 +2305,18 @@ export class Game {
           return false;
         });
         this.combat.line(me, me.pos.x, me.pos.z, a, 10, 0.4, {
-          mul: 1.3,
+          mul: 2.5,
           el: 'arcane',
           kb: 3,
           power: true,
+          quiet: true,
         });
         this.snd.play('beam', 0.5, 1.4);
       }
     }
     // A friend standing close lifts the fallen
     if (!me.alive && this.coop) {
-      const by = [...this.heroes.values()].find((h) => h !== me && h.alive && h.pos.distanceTo(me.pos) < 1.9);
+      const by = [...this.heroes.values()].find((h) => h !== me && h.alive && !h.away && h.pos.distanceTo(me.pos) < 1.9);
       me.revive = by ? me.revive + dt / 2.6 : Math.max(0, me.revive - dt * 0.4);
       if (me.revive >= 1) {
         me.hp = Math.round(me.max * 0.45);
@@ -2317,7 +2400,7 @@ export class Game {
         if (n < MAX_FEET && r > 0 && up < 1.5 && Math.hypot(p.x - t.x, p.z - t.z) < 16)
           T[n++].set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y), p.z, r * (1 - up * 0.4));
       };
-    for (const h of this.heroes.values()) if (h.alive) foot(h.pos, 0.85, h.model.lift);
+    for (const h of this.heroes.values()) if (h.alive && !h.away) foot(h.pos, 0.85, h.model.lift);
     for (const e of this.enemies) if (!e.hidden) foot(e.pos, e.r * 1.8, e.y);
     for (const p of this.life?.feet() ?? []) foot(p, 0.8);
     for (; n < MAX_FEET; n++) T[n].w = 0;
@@ -2399,7 +2482,14 @@ export class Game {
     this.remoteLeft = w[0];
   }
   readHeroes(s: HeroSnap[], at: number) {
-    for (const q of s) if (q[0] !== this.me.id) this.heroes.get(q[0])?.read(q, at, this.line);
+    for (const q of s) {
+      const h = this.heroes.get(q[0]);
+      if (!h || h === this.me) continue;
+      h.read(q, at, this.line);
+      // The host sees them, so their arrival must have been before our time
+      if (h.away && !(q[8] & 16) && !this.busy && this.passage.since > 2)
+        this.apply({ t: 'here', p: h.id, x: q[1], z: q[2], n: this.trip });
+    }
   }
   readEnemies(s: number[][], at: number) {
     for (const a of s) this.enemies.find((e) => e.id === a[0])?.unpack(a, at);
@@ -2414,7 +2504,7 @@ export class Game {
   get hold(): { x: number; z: number; in: boolean; me: boolean } | null {
     const z = this.map.def.journey?.zones[this.quest.i];
     if (this.mode !== 'run' || z?.goal !== 'hold' || this.quest.s !== 'do' || this.bossE || this.won) return null;
-    const at = (h: Hero) => h.alive && Math.hypot(h.pos.x - z.x, h.pos.z - z.z) < HOLD_R;
+    const at = (h: Hero) => h.alive && !h.away && Math.hypot(h.pos.x - z.x, h.pos.z - z.z) < HOLD_R;
     return { x: z.x, z: z.z, in: [...this.heroes.values()].some(at), me: at(this.me) };
   }
   get nests() {
@@ -2430,7 +2520,7 @@ const TINT = (h: string): [number, number, number] => {
   const c = new THREE.Color(h);
   return [0.4 + c.r * 2.8, 0.4 + c.g * 2.8, 0.4 + c.b * 2.8];
 };
-const TIER_NAME = (t: number) => ['', 'Mareritt', 'Pinsel', 'Avgrunn', 'Avgrunn II', 'Avgrunn III'][t] ?? '';
+const TIER_NAME = (t: number) => ['', 'Nightmare', 'Torment', 'Abyss', 'Abyss II', 'Abyss III'][t] ?? '';
 function* dying(h: Hero): Script {
   h.model.play('die', 1, true);
   h.trail = false;

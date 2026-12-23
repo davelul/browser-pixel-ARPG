@@ -1,12 +1,13 @@
+import { perks, trade } from './perks';
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
-import { ABILITIES, spent } from '../game/data';
+import { ABILITIES } from '../game/data';
 import { chargesOf, formCd, formOf, FUSE_REST, FUSE_WINDOW, fuseOf, ultOf } from '../game/spells';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { RARITY, SLOT_NAME, xpNeed, type Item, type Mat } from '../game/items';
+import { RARITY, xpNeed, type Item, type Mat } from '../game/items';
 import { cooldown, STYLE, STYLE_TXT, styleOf } from '../game/stats';
 import type { MapDef } from '../world/maps';
 import { heightAt } from '../world/terrain';
@@ -15,10 +16,13 @@ import { GOAL } from '../world/zones';
 import { Chart, guide } from './chart';
 import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
+import { reveal } from './reveal';
+import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-export const EMOTES = ['Samle dere her!', 'Frys dem, jeg knuser!', 'Hjelp!', 'Bra jobbet!'];
-const FONT = 'Grenze, serif';
+export const EMOTES = ['Gather here!', "Freeze them, I'll shatter!", 'Help!', 'Well done!'];
+/** The typeface of the menus, for text drawn on a canvas. */
+export const UI_FONT = "'Alegreya Sans', 'Segoe UI', sans-serif";
 
 /** Everything drawn on top of the fight. */
 export class Hud {
@@ -32,6 +36,7 @@ export class Hud {
   private bubbles = new Map<Hero, { t: number; txt: string }>();
   private rdy: Record<string, number> = {};
   private chart = new Chart();
+  private way: Wayfinder;
   /** Middle and radius of the round map. */
   private spot = { x: 0, y: 0, r: 0 };
   /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
@@ -39,6 +44,7 @@ export class Hud {
   private blank = false;
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
+    this.way = new Wayfinder(g);
     $('#menuBtn').innerHTML = img('gear');
     $('#bagBtn').innerHTML = img('bag');
     $('#chatBtn').innerHTML = img('chat');
@@ -147,7 +153,7 @@ export class Hud {
     const e = $('#card');
     e.className = d.k;
     e.style.setProperty('--c', d.c);
-    e.innerHTML = `<em>${d.n || (d.k === 'boss' ? 'En skygge våkner' : d.k === 'win' ? 'Lyktene brenner igjen' : 'Oppdrag')}</em><b>${[...d.t].map((ch, i) => `<i style="animation-delay:${i * 0.035}s">${ch === ' ' ? '&nbsp;' : ch}</i>`).join('')}</b><span>${d.s}</span>`;
+    e.innerHTML = `<em>${d.n || (d.k === 'boss' ? 'A shadow awakens' : d.k === 'win' ? 'The lanterns burn again' : 'Mission')}</em><b>${[...d.t].map((ch, i) => `<i style="animation-delay:${i * 0.035}s">${ch === ' ' ? '&nbsp;' : ch}</i>`).join('')}</b><span>${d.s}</span>`;
     void e.offsetWidth;
     e.classList.add('go');
   }
@@ -155,14 +161,14 @@ export class Hud {
     const g = this.g;
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
-      if (w.cursed) this.banner('Forbannet kamp', 'De er mange, og de er sinte', '#ff8a8a');
+      if (w.cursed) this.banner('Cursed fight', 'There are many, and they are angry', '#ff8a8a');
       else if (g.map.def.journey?.zones[g.quest.i]?.goal === 'hunt') {
-        if (w.n === w.of) this.banner('Vokteren kommer', 'Fell den, så er stedet deres', '#ffb84a');
-      } else if (w.of > 1 && w.n > 1) this.banner(`Bølge ${w.n} av ${w.of}`, w.n === w.of ? 'Den siste her' : '');
+        if (w.n === w.of) this.banner('The guardian is coming', 'Defeat it and the place is yours', '#ffb84a');
+      } else if (w.of > 1 && w.n > 1) this.banner(`Wave ${w.n} of ${w.of}`, w.n === w.of ? 'The last one here' : '');
     } else if (e === 'clear') {
       const J = g.map.def.journey!,
         next = J.zones[(d as number) + 1];
-      this.banner('Lykten brenner', next ? `Veien til ${next.name} er åpen` : 'Noe stort rører på seg', '#ffe08a');
+      this.banner('The lantern is lit', next ? `The way to ${next.name} is open` : 'Something big is stirring', '#ffe08a');
     } else if (e === 'zone') {
       const q = d as { i: number; s: string },
         z = g.map.def.journey?.zones[q.i];
@@ -170,12 +176,12 @@ export class Hud {
     } else if (e === 'side') {
       const q = d as { i: number; s: number },
         c = g.map.def.journey!.sides[q.i];
-      this.banner(c.name, q.s ? 'Skatten er din' : 'Noen vokter det som ligger her', q.s ? '#ffe08a' : '#d8a8ff');
-    } else if (e === 'level') this.banner(`Nivå ${d}`, 'Nytt talentpoeng i Lyktheim', '#ffe08a');
+      this.banner(c.name, q.s ? 'The treasure is yours' : 'Someone guards what lies here', q.s ? '#ffe08a' : '#d8a8ff');
+    } else if (e === 'level') this.banner(`Level ${d}`, 'New talent point in Lanternheim', '#ffe08a');
     else if (e === 'streak') {
       const n = d as number;
       if (n >= 4) {
-        $('#streak').innerHTML = `<b>${n}</b> på rad`;
+        $('#streak').innerHTML = `<b>${n}</b> in a row`;
         $('#streak').classList.add('on');
         this.sT = 1.5;
       }
@@ -188,9 +194,14 @@ export class Hud {
     } else if (e === 'loot') {
       const it = d as Item;
       const row = this.feed(
-        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span style="color:${RARITY[it.rar].col}">${esc(it.name)}</span>`,
+        `<img alt="" style="filter:drop-shadow(0 0 3px ${RARITY[it.rar].col})"><span><b style="color:${RARITY[it.rar].col}">${esc(it.name)}</b>${perks(
+          it,
+        )
+          .map((p) => `<small class="${p.deal ? 'deal' : ''}">${p.t}</small>`)
+          .join('')}</span>`,
       );
       this.picture(row, it);
+      reveal(g, it);
       $('#bagBtn').classList.add('new');
     } else if (e === 'offer') {
       const it = d as Item | null,
@@ -198,10 +209,10 @@ export class Hud {
       b.classList.toggle('hide', !it);
       if (it) {
         b.style.setProperty('--c', RARITY[it.rar].col);
-        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b><small>Bedre ${SLOT_NAME[it.slot].toLowerCase()}. Ta på</small></span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
+        b.innerHTML = `<img alt=""><span><b>${esc(it.name)}</b>${trade(it, g.char.eq[it.slot])}</span><kbd>${g.input.mode === 'pad' ? '◀' : keyName(g.input.code('wear'))}</kbd>`;
         this.picture(b, it);
       }
-    } else if (e === 'legend') this.banner('Legendarisk!', 'Se etter den oransje søylen', '#ff9a3a');
+    } else if (e === 'legend') this.banner('Legendary!', 'Look for the orange beam', '#ff9a3a');
     else if (e === 'near') {
       const n = d as { txt: string } | null,
         b = $('#near');
@@ -224,7 +235,7 @@ export class Hud {
     } else if (e === 'boss') {
       $('#boss span').textContent = (d as MapDef).bossName;
       $('#boss').style.setProperty('--c', (d as MapDef).colour);
-    } else if (e === 'win') this.say('Plukk opp det du vil ha. Porten hjem er åpen.', '#ffe08a');
+    } else if (e === 'win') this.say('Pick up what you want. The portal home is open.', '#ffe08a');
     else if (e === 'party') this.last.pt = null;
     else if (e === 'map') {
       $('#say').classList.remove('on');
@@ -273,6 +284,18 @@ export class Hud {
       e.classList.toggle('vuln', !!b && b.vuln > 0);
       if (b) document.querySelectorAll<HTMLElement>('#boss i').forEach((i) => (i.style.transform = `scaleX(${Math.max(0, b.hp / b.max)})`));
     });
+    // the riddle a boss has set, and how long is left of it
+    const tr = b && !g.cine.on ? g.trial : null;
+    this.set('tr', tr ? tr.x : '', () => {
+      $('#boss').classList.toggle('trialing', !!tr);
+      if (tr) $('#boss .trial b').textContent = tr.x;
+    });
+    const left = tr ? Math.max(0, (tr.end - g.time) / tr.d) : 0;
+    this.set('tk', left.toFixed(3) + (left < 0.3), () => {
+      $('#boss .trial i').style.transform = `scaleX(${left})`;
+      $('#boss .trial').classList.toggle('late', left < 0.3);
+    });
+    this.set('fu', b ? String(g.fury) : '', () => ($('#boss em').textContent = b && g.fury ? `Enraged x${g.fury}` : ''));
     // ability bar
     const slot = (a: string, left: number, total: number, n: string) => {
       const e = $(`#acts [data-act=${a}]`),
@@ -347,12 +370,12 @@ export class Hud {
     const mates = [...g.heroes.values()].filter((o) => o !== h);
     this.set(
       'pt',
-      mates.map((o) => `${o.id}${o.name}${Math.round((o.hp / o.max) * 40)}${o.alive}${o.lvl}`).join(),
+      mates.map((o) => `${o.id}${o.name}${Math.round((o.hp / o.max) * 40)}${o.alive}${o.away}${o.lvl}`).join(),
       () =>
         ($('#party').innerHTML = mates
           .map(
             (o) =>
-              `<div class="${o.alive ? '' : 'down'}">${img(CLASS[o.cls].hit)}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
+              `<div class="${o.away ? 'away' : o.alive ? '' : 'down'}">${img(CLASS[o.cls].hit)}<span>${esc(o.name)}<small>${o.lvl}</small></span><i><u style="transform:scaleX(${Math.max(0, o.hp / o.max)})"></u></i></div>`,
           )
           .join('')),
     );
@@ -370,17 +393,17 @@ export class Hud {
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
       z = J.zones[g.quest.i];
-    if (to) return two(z ? z.name : 'Siste kamp', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m igjen` : 'Du er framme');
+    if (to) return two(z ? z.name : 'Final fight', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m to go` : 'You are here');
     if (!z) return '';
     if (z.goal === 'hold') {
-      const n = `${Math.floor(g.prog * 100)} %`;
-      return g.hold?.in ? two('Hold ut i ringen', `Flammen vokser, ${n}`) : two('Stå i ringen', `Flammen synker, ${n}`);
+      const n = `${Math.floor(g.prog * 100)}%`;
+      return g.hold?.in ? two('Hold out in the ring', `The flame grows, ${n}`) : two('Stand in the ring', `The flame fades, ${n}`);
     }
-    if (z.goal === 'nests' && g.nests) return two('Ødelegg reirene', `${g.nests} igjen`);
-    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lokk fram vokteren' : 'Fell vokteren', `${g.left} igjen`);
+    if (z.goal === 'nests' && g.nests) return two('Destroy the nests', `${g.nests} left`);
+    if (z.goal === 'hunt') return two(g.wave < z.n ? 'Lure out the guardian' : 'Defeat the guardian', `${g.left} left`);
     return two(
-      z.goal === 'waves' ? `Bølge ${Math.max(1, g.wave)} av ${z.n}` : 'Rydd opp',
-      g.left ? `${g.left} igjen` : 'Neste bølge samler seg',
+      z.goal === 'waves' ? `Wave ${Math.max(1, g.wave)} of ${z.n}` : 'Clear them out',
+      g.left ? `${g.left} left` : 'The next wave is gathering',
     );
   }
 
@@ -391,7 +414,7 @@ export class Hud {
       r = Math.min(devicePixelRatio || 1, 2);
     let s = this.stamps.get(key);
     if (!s) {
-      const font = `600 ${px}px ${FONT}`,
+      const font = `800 ${px}px ${UI_FONT}`,
         line = Math.max(3, px * 0.2),
         c = (s = document.createElement('canvas')).getContext('2d')!;
       this.x.font = font;
@@ -421,6 +444,7 @@ export class Hud {
       g = this.g,
       P = g.pipe,
       q = this.tmp;
+    if (g.mode !== 'town' || g.cine.on) this.way.hide();
     if (!this.blank) x.clearRect(0, 0, innerWidth, innerHeight);
     this.blank = g.mode === 'title';
     if (this.blank) return;
@@ -458,7 +482,7 @@ export class Hud {
         put(p.x, p.y + 0.75, p.z);
         const up = g.better(d.it),
           t = d.it.name;
-        x.font = `600 ${Math.round(S * 0.74)}px ${FONT}`;
+        x.font = `800 ${Math.round(S * 0.74)}px ${UI_FONT}`;
         const w = x.measureText(t).width + 12;
         x.fillStyle = '#0a0d12c8';
         x.fillRect(q.x - w / 2, q.y - S * 0.5, w, S);
@@ -480,7 +504,7 @@ export class Hud {
       if (g.coop)
         for (const h of g.heroes.values()) {
           put(h.pos.x, h.pos.y + 2.05 + h.model.lift, h.pos.z);
-          if (h !== g.me) this.text(h.name, q.x, q.y, S * 0.8, h.alive ? '#e8f4d8' : '#ff8a7a');
+          if (h !== g.me && !h.away) this.text(h.name, q.x, q.y, S * 0.8, h.alive ? '#e8f4d8' : '#ff8a7a');
           if (!h.alive && h.revive > 0) {
             x.lineWidth = 5;
             x.strokeStyle = '#0a0a0e';
@@ -501,7 +525,7 @@ export class Hud {
           continue;
         }
         put(h.pos.x, h.pos.y + 2.6, h.pos.z);
-        x.font = `600 ${Math.round(S * 0.85)}px ${FONT}`;
+        x.font = `800 ${Math.round(S * 0.85)}px ${UI_FONT}`;
         const w = x.measureText(b.txt).width + 18;
         x.fillStyle = '#f4ecd8';
         x.fillRect(q.x - w / 2, q.y - S * 0.7, w, S * 1.35);
@@ -523,7 +547,7 @@ export class Hud {
           this.chart.draw(x, g, this.spot.x, this.spot.y, this.spot.r);
         }
       } else {
-        this.signs(S);
+        this.way.draw(x, S, this.spot, (t, a, b, z, c) => this.text(t, a, b, z, c), dt);
         this.barks(S);
       }
     }
@@ -535,54 +559,6 @@ export class Hud {
     }
     x.globalAlpha = 1;
   }
-  /** Names over the people and places in town, and a mark where something is waiting for you. */
-  private signs(S: number) {
-    const g = this.g,
-      x = this.x,
-      q = this.tmp,
-      W = innerWidth,
-      H = innerHeight,
-      c = g.char,
-      free = c.lvl - 1 - spent(g.save.cls, c.talents),
-      hop = Math.abs(Math.sin(performance.now() / 260)) * 6;
-    for (const s of SPOTS) {
-      const at = s.npc ?? s,
-        first = s.id === 'portal' && !g.save.unlocked && g.near?.spot !== s,
-        mark = first || (s.id === 'mentor' && free > 0);
-      g.pipe.toScreen({ x: at.x, y: s.id === 'portal' ? 5.4 : s.id === 'mirror' ? 3.6 : 2.7, z: at.z } as never, q);
-      const near = g.near?.spot === s,
-        out = q.x < 40 || q.x > W - 40 || q.y < 40 || q.y > H - 40;
-      if (!out) {
-        this.text(s.name, q.x, q.y, S * (near ? 1 : 0.82), near ? '#ffe08a' : '#f4ecd8');
-        if (near || Math.hypot(at.x - g.me.pos.x, at.z - g.me.pos.z) < 6) this.text(s.sub, q.x, q.y + S * 0.72, S * 0.62, '#d8c8a0');
-        if (mark) this.text('!', q.x, q.y - S * 1.1 - hop, S * 1.7, '#ffd86a');
-      } else if (first) {
-        const cx = W / 2,
-          cy = H / 2,
-          a = Math.atan2(q.y - cy, q.x - cx),
-          k = Math.min((W / 2 - 60) / Math.abs(Math.cos(a) || 1e-3), (H / 2 - 70) / Math.abs(Math.sin(a) || 1e-3)) - hop,
-          X = cx + Math.cos(a) * k,
-          Y = cy + Math.sin(a) * k;
-        x.save();
-        x.translate(X, Y);
-        x.rotate(a);
-        for (const [col, m] of [
-          ['#08070b', 1.35],
-          ['#ffd86a', 1],
-        ] as const) {
-          x.fillStyle = col;
-          x.beginPath();
-          x.moveTo(S * 0.9 * m, 0);
-          x.lineTo(-S * 0.5 * m, S * 0.75 * m);
-          x.lineTo(-S * 0.2 * m, 0);
-          x.lineTo(-S * 0.5 * m, -S * 0.75 * m);
-          x.fill();
-        }
-        x.restore();
-        this.text(s.name, X + (X < cx ? S * 3 : -S * 3), Y + S * 1.5, S * 0.85, '#ffe08a');
-      }
-    }
-  }
   /** What the townspeople say as you pass. */
   private barks(S: number) {
     const x = this.x,
@@ -591,9 +567,10 @@ export class Hud {
       // keepers have their name overhead, so the words go above it
       const named = SPOTS.some((s) => s.npc?.x === b.at.x && s.npc.z === b.at.z);
       this.g.pipe.toScreen({ x: b.at.x, y: b.at.y + (named ? 2.7 : 2.2), z: b.at.z } as never, q);
-      if (named) q.y -= S * 1.5;
+      if (named) q.y -= S * 3.4;
+      else if (this.way.signsAt.some((s) => Math.abs(s.x - q.x) < S * 7 && Math.abs(s.y - q.y) < S * 2.2)) continue;
       x.globalAlpha = Math.min(1, b.t * 4, (3.4 - b.t) * 8);
-      x.font = `600 ${Math.round(S * 0.8)}px ${FONT}`;
+      x.font = `800 ${Math.round(S * 0.8)}px ${UI_FONT}`;
       const w = x.measureText(b.txt).width + 20,
         X = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, q.x)),
         Y = q.y;
@@ -608,7 +585,6 @@ export class Hud {
     }
     x.globalAlpha = 1;
   }
-  /** Point to friends, bosses and the last few enemies outside the view. */
   /** What to do here, written on the thing itself: a meter over the lantern, a mark over every nest. */
   private goal(S: number) {
     const g = this.g,
@@ -650,7 +626,7 @@ export class Hud {
       }
       this.text(`${Math.floor(g.prog * 100)}`, q.x, Y, S * 0.95, '#fff4d8');
       if (!h.me) {
-        if (!h.in) this.text('Stå i ringen', q.x, Y - r - S * 0.95, S * (1 + 0.06 * Math.sin(t * 6)), '#ffd86a');
+        if (!h.in) this.text('Stand in the ring', q.x, Y - r - S * 0.95, S * (1 + 0.06 * Math.sin(t * 6)), '#ffd86a');
         // and a mark on the ground inside the ring, on the side the hero comes from
         const p = g.me.pos,
           L = Math.hypot(p.x - h.x, p.z - h.z) || 1,
@@ -698,7 +674,7 @@ export class Hud {
         x.fill();
         x.restore();
       };
-    for (const h of g.heroes.values()) if (h !== g.me) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
+    for (const h of g.heroes.values()) if (h !== g.me && !h.away) mark(h.pos.x, h.pos.z, h.pos.y + 1, h.alive ? '#8af06a' : '#ff5a4a');
     if (g.hold && !g.hold.me) mark(g.hold.x, g.hold.z, 2, '#ffd86a');
     if (g.bossE) mark(g.bossE.pos.x, g.bossE.pos.z, 1.5, '#ffb84a');
     else if (g.nests) {

@@ -1,11 +1,11 @@
 import type { Haz, HazCol } from '../combat/hazards';
 import { clamp, pick, rnd } from '../engine/util';
-import { adds, crawl, solved, spot, summon, under } from './bosses';
+import { adds, crawl, spot, summon, trial, under, type Riddle } from './bosses';
 import { aim, chase, D, ENEMIES, lob, type Arena, type Brain, type Enemy, type HeroRef } from './enemy';
 
 /**
  * The bosses of maps 6 to 10. Every heavy blow warns for at least 0.6 seconds.
- * At 75, 50 and 25 % health each one raises a shield that only its riddle takes down.
+ * At 75, 50 and 25 % health each one guards himself and sets a riddle against the clock, see trial().
  */
 
 const cone = (e: Enemy, w: Arena, d: number, r: number, arc: number, c: HazCol, m = 1, a = e.face, o: Partial<Haz> = {}) =>
@@ -93,7 +93,18 @@ const home = function* (e: Enemy, d = 0.5): Brain {
 
 // ------------------------------------------------------------------ 6. The Rime Giant and his winter
 function* jotun(e: Enemy, w: Arena): Brain {
-  if (e.due) return void (yield* winter(e, w));
+  if (e.due)
+    return void (yield* trial(
+      e,
+      w,
+      30 + e.phase * 2,
+      'Light every brazier and keep them burning',
+      'The ice melts off him!',
+      'The last flame dies!',
+      'ice',
+      winter(e, w),
+      () => w.dropProps('fyrfat'),
+    ));
   const h = e.target(w);
   if (!h) return void (yield 0.4);
   const p = e.phase,
@@ -155,9 +166,8 @@ function* jotun(e: Enemy, w: Arena): Brain {
   }
 }
 /** Light every brazier and keep them burning. Only firelight shelters from the blizzard. */
-function* winter(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Fimbulvinteren kommer! Slå på fyrfatene, og søk ly ved ilden når stormen slår.', '#a8e0ff');
+function* winter(e: Enemy, w: Arena): Riddle {
+  w.say('The great winter comes! Strike the braziers to light them, and shelter by the fire when the storm hits.', '#a8e0ff');
   w.sound('roar', 1, 0.5);
   yield* home(e);
   const n = 3 + (w.n > 2 ? 1 : 0),
@@ -222,14 +232,24 @@ function* winter(e: Enemy, w: Arena): Brain {
   w.cancel(e.id);
   w.sound('steam', 1);
   yield 0.6;
-  w.dropProps('fyrfat');
-  solved(e, w, 7.5, 'Isen smelter av ham!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 7. The Kraken never leaves its pool
 function* kraken(e: Enemy, w: Arena): Brain {
   e.halt();
-  if (e.due) return void (yield* flood(e, w));
+  if (e.due)
+    return void (yield* trial(
+      e,
+      w,
+      26,
+      'Cut down every arm before the flood',
+      'It sinks back, bleeding!',
+      'The flood takes you!',
+      'sea',
+      flood(e, w),
+      () => w.enemies.forEach((o) => o.kind === 'arm' && (o.hp = 0)),
+    ));
   const h = e.target(w);
   if (!h) return void (yield 0.4);
   const p = e.phase,
@@ -294,58 +314,28 @@ function* kraken(e: Enemy, w: Arena): Brain {
     yield 0.8;
   }
 }
-/** It sinks, and its arms rise around you. Cut them all down before the flood. */
-function* flood(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Den synker! Hogg ned alle armene før flodbølgen kommer.', '#5ae8d0');
+/** Its arms rise around you. Cut them all down before the flood. */
+function* flood(e: Enemy, w: Arena): Riddle {
+  w.say('Its arms rise around you! Cut them all down before the flood.', '#5ae8d0');
   w.sound('roar', 1, 0.4);
-  e.act('down', 0.01);
+  e.act('roar', 0.6);
   yield 0.8;
-  e.hidden = true;
-  e.ghost = 1;
-  for (;;) {
-    const n = 3 + w.n + (e.phase > 1 ? 1 : 0),
-      a0 = rnd(6.28),
-      ids = Array.from({ length: n }, (_, i) => {
-        const s = spot(w, a0 + (i / n) * 6.283, 6.5 + (i % 2) * 2.6);
-        return w.spawn('arm', s.x, s.z, { drop: false }).id;
-      }),
-      left = () => w.enemies.filter((o) => ids.includes(o.id) && !o.dead).length;
-    let t = 26 - e.phase * 2,
-      told = false;
-    while (left() && t > 0) {
-      t -= e.dt;
-      if (!told && t < 7) {
-        told = true;
-        w.say('Vannet stiger …', '#ffb84a');
-        w.sound('rumble', 1, 0.5);
-      }
-      yield;
-    }
-    if (!left()) break;
-    w.cast({
-      k: 'gale',
-      src: e.id,
-      x: 0,
-      z: 0,
-      r: w.map.R + 1,
-      d: 1.6,
-      dmg: e.dmg * 2.1,
-      c: 'sea',
-      kb: 16,
-      safe: [],
+  const n = 3 + w.n + (e.phase > 1 ? 1 : 0),
+    a0 = rnd(6.28),
+    ids = Array.from({ length: n }, (_, i) => {
+      const s = spot(w, a0 + (i / n) * 6.283, 6.5 + (i % 2) * 2.6);
+      return w.spawn('arm', s.x, s.z, { drop: false }).id;
     });
-    yield 1.7;
-    for (const o of w.enemies) if (ids.includes(o.id)) o.hp = 0;
-    e.hp = Math.min(e.max * (0.75 - e.phase * 0.25 + 0.05), e.hp + e.max * 0.04);
-    w.say('Flodbølgen tok dere. Armene kommer igjen.', '#ff8a7a');
-    yield 1.6;
+  let spit = 2.5;
+  while (w.enemies.some((o) => ids.includes(o.id) && !o.dead)) {
+    if ((spit -= e.dt) <= 0) {
+      spit = 3 - e.phase * 0.4;
+      const h = pick(w.heroes);
+      if (h) lob(e, w, h.pos.x + h.vel.x * 0.5, h.pos.z + h.vel.z * 0.5, 1.1, 1.5, { c: 'sea' }, 0.75);
+    }
+    yield;
   }
-  e.hidden = false;
-  e.ghost = 0;
-  e.act('up', 0.01);
-  yield 0.5;
-  solved(e, w, 7.5, 'Krakenen flyter opp, lam og armløs!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 8. The Sand Worm follows footsteps
@@ -377,7 +367,18 @@ const dig = function* (e: Enemy, w: Arena): Brain {
   e.ghost = 1;
 };
 function* orm(e: Enemy, w: Arena): Brain {
-  if (e.due) return void (yield* powder(e, w));
+  if (e.due)
+    return void (yield* trial(
+      e,
+      w,
+      e.phase > 0 ? 36 : 28,
+      'Lure the wyrm up under the powder kegs',
+      'The powder tears its armor open!',
+      'The wyrm brings the roof down!',
+      'sand',
+      powder(e, w),
+      () => w.dropProps('krutt'),
+    ));
   const h = e.target(w);
   if (!h) return void (yield 0.4);
   const p = e.phase,
@@ -431,11 +432,12 @@ function* orm(e: Enemy, w: Arena): Brain {
   }
 }
 /** Lure it up beneath the powder kegs. */
-function* powder(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
+function* powder(e: Enemy, w: Arena): Riddle {
   const need = e.phase > 0 ? 2 : 1;
   w.say(
-    need > 1 ? 'Ormen følger skrittene. Lokk den opp under to kruttønner!' : 'Ormen følger skrittene. Lokk den opp under en kruttønne!',
+    need > 1
+      ? 'The wyrm follows your steps. Lure it up under two powder kegs!'
+      : 'The wyrm follows your steps. Lure it up under a powder keg!',
     '#ffd06a',
   );
   let left = need;
@@ -467,17 +469,17 @@ function* powder(e: Enemy, w: Arena): Brain {
       left--;
       e.act('stun');
       if (left > 0) {
-        w.say('En til!', '#ffb84a');
+        w.say('One more!', '#ffb84a');
         yield 1.1;
         yield* dig(e, w);
       }
     } else {
-      yield 0.45;
+      // It lies in the open for a moment, so there is something to hit
+      yield 1.3;
       yield* dig(e, w);
     }
   }
-  w.dropProps('krutt');
-  solved(e, w, 7.5, 'Kruttet rev opp panseret!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 9. The Storm Dragon and the lightning rods
@@ -525,7 +527,18 @@ const swoop = function* (e: Enemy, w: Arena, n: number): Brain {
   e.act('roar', 0.3);
 };
 function* drage(e: Enemy, w: Arena): Brain {
-  if (e.due) return void (yield* rods(e, w));
+  if (e.due)
+    return void (yield* trial(
+      e,
+      w,
+      (w.n > 1 ? 24 : 32) + e.phase * 2,
+      'Stand by each lightning rod until it is charged',
+      'Struck down by its own lightning!',
+      'The sky opens!',
+      'storm',
+      rods(e, w),
+      () => w.dropProps('lynstang'),
+    ));
   const h = e.target(w);
   if (!h) return void (yield 0.4);
   const p = e.phase,
@@ -578,9 +591,8 @@ function* drage(e: Enemy, w: Arena): Brain {
   }
 }
 /** Stand by each rod until it is charged, while lightning hunts you. */
-function* rods(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
-  w.say('Dragen kaller lynet. Stå ved lynstengene til de er ladet!', '#c8b8ff');
+function* rods(e: Enemy, w: Arena): Riddle {
+  w.say('The dragon calls the lightning. Stand by each rod until it is charged!', '#c8b8ff');
   w.sound('roar', 1, 0.7);
   yield* home(e);
   e.act('fly', 0.5);
@@ -638,8 +650,7 @@ function* rods(e: Enemy, w: Arena): Brain {
     });
   }
   yield 0.5;
-  w.dropProps('lynstang');
-  solved(e, w, 7.5, 'Sitt eget lyn slo ham i bakken!');
+  return 6;
 }
 
 // ------------------------------------------------------------------ 10. The Hollow King, keeper of the last light
@@ -655,7 +666,18 @@ const slip = function* (e: Enemy, w: Arena, h: HeroRef, d: number): Brain {
   yield 0.1;
 };
 function* hulkonge(e: Enemy, w: Arena): Brain {
-  if (e.due) return void (yield* mirrors(e, w));
+  if (e.due)
+    return void (yield* trial(
+      e,
+      w,
+      16 + e.phase * 9,
+      'Strike the king with the burning crown',
+      'The crown cracks!',
+      'All his echoes strike at once!',
+      'gold',
+      mirrors(e, w),
+      () => w.enemies.forEach((o) => (o.kind === 'ekko' || o.kind === 'ekte') && (o.hp = 0)),
+    ));
   const h = e.target(w);
   if (!h) return void (yield 0.4);
   const p = e.phase,
@@ -736,10 +758,9 @@ function* hulkonge(e: Enemy, w: Arena): Brain {
   }
 }
 /** He steps into his reflections. Only the true one wears a burning crown. */
-function* mirrors(e: Enemy, w: Arena): Brain {
-  e.shield = 99;
+function* mirrors(e: Enemy, w: Arena): Riddle {
   const need = 1 + e.phase;
-  w.say('Kongen gjemmer seg blant sine ekko. Slå den som bærer en brennende krone!', '#ffd86a');
+  w.say('The King hides among his echoes. Strike the one with the burning crown!', '#ffd86a');
   w.sound('roar', 0.9, 0.6);
   yield* home(e);
   e.act('spin', 0.5);
@@ -804,10 +825,10 @@ function* mirrors(e: Enemy, w: Arena): Brain {
     if (won) {
       done++;
       w.sound('chime', 1, 0.9 + done * 0.2);
-      if (done < need) w.say('Han slapp unna. Finn ham igjen!', '#ffb84a');
+      if (done < need) w.say('He slipped away. Find him again!', '#ffb84a');
       yield 0.7;
     } else {
-      w.say('For sent. Ekkoene slår sammen.', '#ff8a7a');
+      w.say('Too late. The echoes strike as one.', '#ff8a7a');
       yield 0.2;
       for (let i = 0; i < 3; i++) {
         for (const h of w.heroes) blast(e, w, h.pos.x, h.pos.z, 2, 0.85, 'gold', 1.1);
@@ -816,9 +837,7 @@ function* mirrors(e: Enemy, w: Arena): Brain {
       yield 0.8;
     }
   }
-  e.hidden = false;
-  e.ghost = 0;
-  solved(e, w, 8, 'Kronen sprekker!');
+  return 6.5;
 }
 
 /** An arm of the kraken: rooted where it rose, slamming at whoever is closest. */
@@ -857,12 +876,12 @@ function* echo(e: Enemy, w: Arena): Brain {
 }
 
 Object.assign(ENEMIES, {
-  jotun: D('Rimjotunen', 1450, 19, 1.3, 520, 36, 1.35, 4.2, '#9adcff', 'mist', jotun, { boss: true }),
-  kraken: D('Krakenen', 1500, 19, 0, 620, 36, 1.9, 4.0, '#3ac8a8', 'goo', kraken, { boss: true }),
-  orm: D('Sandormen', 1500, 20, 2.8, 720, 38, 1.3, 3.8, '#e0a84a', 'bone', orm, { boss: true }),
-  drage: D('Stormdragen', 1600, 21, 2.4, 840, 40, 1.5, 3.8, '#b0a0ff', 'mist', drage, { boss: true, fly: true }),
-  hulkonge: D('Den Hule Kongen', 1850, 22, 2.7, 1000, 50, 0.95, 3.1, '#ffd06a', 'void', hulkonge, { boss: true }),
-  arm: D('Krakenarm', 120, 17, 0, 4, 0.2, 0.6, 3.0, '#3ac8a8', 'goo', arm),
-  ekko: D('Ekko', 60, 16, 0, 0, 0, 0.7, 2.4, '#6a5a8a', 'void', echo),
-  ekte: D('Ekko', 60, 16, 0, 0, 0, 0.7, 2.4, '#ffd06a', 'void', echo),
+  jotun: D('The Rime Giant', 1450, 19, 1.3, 520, 36, 1.35, 4.2, '#9adcff', 'mist', jotun, { boss: true }),
+  kraken: D('The Kraken', 1500, 19, 0, 620, 36, 1.9, 4.0, '#3ac8a8', 'goo', kraken, { boss: true }),
+  orm: D('The Sand Wyrm', 1500, 20, 2.8, 720, 38, 1.3, 3.8, '#e0a84a', 'bone', orm, { boss: true }),
+  drage: D('The Storm Dragon', 1600, 21, 2.4, 840, 40, 1.5, 3.8, '#b0a0ff', 'mist', drage, { boss: true, fly: true }),
+  hulkonge: D('The Hollow King', 1850, 22, 2.7, 1000, 50, 0.95, 3.1, '#ffd06a', 'void', hulkonge, { boss: true }),
+  arm: D('Kraken Arm', 120, 17, 0, 4, 0.2, 0.6, 3.0, '#3ac8a8', 'goo', arm),
+  ekko: D('Echo', 60, 16, 0, 0, 0, 0.7, 2.4, '#6a5a8a', 'void', echo),
+  ekte: D('Echo', 60, 16, 0, 0, 0, 0.7, 2.4, '#ffd06a', 'void', echo),
 });

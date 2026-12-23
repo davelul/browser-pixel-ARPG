@@ -240,7 +240,7 @@ const finish = (h: Hero, g: Game, n: number, go: (k: number, i: number) => void)
   const p = spend(h, g),
     k = 1 + p * 0.22;
   if (p) {
-    g.pop(h.pos, `${p} KUTT`, '#ff7a9a', 1 + p * 0.07);
+    g.pop(h.pos, `${p} CUTS`, '#ff7a9a', 1 + p * 0.07);
     g.fx.disc(DISC.RAYS, h.pos, 1.6 + p * 0.3, 0.3, col(CRIMSON, 0.4 + p * 0.1));
   }
   go(k, 0);

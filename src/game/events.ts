@@ -81,6 +81,8 @@ export type Ev =
   | { t: 'haz'; h: Haz }
   | { t: 'cancel'; id: number }
   | { t: 'stag'; id: number; d: number }
+  /** A boss sets a riddle: what to do and the seconds left. No seconds means it is over. `n` riddles have been left unsolved. */
+  | { t: 'trial'; x: string; d: number; n: number }
   | { t: 'tick'; id: number; d: number; p: number; k?: number }
   | { t: 'brk'; id: number }
   /** Two elements cast after one another made formula k, at level n. */
@@ -105,7 +107,9 @@ export type Ev =
   /** `n` is how often the team has fallen before, for heroes who joined along the way. */
   | { t: 'lose'; n: number }
   /** `re` means the team is already there, so a hero coming back carries on the same trip. */
-  | { t: 'map'; id: MapId; tier: number; seed: number; re?: boolean }
+  | { t: 'map'; id: MapId; tier: number; trip: number; re?: boolean; up?: number }
+  /** Hero p has finished loading trip n and steps out of the portal at x, z. */
+  | { t: 'here'; p: number; x: number; z: number; n: number }
   /** Stand here, `s` seconds into the trip. Sent to a hero who joins along the way. */
   | { t: 'put'; p: number; x: number; z: number; s: number }
   | { t: 'prop'; id: number; k: PropKind; x: number; z: number; s: number }

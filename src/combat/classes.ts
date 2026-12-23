@@ -83,7 +83,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
     if (h.stab > 0) {
       h.stab = 0;
       k *= 1.5 + t('veilhit') * 0.25;
-      g.pop(h.pos, 'FRA SKYGGENE!', '#d8a0ff', 1.15);
+      g.pop(h.pos, 'FROM THE SHADOWS!', '#d8a0ff', 1.15);
       if (t('nightform')) for (const q in h.cd) h.cd[q] = Math.max(0, h.cd[q] - 1);
     }
     if (hit.back || dx * Math.sin(e.face) + dz * Math.cos(e.face) > 0.35) k *= 1.25 + t('backstab') * 0.2;
@@ -96,7 +96,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
       if (h.rowN >= 4) {
         h.rowN = 0;
         k *= 3;
-        g.pop(e.pos, 'MIDT I BLINKEN!', '#ffd86a', 1.3);
+        g.pop(e.pos, 'MID-DASH!', '#ffd86a', 1.3);
         g.fx.disc(DISC.RAYS, e.pos, 2, 0.35, new THREE.Color(3, 2.1, 0.6));
       }
     }

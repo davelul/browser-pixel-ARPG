@@ -3,19 +3,19 @@ import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
 import { Timeline } from './game/track';
 
-const PROTO = 6,
+const PROTO = 7,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;
 export type NetState = 'off' | 'opening' | 'open' | 'joining' | 'joined' | 'error';
 /** What a guest may tell the referee. Everything else is decided by the host. */
-const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'home']);
+const GUEST = new Set<Ev['t']>(['act', 'hit', 'phit', 'look', 'shout', 'heal', 'ouch', 'down', 'up', 'emote', 'home', 'here']);
 const WHY: Record<string, string> = {
-  'peer-unavailable': 'Fant ikke noe rom med den koden.',
-  network: 'Får ikke kontakt med romtjenesten. Sjekk nettet og prøv igjen.',
-  'server-error': 'Romtjenesten svarer ikke akkurat nå. Prøv igjen om litt.',
-  'browser-incompatible': 'Nettleseren støtter ikke direkte tilkobling.',
-  webrtc: 'Klarte ikke å koble dere direkte sammen. Prøv et annet nett.',
+  'peer-unavailable': 'No room found with that code.',
+  network: "Can't reach the room service. Check your connection and try again.",
+  'server-error': "The room service isn't answering right now. Try again in a moment.",
+  'browser-incompatible': "This browser doesn't support direct connections.",
+  webrtc: "Couldn't connect you directly. Try another network.",
 };
 
 /** One message may hold about 16 kB. PeerJS drops the whole connection over a longer one, so lists are cut well before. */
@@ -180,7 +180,7 @@ export class Net implements Link {
         }
         if (this.state === 'opening') {
           this.close(true);
-          this.set('error', WHY[e.type] ?? 'Klarte ikke å åpne rommet.');
+          this.set('error', WHY[e.type] ?? "Couldn't open the room.");
         }
       });
     } catch {
@@ -212,9 +212,9 @@ export class Net implements Link {
           }
         const why =
           m.v !== PROTO
-            ? 'Dere har ulik versjon av spillet. Last siden på nytt.'
+            ? 'You have different versions of the game. Reload the page.'
             : this.conns.size + 1 >= MAX_PLAYERS
-              ? 'Rommet er fullt.'
+              ? 'The room is full.'
               : '';
         if (why) {
           void c.send({ t: 'full', why } satisfies Msg);
@@ -321,7 +321,7 @@ export class Net implements Link {
   async join(code: string, back = false): Promise<void> {
     code = code.trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) {
-      this.set('error', 'Koden er fire bokstaver.');
+      this.set('error', 'The code is four letters.');
       return;
     }
     this.until = back ? this.now + RETRY : 0;
@@ -340,7 +340,7 @@ export class Net implements Link {
       }
       this.peer = p;
       p.on('error', (e) => {
-        if (this.peer === p && this.state === 'joining') this.failed(WHY[e.type] ?? 'Klarte ikke å koble til.');
+        if (this.peer === p && this.state === 'joining') this.failed(WHY[e.type] ?? "Couldn't connect.");
       });
       p.on('open', () => {
         const c = (this.up = p.connect(PREFIX + code, { reliable: true, serialization: 'json' })),
@@ -367,6 +367,7 @@ export class Net implements Link {
             g.heroes.delete(g.me.id);
             g.me.id = m.p;
             g.heroes.set(m.p, g.me);
+            g.trip = m.map.trip;
             for (const l of m.looks) g.apply(l);
             // In town everybody is already in the right place
             if (m.map.id !== 'town' || g.mode === 'run') g.apply(m.map);
@@ -383,9 +384,9 @@ export class Net implements Link {
           if (this.state === 'joined') {
             // Stay where we are and try to get back in before giving up the trip.
             this.until = this.now + RETRY;
-            this.g.onEvent('toast', { t: 'Mistet kontakten med verten. Kobler til igjen …', c: '#ff8a7a' });
+            this.g.onEvent('toast', { t: 'Lost contact with the host. Reconnecting …', c: '#ff8a7a' });
           }
-          if (this.state !== 'error') this.failed('Mistet kontakten med verten.');
+          if (this.state !== 'error') this.failed('Lost contact with the host.');
         };
         c.on('close', gone);
         c.on('error', gone);
@@ -403,7 +404,7 @@ export class Net implements Link {
       memo.write(null);
     }
     const team = [...this.conns.values()];
-    for (const { c } of team) void c.send({ t: 'full', why: 'Verten lukket rommet.' } satisfies Msg);
+    for (const { c } of team) void c.send({ t: 'full', why: 'The host closed the room.' } satisfies Msg);
     this.conns.clear();
     // Forget the line first, so its closing is not taken for a lost one
     const up = this.up;
