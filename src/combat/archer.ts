@@ -3,6 +3,7 @@ import { angDiff, clamp, damp, part, rnd } from '../engine/util';
 import type { ClipName } from '../entities/anim';
 import type { Enemy } from '../entities/enemy';
 import { DISC, SHAPE } from '../fx/fx';
+import { coat, gust, HUE } from '../fx/flair';
 import { ORB } from '../fx/orbs';
 import { shade } from '../fx/umbra';
 import type { Game } from '../game/game';
@@ -15,8 +16,8 @@ import { beat, chest, col, during, merged, near, on, pillar, sparks, thing, v3, 
 import { weapon } from './weapons';
 
 /** Everything the archer does. The bow wants distance, the traps buy it, and the moon helps with the rest. */
-const GOLD: RGB = [2.8, 1.9, 0.6],
-  MOON: RGB = [1.7, 1.3, 3.2];
+const WIND: RGB = HUE.archer,
+  MOON: RGB = [1.3, 2.2, 3.3];
 const size = (h: Hero, id: string) => wide(h, id) * (h.sheet?.blast ?? 1);
 
 // ------------------------------------------------------------------ the arrow
@@ -59,11 +60,12 @@ const arrow = (g: Game, h: Hero, a: number, hit: Hit, o: Extra = {}) => {
   }
 };
 /** The string lets go: a breath of light by the bow. */
-const loosed = (g: Game, h: Hero, c: RGB = GOLD, k = 1) => {
+const loosed = (g: Game, h: Hero, c: RGB = WIND, k = 1) => {
   const p = h.model.tip;
   g.snd.play('arrow', h.mine ? 0.9 : 0.45, 1.1 / k);
   g.fx.flash(p.clone(), 2 * k, 0.1, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]);
-  g.fx.parts.burst(Math.round(4 * k), p, 2 * k, 1, { life: 0.22, s0: 0.07, s1: 0.02, r: c[0], g: c[1], b: c[2] });
+  if (k > 1.25) gust(g, p.clone().setY(h.pos.y), 0.9 + k * 0.45, new THREE.Color(...c), Math.round(2 + k * 2));
+  g.fx.parts.burst(Math.round(5 * k), p, 2.6 * k, 1, { life: 0.22, s0: 0.07, s1: 0.02, r: c[0], g: c[1], b: c[2] });
 };
 const kick = (h: Hero, v: number) => {
   if (h.mine) h.vel.set(-Math.sin(h.face) * v, 0, -Math.cos(h.face) * v);
@@ -103,7 +105,7 @@ const plain = (name: string): Move =>
       if (t > at && !fired) {
         fired = true;
         const o = { life, pierce: h.sheet?.t('pierce') ? 1 : 0, size: last ? 1.35 : 1 };
-        loosed(g, h, h.buff.storm > 0 ? [1.3, 1.6, 3.6] : GOLD, last ? 1.4 : 1);
+        loosed(g, h, h.buff.storm > 0 ? [1.3, 1.6, 3.6] : WIND, last ? 1.4 : 1);
         kick(h, last ? 3 : 1);
         arrow(g, h, a.f, hit(), o);
         if (last && h.sheet?.t('splitarrow')) for (const s of [-0.19, 0.19]) arrow(g, h, a.f + s, hit(0.65), o);
@@ -121,7 +123,7 @@ const snapfan: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('snap', 1.1);
   yield* until(h, 0.07);
-  loosed(g, h, GOLD, 1.3);
+  loosed(g, h, WIND, 1.3);
   for (let i = -2; i <= 2; i++)
     arrow(
       g,
@@ -144,12 +146,12 @@ const longdraw: Move = function* (h, g, a) {
   const W = weapon(h),
     p = h.model.tip.clone(),
     end = fwd(h, 10).setY(p.y);
-  loosed(g, h, GOLD, 1.5 + a.n * 0.4);
+  loosed(g, h, WIND, 1.5 + a.n * 0.4);
   g.snd.play('thrust', 1, 0.7);
-  g.fx.disc(DISC.RAYS, h.pos, 1.8 + a.n * 0.5, 0.25, col(GOLD, 0.7));
+  g.fx.disc(DISC.RAYS, h.pos, 1.8 + a.n * 0.5, 0.25, col(WIND, 0.7));
   kick(h, 5 + a.n * 1.5);
   // The air stays torn for a moment where it went
-  const la = g.fx.laser(col(GOLD, 0.45 + a.n * 0.1), 0.09 + a.n * 0.05);
+  const la = g.fx.laser(col(WIND, 0.9 + a.n * 0.1), 0.16 + a.n * 0.07);
   la.a.copy(p);
   la.b.copy(end);
   during(
@@ -200,7 +202,7 @@ const fall = (g: Game, x: number, z: number, wait: number, big: number, c: RGB, 
       g,
       T,
       (t) => {
-        const w = 0.07 * big;
+        const w = 0.085 * big;
         g.fx.parts.add({
           x: from.x + d.x * t,
           y: from.y + d.y * t,
@@ -253,21 +255,21 @@ const skyvolley: Move = function* (h, g, a) {
   h.model.play('skyshot', 1.8);
   h.guard = 0.85;
   yield* until(h, 0.2);
-  loosed(g, h, GOLD, 1.6);
+  loosed(g, h, WIND, 1.6);
   const W = weapon(h),
     e = near(g, { x: a.tx, z: a.tz }, 2.5)[0],
     p = e ? e.pos.clone() : on(a.tx, a.tz),
     R = (1.9 + a.n * 0.25) * (h.sheet?.blast ?? 1);
-  for (let i = 0; i < 3; i++) g.fx.parts.burst(2, h.model.tip, 9, 12, { life: 0.3, s0: 0.1, s1: 0.03, r: 2.6, g: 1.8, b: 0.6 });
-  g.fx.disc(DISC.RUNE, p, R, 0.55, col(GOLD, 0.6));
+  for (let i = 0; i < 3; i++) g.fx.parts.burst(2, h.model.tip, 9, 12, { life: 0.3, s0: 0.1, s1: 0.03, r: 0.7, g: 2.7, b: 2.5 });
+  g.fx.disc(DISC.RUNE, p, R, 0.55, col(WIND, 0.6));
   for (let i = 0; i < 9; i++) {
     const b = i * 2.4,
       d = Math.sqrt(i / 9) * R;
-    fall(g, p.x + Math.cos(b) * d, p.z + Math.sin(b) * d, 0.22 + i * 0.025, 1.2, GOLD, () => undefined);
+    fall(g, p.x + Math.cos(b) * d, p.z + Math.sin(b) * d, 0.22 + i * 0.025, 1.2, WIND, () => undefined);
   }
   g.combat.later(0.5, () => {
     g.snd.play('slam', 0.6, 1.4);
-    g.fx.disc(DISC.WAVE, p, R * 1.2, 0.3, col(GOLD, 0.6));
+    gust(g, p, R * 1.5, col(WIND), 10);
     g.combat.blast(h, p.x, p.z, R, hvy(h, a.n, 2.15 * W.mul, { kb: 5, up: 4, stop: 0.08, shake: 6, po: 2.8 }));
   });
   full(h, g, a.n, fwd(h, 1));
@@ -287,10 +289,10 @@ function* draw(h: Hero, g: Game, a: { f: number }, c: RGB, k = 1.3) {
   kick(h, 3.5);
 }
 const skewer: Move = function* (h, g, a) {
-  yield* draw(h, g, a, GOLD, 1.1);
+  yield* draw(h, g, a, WIND, 1.1);
   g.snd.play('thrust', 1, 0.75);
   const p = h.model.tip.clone(),
-    la = g.fx.laser(col(GOLD, 0.9), 0.24);
+    la = g.fx.laser(col(WIND, 1.1), 0.34);
   la.a.copy(p);
   la.b.copy(fwd(h, 11.5).setY(p.y));
   during(
@@ -303,7 +305,7 @@ const skewer: Move = function* (h, g, a) {
   );
   for (let i = 1; i < 5; i++) {
     const q = fwd(h, i * 2.4).setY(p.y);
-    g.combat.later(i * 0.03, () => g.fx.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: 0.55, col: GOLD, life: 0.22 }));
+    g.combat.later(i * 0.03, () => g.fx.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: 0.95, col: WIND, life: 0.26 }));
   }
   arrow(g, h, a.f, pow(h, 'skewer', { kb: 12, po: 3, stop: 0.06, shake: 6 }), { sp: 34, r: 0.55, life: 0.36, pierce: 20, size: 2.4 });
   yield* tail(h, 0.3, 0.5);
@@ -312,7 +314,7 @@ const multishot: Move = function* (h, g, a) {
   cast(h, 'fanshot', a.f, 1.6);
   g.snd.play('bowdraw', h.mine ? 0.4 : 0.2, 1.3);
   yield* until(h, 0.17);
-  loosed(g, h, GOLD, 2);
+  loosed(g, h, WIND, 2);
   kick(h, 5);
   for (let i = 0; i < 9; i++)
     arrow(g, h, a.f + (i - 4) * 0.13, pow(h, 'multishot', { kb: 7, po: 1, stop: 0.02, shake: 2 }), {
@@ -321,6 +323,7 @@ const multishot: Move = function* (h, g, a) {
       plain: i !== 4,
       size: 1.2,
     });
+  gust(g, fwd(h, 1), 3, col(WIND), 8);
   yield* tail(h, 0.28, 0.5);
 };
 const firearrow: Move = function* (h, g, a) {
@@ -384,16 +387,17 @@ const thunderarrow: Move = function* (h, g, a) {
 };
 /** Arrows for a while over one place. */
 const rain = (g: Game, h: Hero, p: THREE.Vector3, R: number, T: number) => {
-  const ring = g.fx.disc(DISC.RUNE, p, R, T + 0.4, col(GOLD, 0.35)),
+  const ring = g.fx.disc(DISC.RUNE, p, R, T + 0.4, col(WIND, 0.35)),
     drop = beat(0.03, () => {
       const a = rnd(6.28),
         d = Math.sqrt(Math.random()) * R;
-      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1.5, GOLD, () => undefined);
+      fall(g, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, 0, 1.5, WIND, () => undefined);
     }),
     bite = beat(
       0.35,
       (n) => {
         if (n % 2 === 0) g.snd.play('arrow', 0.4, 0.8 + rnd(0.4));
+        if (n % 3 === 0) gust(g, p, R * 1.05, col(WIND, 0.8), 5);
         g.combat.blast(h, p.x, p.z, R, pow(h, 'arrowrain', { kb: 0.5, po: 0.7, stop: 0.008, shake: 1.2, st: { slow: 0.6 } }));
       },
       0.3,
@@ -412,8 +416,8 @@ const arrowrain: Move = function* (h, g, a) {
   cast(h, 'skyshot', a.f, 1.7);
   g.snd.play('bowdraw', h.mine ? 0.4 : 0.2, 1.2);
   yield* until(h, 0.25);
-  loosed(g, h, GOLD, 2);
-  g.fx.parts.burst(10, h.model.tip, 3, 16, { life: 0.35, s0: 0.1, s1: 0.03, r: 2.6, g: 1.8, b: 0.6 });
+  loosed(g, h, WIND, 2);
+  g.fx.parts.burst(10, h.model.tip, 3, 16, { life: 0.35, s0: 0.1, s1: 0.03, r: 0.7, g: 2.7, b: 2.5 });
   const p = on(a.tx, a.tz);
   g.combat.later(0.2, () => rain(g, h, p, 2.7 * size(h, 'arrowrain'), 4));
   yield* tail(h, 0.3, 0.6);
@@ -428,13 +432,14 @@ const hopshot: Move = function* (h, g, a) {
   }
   g.snd.play('hop', 1);
   puff(g, h.pos, 8, 1.6);
+  gust(g, h.pos, 2.6, col(WIND), 8);
   let n = 0;
   yield* until(h, 0.42, (t) => {
     const u = clamp(t / 0.42, 0, 1);
     h.model.lift = Math.sin(u * Math.PI) * 1.1;
     if (h.mine) h.vel.set(-Math.sin(a.f) * 13 * (1 - u * 0.6), 0, -Math.cos(a.f) * 13 * (1 - u * 0.6));
     if (n < 5 && t > 0.1 + n * 0.05) {
-      loosed(g, h, GOLD, 1.1);
+      loosed(g, h, WIND, 1.1);
       const p = v3(h.pos.x, h.pos.y + 1 + h.model.lift, h.pos.z);
       arrow(g, h, a.f + (n - 2) * 0.09, pow(h, 'hopshot', { kb: 6, po: 1.2, stop: 0.025, shake: 2.5 }), {
         from: p,
@@ -451,7 +456,7 @@ const hopshot: Move = function* (h, g, a) {
   yield* tail(h, 0.12, 0.8);
 };
 const ricochet: Move = function* (h, g, a) {
-  yield* draw(h, g, a, [2.4, 2.2, 1.6]);
+  yield* draw(h, g, a, WIND);
   let n = 0,
     p = h.model.tip.clone();
   const seen: Enemy[] = [],
@@ -482,18 +487,18 @@ const ricochet: Move = function* (h, g, a) {
             s0: 0.08,
             s1: 0.08,
             stretch: 0.6,
-            r: 2.6,
-            g: 2.1,
-            b: 1.2,
+            r: 1,
+            g: 2.8,
+            b: 2.6,
           });
-          g.fx.parts.add({ x: p.x, y: p.y, z: p.z, life: 0.22, s0: 0.09, s1: 0.02, r: 1.4, g: 1, b: 0.5 });
+          g.fx.parts.add({ x: p.x, y: p.y, z: p.z, life: 0.22, s0: 0.09, s1: 0.02, r: 0.5, g: 1.8, b: 1.7 });
         },
         () => {
           p = chest(e);
           if (!e.dead) {
             const d = p.clone().sub(from).setY(0).normalize();
             g.snd.play('clank', 0.35, 1.2 + n * 0.08);
-            g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 0.5, col: GOLD, life: 0.16 });
+            g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 0.5, col: WIND, life: 0.16 });
             const hit = pow(h, 'ricochet', { kb: 3, po: 1.2, stop: 0.025, shake: 3 });
             g.combat.deal(h, e, { ...hit, mul: hit.mul * (0.7 + n * 0.08) }, d.x, d.z);
           }
@@ -592,13 +597,13 @@ const snare: Move = function* (h, g, a) {
     1,
     (t) => {
       parts.forEach((o) => o.m.scale.setScalar(Math.min(1.1, t * 7)));
-      if (Math.random() < 0.06) sparks(g, p, 0.4, GOLD, 0.7);
+      if (Math.random() < 0.06) sparks(g, p, 0.4, WIND, 0.7);
     },
     () => {
       g.snd.play('clank', 1, 0.6);
       g.snd.play('execute', 0.5, 1.5);
-      g.fx.disc(DISC.WAVE, p, R * 1.2, 0.3, col(GOLD, 0.8));
-      g.fx.disc(DISC.CRACK, p, R, 1.4, col(GOLD, 0.7));
+      g.fx.disc(DISC.WAVE, p, R * 1.2, 0.3, col(WIND, 0.8));
+      g.fx.disc(DISC.CRACK, p, R, 1.4, col(WIND, 0.7));
       g.fx.chunks.burst(p, 8, 4, 6, 0.1);
       g.combat.blast(
         h,
@@ -667,7 +672,7 @@ const thorn = () =>
         new THREE.CylinderGeometry(r * 0.8, r, 0.21, 5)
           .rotateZ(u * 1.2 - 0.2)
           .translate(-Math.sin(u * 1.6) * 0.34 + 0.1, 0.09 + u * 0.98, 0),
-        i > 3 ? '#b09aff' : '#4a3f78',
+        i > 3 ? '#86ffc4' : '#2c5a48',
         { flat: true, emis: 0.15 + u * 0.7 },
       );
     }),
@@ -677,7 +682,7 @@ const thorn = () =>
           .rotateZ(1.3)
           .rotateY(i * 2.1)
           .translate(0.06 - i * 0.03, 0.2 + i * 0.16, 0),
-        '#d8ccff',
+        '#d2ffe6',
         { flat: true, emis: 0.7 },
       ),
     ),
@@ -759,16 +764,16 @@ const wing = () =>
           .rotateX(-1.571 - 0.1)
           .translate(0.12 + i * 0.13, 0, -0.16 - i * 0.02)
           .rotateY(i * 0.1),
-        i % 2 ? '#c4b4ff' : '#e6dcff',
+        i % 2 ? '#a8ecff' : '#e2fbff',
         { flat: true, emis: 0.9 },
       ),
     ),
-    part(new THREE.CylinderGeometry(0.03, 0.06, 0.72, 5).rotateZ(1.571).translate(0.36, 0.01, 0.06), '#8a74e0', { flat: true, emis: 0.7 }),
+    part(new THREE.CylinderGeometry(0.03, 0.06, 0.72, 5).rotateZ(1.571).translate(0.36, 0.01, 0.06), '#3f9fc0', { flat: true, emis: 0.7 }),
   ));
 const bird = () =>
   (BIRD ??= merged(
-    part(new THREE.SphereGeometry(0.15, 8, 6).scale(1, 0.95, 2.1), '#b8a6ff', { flat: true, emis: 0.7 }),
-    part(new THREE.SphereGeometry(0.11, 8, 6).translate(0, 0.07, 0.34), '#ece4ff', { flat: true, emis: 0.9 }),
+    part(new THREE.SphereGeometry(0.15, 8, 6).scale(1, 0.95, 2.1), '#94e2f5', { flat: true, emis: 0.7 }),
+    part(new THREE.SphereGeometry(0.11, 8, 6).translate(0, 0.07, 0.34), '#eefcff', { flat: true, emis: 0.9 }),
     part(new THREE.ConeGeometry(0.045, 0.14, 4).rotateX(1.9).translate(0, 0.05, 0.47), '#ffc860', { flat: true, emis: 0.8 }),
     ...[-1, 0, 1].map((s) =>
       part(
@@ -777,7 +782,7 @@ const bird = () =>
           .rotateX(-1.571)
           .translate(s * 0.06, 0, -0.46)
           .rotateY(s * 0.12),
-        '#9484f0',
+        '#4fb6d8',
         { flat: true, emis: 0.7 },
       ),
     ),
@@ -849,12 +854,12 @@ const falcon: Move = function* (h, g, a) {
         o.m.scale.set(i === 2 ? -s : s, s, s);
       });
       if (Math.random() < dt * 40)
-        g.fx.parts.add({ x: p.x, y: p.y, z: p.z, life: 0.5, s0: 0.12, s1: 0.02, shape: SHAPE.SPARK, r: 1.5, g: 1.2, b: 3 });
+        g.fx.parts.add({ x: p.x, y: p.y, z: p.z, life: 0.5, s0: 0.12, s1: 0.02, shape: SHAPE.SPARK, r: 0.9, g: 2.1, b: 3 });
       g.fx.light(p, 2.6, vec([0.6, 0.5, 1.2]), 10);
     },
     () => {
       parts.forEach((o) => o.gone());
-      g.fx.parts.burst(12, p, 2, 1, { life: 0.6, s0: 0.12, s1: 0.02, shape: SHAPE.SPARK, r: 1.5, g: 1.2, b: 3 });
+      g.fx.parts.burst(12, p, 2, 1, { life: 0.6, s0: 0.12, s1: 0.02, shape: SHAPE.SPARK, r: 0.9, g: 2.1, b: 3 });
     },
   );
   yield* tail(h, 0.24, 0.7);
@@ -877,6 +882,7 @@ const stormbow: Move = function* (h, g) {
   h.model.play('raise', 1.7);
   yield* until(h, 0.16);
   h.buff.storm = 7;
+  coat(g, h, 7, [1.2, 1.6, 3.8], () => h.buff.storm > 0);
   g.snd.play('thunder', 0.8, 1.3);
   g.combat.strike(h, h.pos.clone(), 2.2, pow(h, 'stormbow', { kb: 7, po: 2, stop: 0.03, shake: 5, st: { shock: 4 } }));
   const arc = beat(0.16, () => {
@@ -925,10 +931,11 @@ const skyfall: Move = function* (h, g, a) {
   g.snd.play('ultcharge');
   h.model.play('skyshot', 0.85);
   g.cineZoom(0.9, 2.4);
-  g.fx.disc(DISC.RUNE, h.pos, 2.4, 0.9, col(GOLD));
-  yield* until(h, 0.5, () => sparks(g, h.pos, 1.4, GOLD, 4));
-  loosed(g, h, GOLD, 3);
-  pillar(g, h.pos, GOLD, 2.6, 14, 0.6);
+  g.fx.disc(DISC.RUNE, h.pos, 2.4, 0.9, col(WIND));
+  yield* until(h, 0.5, () => sparks(g, h.pos, 1.4, WIND, 4));
+  loosed(g, h, WIND, 3);
+  pillar(g, h.pos, WIND, 3.2, 14, 0.7);
+  gust(g, h.pos, 5, col(WIND), 14);
   g.snd.play('holy', 0.8, 1.2);
   const o = h.pos.clone();
   for (let i = 0; i < 30; i++)
@@ -944,12 +951,12 @@ const skyfall: Move = function* (h, g, a) {
         d = e ? rnd(0.7) : Math.sqrt(Math.random()) * 8,
         c = e ? e.pos : o,
         R = 1.7 * big * (h.sheet?.blast ?? 1);
-      fall(g, c.x + Math.cos(b) * d, c.z + Math.sin(b) * d, 0, 3.4 * big, GOLD, (p) => {
+      fall(g, c.x + Math.cos(b) * d, c.z + Math.sin(b) * d, 0, 3.4 * big, WIND, (p) => {
         g.snd.play('slam', 0.35 * big, 1.2 + rnd(0.3));
-        g.fx.disc(DISC.CRACK, p, R, 1.6, col(GOLD, 0.7));
-        g.fx.disc(DISC.WAVE, p, R * 1.2, 0.28, col(GOLD, 0.8));
+        g.fx.disc(DISC.CRACK, p, R, 1.6, col(WIND, 0.7));
+        gust(g, p, R * 1.3, col(WIND), 3);
         g.fx.chunks.burst(p, 4, 4, 6, 0.12);
-        g.fx.flash(p.clone().setY(p.y + 0.6), 3.5, 0.16, [2, 1.4, 0.5]);
+        g.fx.flash(p.clone().setY(p.y + 0.6), 3.5, 0.16, [0.5, 1.8, 1.7]);
         g.combat.blast(
           h,
           p.x,
@@ -1038,11 +1045,11 @@ const wildhunt: Move = function* (h, g) {
   g.snd.play('horn', 0.8, 1.3);
   h.model.play('raise', 1.1);
   g.cineZoom(1.08, 1.4);
-  g.fx.disc(DISC.SWIRL, h.pos, 4, 1.6, col(MOON, 0.5));
+  gust(g, h.pos, 6, col(MOON), 14);
   g.fx.disc(DISC.RUNE, h.pos, 2.6, 1.6, col(MOON));
   yield* until(h, 0.4, () => sparks(g, h.pos, 2, MOON, 4));
   const T = 10,
-    s = [0, 1, 2].map(() => shade(g, h, new THREE.Color('#8a7cff')));
+    s = [0, 1, 2].map(() => shade(g, h, new THREE.Color('#5ad8ff')));
   h.buff.hunt = T;
   g.snd.play('ghost', 0.8, 1.2);
   g.combat.blast(h, h.pos.x, h.pos.z, 4.5, pow(h, 'wildhunt', { kb: 11, up: 3, po: 4, stop: 0.08, shake: 9, ult: 0, st: { stun: 0.5 } }));

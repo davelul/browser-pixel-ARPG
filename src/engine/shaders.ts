@@ -750,8 +750,8 @@ float soft(float m){ return uFxDepth>.5?clamp((texture(uDepth,gl_FragCoord.xy/uR
 /** From the deep shade of a colour through the colour itself to its hot core. Keeps effects from burning out to plain white. */
 vec3 ramp(vec3 c,float k){
   float m=max(c.r,max(c.g,c.b))+.001; vec3 h=c/m;
-  vec3 q=mix(h*h*.42,h*1.45,smoothstep(0.,.6,k));
-  return mix(q,pow(h,vec3(.62))*1.9+.12,smoothstep(.72,1.25,k))*clamp(m*.42,0.,1.2);
+  vec3 q=mix(h*h*.38,pow(h,vec3(1.45))*1.4,smoothstep(0.,.6,k));
+  return mix(q,pow(h,vec3(.85))*2.1+.06,smoothstep(.8,1.3,k))*clamp(m*.42,0.,1.2);
 }
 mat2 turn(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 /** Shadow swallows light: near black inside, and the colour only burns along its edge. */
@@ -979,7 +979,7 @@ void main(){
   float along=(u-tail)/max(.001,head-tail),lead=smoothstep(1.,.74,along); // 0 at the fading tail, 1 at the blade
   float w=pow(along,.75)*(.35+.65*sqrt(max(0.,lead)))*(1.-k*.42)*.96+.012; float v=(vUv.y-(1.-w))/w; if(v<0.) discard;
   float n=noise(vec2(vUv.y*24.+uSeed,u*2.6+uSeed)),n2=noise(vec2(vUv.y*61.+uSeed*3.,u*4.-k)),n3=noise(vec2(vUv.y*9.-uSeed,u*7.-k*3.)); float str=n*.6+n2*.4;
-  float body=pow(v,1.7)*(.18+1.0*str)*(.25+.75*along); body*=smoothstep(k*1.05-.32,k*1.05,str*.75+v*.32+along*.12); // breaks up into threads
+  float body=pow(v,1.15)*(.42+1.0*str)*(.3+.7*along); body*=smoothstep(k*1.05-.32,k*1.05,str*.75+v*.32+along*.12); // breaks up into threads
   float edge=smoothstep(.86,.965,v)*smoothstep(1.,.992,v+.004)*(.35+.75*along)*(1.-k*.55); float rim=smoothstep(.45,.92,v)*.55*along*(.5+n3);
   if(uShade>.5){ // a cut of shadow: black through the middle, torn on the inside, lit along the edge
     float t=v+(str-.5)*.75-k*.55-(1.-along)*.35; float s=smoothstep(.16,.26,t)*(1.-k*k*k); float rm=min(1.,edge*1.3+smoothstep(.12,.0,abs(t-.24))*.75); if(s<.01&&edge<.02) discard; float q=max(s,edge*(1.-k)); o=vec4(ink(uCol*1.4,rm)*q*uPow,q*.96); return; }

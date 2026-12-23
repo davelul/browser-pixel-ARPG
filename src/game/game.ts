@@ -797,7 +797,7 @@ export class Game {
         if (Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < 10 && m.alive) {
           m.buff.shout = 6;
           m.shield = Math.max(m.shield, m.max * 0.35);
-          this.pop(m.pos, 'KRIGSROP!', '#ffd05a', 1.1);
+          this.pop(m.pos, 'WAR CRY!', '#ffd05a', 1.1);
         }
         if (this.isHost)
           for (const o of this.enemies)

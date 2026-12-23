@@ -142,7 +142,8 @@ export class Hero implements Victim {
     // A blade that glows paints with its own light, and a plain one with the hero's colour
     const own = Math.min(this.cls === 'rogue' ? 0.25 : 1, Math.max(c.r, c.g, c.b) * 1.2),
       q = HUE[this.cls];
-    this.ribbon.col.set(c.r * 1.9 + q[0] * (1 - own), c.g * 1.9 + q[1] * (1 - own), c.b * 2 + q[2] * (1 - own));
+    const k = this.cls === 'rogue' ? 0.4 : 1.9;
+    this.ribbon.col.set(c.r * k + q[0] * (1 - own), c.g * k + q[1] * (1 - own), c.b * k + q[2] * (1 - own));
   }
   dress(gear: Gear) {
     this.model.dress(gear);

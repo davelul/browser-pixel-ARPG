@@ -15,7 +15,7 @@ type RGB = [number, number, number];
  * The colour each hero strikes with. Red and orange rings on the ground belong to the enemies' warnings, and green ones to
  * the safe places in a boss fight, so no hero owns those.
  */
-export const HUE: Record<Cls, RGB> = { knight: [3.2, 1.9, 0.55], mage: [2.4, 0.9, 3.4], rogue: GLOOM, archer: [0.5, 2.7, 2.5] };
+export const HUE: Record<Cls, RGB> = { knight: [3.2, 2.05, 0.6], mage: [2.4, 0.9, 3.4], rogue: GLOOM, archer: [0.5, 2.7, 2.5] };
 /** What a blow of this kind looks like from this hero. Magic keeps the colour of its element. */
 export const hue = (h: Hero, el: Element, of: Record<Element, { c: RGB }>): RGB => (el === 'phys' ? HUE[h.cls] : of[el].c);
 

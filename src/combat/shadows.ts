@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angDiff, clamp, damp, rnd } from '../engine/util';
 import type { Enemy } from '../entities/enemy';
-import { pool, rift, shade, type Shade, spill, VIOLET } from '../fx/umbra';
+import { gash, pool, rift, shade, type Shade, spill, VIOLET } from '../fx/umbra';
 import type { ActEv, UmbraEv } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
@@ -145,14 +145,13 @@ function strike(g: Game, h: Hero, c: Clone, e: Enemy, mul: number, round?: boole
     s = Math.random() < 0.5 ? -1 : 1,
     arc = round ? 3 : 1.5;
   c.face = f;
-  g.fx.slashes.add(c.pos, f, 0.85, {
+  gash(g, c.pos, f, 0.85, {
     a0: -arc * s,
     a1: arc * s,
     roll: rnd(-0.6, 0.6),
     r0: 0.4,
     r1: round ? 2.4 : 2,
     dur: 0.22,
-    col: new THREE.Color(1.5, 0.6, 3),
   });
   spill(g, e.pos, 0.35, f);
   g.snd.play('swing', h.mine ? 0.3 : 0.15, 0.8);

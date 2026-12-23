@@ -17,7 +17,7 @@ import { weapon } from './weapons';
 export type RGB = [number, number, number];
 export const EL: Record<Element, { c: RGB; pop: string }> = {
   phys: { c: [3, 2.2, 1.0], pop: '#fff6e4' },
-  fire: { c: [3.4, 1.2, 0.2], pop: '#ffb27a' },
+  fire: { c: [3.4, 1, 0.14], pop: '#ffb27a' },
   ice: { c: [0.9, 2.3, 3.4], pop: '#bfeaff' },
   arc: { c: [1.3, 1.5, 3.8], pop: '#b9c2ff' },
   arcane: { c: [2.4, 0.9, 3.4], pop: '#e6b8ff' },
@@ -413,8 +413,9 @@ export class Combat {
     const P = this.g.fx.parts,
       n = Math.max(3, Math.round(a.distanceTo(b) * 0.9)),
       col = new THREE.Color(...c);
-    this.g.fx.zaps.add(a, b, col, 0.18);
-    this.g.fx.orbs.add({ kind: ORB.PLASMA, x: b.x, y: b.y, z: b.z, size: 0.5, col, life: 0.2 });
+    this.g.fx.zaps.add(a, b, col, 0.26, 0.3);
+    this.g.fx.zaps.add(a, b, col, 0.1, 0.2);
+    this.g.fx.orbs.add({ kind: ORB.PLASMA, x: b.x, y: b.y, z: b.z, size: 0.8, col, life: 0.24 });
     for (let i = 0; i <= n; i++) {
       const p = a.clone().lerp(b, i / n),
         q = rnd(6.28),
@@ -581,10 +582,11 @@ export class Combat {
         });
       }
     } else if (el === 'arc') {
-      f.orbs.add({ kind: ORB.PLASMA, x: q.x, y: up, z: q.z, size: r * 0.8, col: c, life: 0.35 });
-      for (let i = 0; i < 3 + r; i++) {
+      f.orbs.add({ kind: ORB.PLASMA, x: q.x, y: up, z: q.z, size: r * 0.95, col: c, life: 0.42 });
+      f.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: r * 1.05, col: c, life: 0.4 });
+      for (let i = 0; i < 4 + r * 1.5; i++) {
         const a = rnd(6.28);
-        f.zaps.add(q, v3(q.x + Math.cos(a) * r, q.y + rnd(0, 0.7), q.z + Math.sin(a) * r), col, 0.09, 0.26);
+        f.zaps.add(q, v3(q.x + Math.cos(a) * r * 1.15, q.y + rnd(0, 0.9), q.z + Math.sin(a) * r * 1.15), col, 0.15, 0.32);
       }
     } else if (el === 'arcane') {
       f.orbs.add({ kind: ORB.BLAST, x: q.x, y: up, z: q.z, size: r * 0.62, col: c, life: 0.45 });
@@ -826,21 +828,39 @@ export class Combat {
         g: c[1] * 0.8,
         b: c[2] * 0.8,
       });
-      const q = 0.035 * z;
+      const q = 0.06 * z;
       P.add({
         x: s.x - dir.x * L * 0.6,
         y: s.y - dir.y * L * 0.6,
         z: s.z - dir.z * L * 0.6,
         vx: v.vx * 0.12,
         vz: v.vz * 0.12,
-        life: 0.2,
+        life: 0.26,
         s0: q,
-        s1: 0.008,
-        stretch: (L * 1.3) / (q * s.sp * 0.12),
-        r: c[0] * 0.55,
-        g: c[1] * 0.55,
-        b: c[2] * 0.55,
+        s1: 0.012,
+        stretch: (L * 1.5) / (q * s.sp * 0.12),
+        r: c[0] * 0.9,
+        g: c[1] * 0.9,
+        b: c[2] * 0.9,
       });
+      // What an arrow leaves in the air: curls of wind, or drops of shadow behind a knife
+      if (Math.random() < dt * (z > 1.15 ? 26 : 9))
+        P.add(
+          s.h.cls === 'rogue'
+            ? { ...at, vy: rnd(0.5, 2), grav: 8, life: 0.4, s0: 0.13 * z, s1: 0.03, shape: SHAPE.INK, add: 0, r: c[0], g: c[1], b: c[2] }
+            : {
+                ...at,
+                life: 0.34,
+                s0: 0.2 * z,
+                s1: 0.75 * z,
+                rot: rnd(6.28),
+                spin: 12,
+                shape: SHAPE.GALE,
+                r: c[0],
+                g: c[1],
+                b: c[2],
+              },
+        );
       if (s.hit.el !== 'phys' && Math.random() < dt * 60)
         P.add({
           ...at,
@@ -856,7 +876,22 @@ export class Combat {
       return;
     }
     const kind = look === 'fire' ? ORB.FIRE : look === 'shard' ? ORB.ICE : s.hit.el === 'arc' ? ORB.PLASMA : ORB.MAGIC;
-    this.g.fx.orbs.keep(s, { kind, ...at, size: (look === 'fire' ? 0.24 : look === 'shard' ? 0.38 : 0.25) * z, col: c, dir });
+    this.g.fx.orbs.keep(s, { kind, ...at, size: (look === 'fire' ? 0.24 : look === 'shard' ? 0.42 : 0.27) * z, col: c, dir });
+    // A comet's tail, so the eye can follow it through a crowd
+    if (look !== 'fire')
+      P.add({
+        ...at,
+        vx: dir.x * 2,
+        vz: dir.z * 2,
+        life: 0.24,
+        s0: 0.19 * z,
+        s1: 0.02,
+        stretch: 0.9,
+        r: c[0] * 0.9,
+        g: c[1] * 0.9,
+        b: c[2] * 0.9,
+        a: 0.7,
+      });
     if (Math.random() < dt * (look === 'fire' ? 90 : 55)) {
       const b = {
         x: s.x + rnd(-0.14, 0.14) * z,

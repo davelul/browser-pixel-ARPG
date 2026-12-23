@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { coat, gouge, HUE, sweep } from '../fx/flair';
 import { ORB } from '../fx/orbs';
 import { solidMat, solidUniforms, type SolidU } from '../engine/materials';
 import { LAYER } from '../engine/globals';
@@ -162,7 +163,8 @@ const parry: Move = function* (h, g) {
   h.buff.parry = 0.85;
   if (h.mine) h.vel.set(0, 0, 0);
   g.snd.play('armor', 1, 1.2);
-  g.fx.disc(DISC.RING, h.pos, 1.5, 0.3, col([2.4, 2.2, 1.6]), { follow: h.pos });
+  g.fx.disc(DISC.RING, h.pos, 1.5, 0.3, col(HUE.knight), { follow: h.pos });
+  coat(g, h, 0.85, HUE.knight, () => h.buff.parry > 0, { k: 1 });
   yield* until(h, 0.85, (t) => {
     h.steer = 0.25;
     if (Math.random() < h.dt * 40) sparks(g, h.pos, 0.8, [2.4, 2.1, 1.4], 2);
@@ -176,17 +178,19 @@ const counter: Move = function* (h, g, a) {
   h.model.play('mill', 1.7);
   g.snd.play('parry', 1);
   g.snd.play('perfect', 0.7);
-  g.pop(h.pos, 'MOTSVERD!', '#fff0c0', 1.3);
+  g.pop(h.pos, 'COUNTER!', '#fff0c0', 1.3);
   if (h.mine) {
     g.slowmo(0.25);
     h.cd.parry = (h.cd.parry ?? 0) * 0.5;
   }
   g.fx.flash(h.pos.clone().setY(h.pos.y + 1), 6, 0.3, [3.4, 3, 2]);
   for (const r of [0.1, -0.35])
-    g.fx.slashes.add(h.pos, h.face, 0.9, { a0: -2.8, a1: 3.2, r0: 0.9, r1: 3.3, dur: 0.34, col: paint(h, g), roll: r, follow: h.pos });
+    sweep(g, h, h.face, 0.9, { a0: -2.8, a1: 3.2, r0: 0.9, r1: 3.5, dur: 0.34, col: paint(h, g), roll: r, follow: h.pos });
   yield* until(h, 0.1);
   g.combat.arc(h, 3.2, 4, h.face, pow(h, 'parry', { kb: 12, po: 9, cut: 'h', stop: 0.12, shake: 9, st: { stun: 0.8, sunder: 5 } }));
   puff(g, h.pos, 14, 3);
+  g.fx.disc(DISC.RAYS, h.pos, 4.4, 0.45, paint(h, g));
+  g.fx.orbs.add({ kind: ORB.SHELL, x: h.pos.x, y: h.pos.y, z: h.pos.z, size: 3.2, col: HUE.knight, life: 0.4, k: 1.2 });
   yield* tail(h, 0.34);
 };
 const icebreaker: Move = function* (h, g, a) {
@@ -231,6 +235,7 @@ const flamewheel: Move = function* (h, g) {
     g.combat.arc(h, R + 0.5, 4, 0, pow(h, 'flamewheel', { kb: 2, stop: 0, shake: 1, po: 0.4, quiet: true, st: { burn: 2.5 } })),
   );
   let a = rnd(6.28);
+  const balls = [{}, {}, {}];
   during(g, 7, (t, dt) => {
     if (!h.alive) return false;
     a += dt * 4.4;
@@ -240,7 +245,15 @@ const flamewheel: Move = function* (h, g) {
         x = h.pos.x + Math.sin(b) * R * k,
         z = h.pos.z + Math.cos(b) * R * k,
         y = h.pos.y + 0.75 + Math.sin(t * 5 + i) * 0.12;
-      g.fx.parts.add({ x, y, z, life: 0.06, s0: 0.85, s1: 0.8, shape: SHAPE.GLOW, r: 1.1, g: 0.36, b: 0.06 });
+      g.fx.orbs.keep(balls[i], {
+        kind: ORB.FIRE,
+        x,
+        y,
+        z,
+        size: 0.36 * k,
+        col: [3.3, 1.15, 0.2],
+        dir: { x: Math.cos(b), z: -Math.sin(b) },
+      });
       if (Math.random() < dt * 55)
         g.fx.parts.add({
           x: x + rnd(-0.1, 0.1),
@@ -366,7 +379,7 @@ const cyclone: Move = function* (h, g, a) {
       r0: R * (0.12 + y * 0.12),
       r1: R * (0.35 + y * 0.26),
       dur: 0.26,
-      col: col([0.9, 1.3, 2.1], 0.5),
+      col: col([1, 1.5, 2.9], 0.95),
       follow: p,
     });
   });
@@ -396,14 +409,16 @@ const cyclone: Move = function* (h, g, a) {
           vz: Math.cos(b) * 6,
           vy: rnd(2, 5),
           life: 0.55,
-          s0: 0.3,
-          s1: 0.5,
-          shape: SHAPE.PUFF,
-          add: 0,
-          r: 0.24,
-          g: 0.25,
-          b: 0.28,
-          a: 0.4 * Math.min(1, (4.2 - t) * 2),
+          s0: i ? 0.5 : 0.3,
+          s1: i ? 1.3 : 0.5,
+          rot: rnd(6.28),
+          spin: i ? 9 : 0,
+          shape: i ? SHAPE.GALE : SHAPE.PUFF,
+          add: i,
+          r: i ? 0.9 : 0.24,
+          g: i ? 1.4 : 0.25,
+          b: i ? 2.8 : 0.28,
+          a: (i ? 0.8 : 0.3) * Math.min(1, (4.2 - t) * 2),
         });
       }
     g.fx.light(v3(p.x, p.y + 1.4, p.z), 5, vec(c, 0.6), 24);
@@ -518,6 +533,7 @@ const bloodrite: Move = function* (h, g) {
     if (Math.random() < dt * 26) sparks(g, h.pos.clone().setY(h.pos.y + rnd(1.4)), 0.5, [2.8, 0.25, 0.2], 1.4);
     g.fx.light(h.pos.clone().setY(h.pos.y + 1), 3.4, vec([2.2, 0.2, 0.15]), 14);
   });
+  coat(g, h, 7, [2.8, 0.25, 0.25], () => h.buff.rite > 0, { k: 0.7 });
   yield* tail(h, 0.26, 0.6);
 };
 const fissure: Move = function* (h, g, a) {
@@ -536,6 +552,8 @@ const fissure: Move = function* (h, g, a) {
         s = Math.sin(i * 2.1) * 0.45,
         p = on(o.x + Math.sin(a.f) * d + Math.cos(a.f) * s, o.z + Math.cos(a.f) * d - Math.sin(a.f) * s);
       g.fx.disc(DISC.CRACK, p, 1.4, 4, col([3.2, 1.1, 0.25]));
+      gouge(g, v3(p.x - Math.sin(a.f) * 1.1, 0, p.z - Math.cos(a.f) * 1.1), a.f, 2.4, 3.4, col([3.3, 1.2, 0.2]));
+      g.fx.orbs.add({ kind: ORB.BLAST, x: p.x, y: p.y + 0.5, z: p.z, size: 0.85, col: [3.3, 1.1, 0.2], life: 0.5 });
       g.fx.chunks.burst(p, 6, 3, 9, 0.17);
       g.fx.flash(p.clone().setY(p.y + 0.4), 4, 0.3, [3.4, 1.2, 0.3]);
       for (let j = 0; j < 4; j++) sparks(g, p, 0.7, [2, 0.7, 0.12], 3, SHAPE.FLAME);
@@ -679,6 +697,7 @@ const ragnarok: Move = function* (h, g) {
   g.snd.play('roar', 1, 0.8);
   g.snd.play('doom', 0.8);
   g.combat.boom(h.pos.clone(), 4.5, 'fire', 1.4);
+  coat(g, h, T, [3.3, 1, 0.15], () => h.buff.ragna > 0, { size: 1.15, k: 0.95 });
   g.fx.disc(DISC.RAYS, h.pos, 7, 0.6, col([3.2, 1.1, 0.2]));
   g.combat.blast(
     h,

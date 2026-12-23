@@ -158,7 +158,7 @@ export function showBreak(g: Game, id: number) {
   }
   g.snd.play('clank', 0.9, 0.55);
   g.snd.play('block', 1);
-  g.pop(c, 'VAKLER', '#ffe08a', 0.95);
+  g.pop(c, 'STAGGERED', '#ffe08a', 0.95);
 }
 export function showSlam(g: Game, v: Slam) {
   const e = g.enemies.find((o) => o.id === v.id);
