@@ -12,6 +12,7 @@ import type { ActEv } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero, Move } from '../game/hero';
 import { formsIn, FUSE_REST, FUSE_WINDOW, fuseLevel, fuseOf } from '../game/spells';
+import { deed, doorOpen } from '../game/steps';
 import { heightAt } from '../world/terrain';
 import { ATK, cast, fwd, MOVES, paint, pow, puff, RANGE, tail, thump, until, wide } from './actions';
 import { EL, type Hit, type RGB } from './combat';
@@ -1475,7 +1476,9 @@ export function spellCast(g: Game, h: Hero, e: ActEv) {
   }
   g.spark = null;
   g.fuseAt = g.time;
-  if (h.mine) {
+  // a new character meets the formulas a little later
+  if (h.mine && doorOpen(g.save, 'runes')) {
+    deed(g, 'fuse');
     const at = fuseLevel((g.char.book[k] ?? 0) + 1);
     g.combat.later(0.42, () => {
       if (h.alive && g.mode === 'run') {

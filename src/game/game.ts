@@ -75,7 +75,8 @@ import {
   type Slot,
 } from './items';
 import { Loot, type DropKind } from './loot';
-import { isUlt, newAt, taughtBy } from './spells';
+import { isUlt, taughtBy } from './spells';
+import { deed, release, shut, SLOT_AT } from './steps';
 import { sheet, styleOf } from './stats';
 import { fuseCast } from '../combat/fuse';
 import { spellCast } from '../combat/spells';
@@ -1471,6 +1472,7 @@ export class Game {
       p = e.pos.clone();
     if (this.run) this.run.kills++;
     this.save.kills++;
+    deed(this, 'kill');
     this.streak = this.streakT > 0 ? this.streak + 1 : 1;
     this.streakT = 2.4;
     if (this.streak >= 3) this.onEvent('streak', this.streak);
@@ -1671,11 +1673,28 @@ export class Game {
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
   }
+  /** What the first deeds lead up to. On a trip it falls at the hero's feet, at home it goes in the bag. */
+  gift(k: 'weapon' | 'armor') {
+    const s = this.save,
+      it = this.roll(
+        k === 'weapon' ? { slot: 'sword', minRar: 2, maxRar: 2 } : { slots: ['helm', 'chest', 'legs', 'boots'], minRar: 3, maxRar: 3 },
+        1,
+      );
+    if (this.mode === 'run' && this.run && !this.run.won) {
+      this.combat.later(0.8, () => this.loot.drop('item', this.me.pos.clone(), 1, it, s.cls, 1.35));
+      return;
+    }
+    it.isNew = true;
+    s.bag.push(it);
+    if (this.run) this.run.found.push(it);
+    this.onEvent('loot', it);
+  }
   private chest(p: Prop) {
     const at = p.pos.clone().setY(p.pos.y + 0.5),
       c = this.save.cls,
       w = this.map.def.lvl;
     this.snd.play('chest');
+    deed(this, 'chest');
     this.fx.flash(at, 9, 1, [5, 3.8, 1.4]);
     this.fx.disc(DISC.WAVE, p.pos, 3.4, 0.7, new THREE.Color(3, 2.2, 0.7));
     this.fx.parts.burst(44, at, 3, 9, {
@@ -1712,14 +1731,8 @@ export class Game {
       const p = this.me.pos;
       this.snd.play('level');
       this.onEvent('level', c.lvl);
-      const fresh = newAt(this.save.cls, c.lvl);
-      if (fresh.length)
-        this.combat.later(1.6, () =>
-          this.onEvent('say', {
-            t: `New ability at the runemaster: ${fresh.map((a) => a.name).join(' and ')}`,
-            c: '#ffe08a',
-          }),
-        );
+      // the ultimate wakes ready to be tried
+      if (c.lvl === SLOT_AT[3] && this.save.early && !this.save.unlocked) this.me.ult = 100;
       this.fx.disc(DISC.WAVE, p, 4, 0.8, new THREE.Color(3, 2.2, 0.7));
       this.fx.disc(DISC.RUNE, p, 1.8, 1.3, new THREE.Color(2.4, 1.7, 0.5), {
         follow: p,
@@ -1863,6 +1876,7 @@ export class Game {
   private finish() {
     this.toll();
     const r = this.run!;
+    if (r.won) deed(this, `boss${MISSIONS.indexOf(r.map)}`);
     this.run = null;
     this.loot.sweep();
     for (const id in r.goods) this.save.goods[id] = (this.save.goods[id] ?? 0) + r.goods[id];
@@ -2083,6 +2097,7 @@ export class Game {
     this.fx.disc(DISC.RING, h.pos, 2.2, 0.35, new THREE.Color(1.2, 2.8, 3.6));
     this.input.buzz(20);
     this.onEvent('perfect');
+    deed(this, 'perfect');
   }
   private rise(h: Hero, k: number) {
     h.hp = Math.round(h.max * k);
@@ -2094,6 +2109,8 @@ export class Game {
     const n = this.near;
     if (!n || this.passage.leaving) return;
     if (n.kind === 'spot') {
+      // the sign already says when it opens
+      if (shut(this.save, n.spot!.id)) return void this.snd.play('wrong', 0.4);
       this.snd.play('ui');
       this.onEvent('spot', n.spot!.id);
     } else if (n.kind === 'prop') this.emit({ t: 'phit', id: n.id!, p: this.me.id });
@@ -2108,13 +2125,14 @@ export class Game {
   }
   private look() {
     const p = this.me.pos;
+    release(this);
     let n: typeof this.near = null;
     if (this.mode === 'town') {
       const s = SPOTS.map((q) => ({
         q,
         d: Math.hypot(q.x - p.x, q.z - p.z) - q.r,
       })).sort((a, b) => a.d - b.d)[0];
-      if (s.d < 0) n = { kind: 'spot', txt: s.q.verb, spot: s.q };
+      if (s.d < 0) n = { kind: 'spot', txt: shut(this.save, s.q.id) || s.q.verb, spot: s.q };
     } else if (this.mode === 'run' && this.me.alive) {
       const q = this.props.find(
         (o) => (o.kind === 'chest' || o.kind === 'altar') && !o.s && !o.gone && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < o.r + 1.3,
