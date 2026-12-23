@@ -80,11 +80,17 @@ export const murk = (g: Game, at: THREE.Vector3, n: number, r: number, o: { up?:
     s1: 1.15 * r,
     col: EDGE,
   });
+let recent: { x: number; z: number; t: number }[] = [];
 /** Shadow sprays out over the ground and into the air, all around or along `dir`. */
 export const spill = (g: Game, p: THREE.Vector3, k = 1, dir?: number) => {
+  // Several at once on the same spot would bury the enemies there, so each one after the first is smaller and low
+  recent = recent.filter((r) => g.time - r.t < 0.35 && g.time >= r.t);
+  const crowd = recent.filter((r) => Math.hypot(r.x - p.x, r.z - p.z) < 3).length;
+  recent.push({ x: p.x, z: p.z, t: g.time });
+  k /= 1 + crowd * 0.8;
   const q = Math.sqrt(k),
     at = p.clone().setY(p.y + 0.7);
-  g.fx.orbs.add({ kind: ORB.UMBRA, x: at.x, y: at.y, z: at.z, size: 0.95 * q, col: GLOOM, life: 0.42 });
+  if (crowd < 2) g.fx.orbs.add({ kind: ORB.UMBRA, x: at.x, y: at.y, z: at.z, size: 0.95 * q, col: GLOOM, life: 0.36 });
   g.fx.disc(DISC.INK, p, 2.1 * q, 0.6, EDGE);
   murk(g, at, Math.ceil(4 * k), 0.8 * q);
   spurt(g, at, Math.ceil(11 * k), 5.5 * q, dir);
