@@ -1,3 +1,4 @@
+import type { Clone } from '../combat/shadows';
 import * as THREE from 'three';
 import type { Haz, Victim } from '../combat/hazards';
 import type { Cls, Gear } from '../entities/gear';
@@ -69,11 +70,16 @@ export class Hero implements Victim {
     ember: 0,
     storm: 0,
     hunt: 0,
+    eclipse: 0,
   };
   /** Form of each ability in use, known on every machine because it travels with the cast. */
   forms: Record<string, number> = {};
   /** Cuts the rogue has gathered, spent by the heavy attack. */
   points = 0;
+  /** Shadow clones of the rogue, seconds until one can take a blow again, and whether the dark is spread. */
+  clones: Clone[] = [];
+  swapCd = 0;
+  dark = false;
   /** Seconds left in which a blow out of hiding counts as one. */
   stab = 0;
   /** Where the enemies think this hero is, while hidden or while a shadow draws them. */
@@ -244,6 +250,7 @@ export class Hero implements Victim {
     this.well = Math.min(0.05, this.well + dt * 0.025);
     this.slowT -= dt;
     this.standCd -= dt;
+    this.swapCd -= dt;
     this.flowT -= dt;
     this.hurtT += dt;
     if (this.flowT < 0) this.flow = 0;

@@ -4,6 +4,7 @@ import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
 import { showBreak, showSlam } from '../combat/impact';
 import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
+import { banishAll, callClone, echo, shadowTick, trade, umbra } from '../combat/shadows';
 import '../combat/rogue';
 import '../combat/archer';
 import {
@@ -475,12 +476,18 @@ export class Game {
           h.run(e.a, MOVES[e.a](h, this, e));
           spellCast(this, h, e);
           classAct(this, h, e);
+          echo(this, h, e);
         }
         break;
       }
       case 'veil': {
         const h = hero(e.p);
         if (h?.alive) veil(this, h, e.n);
+        break;
+      }
+      case 'umbra': {
+        const h = hero(e.p);
+        if (h?.alive) umbra(this, h, e);
         break;
       }
       case 'fuse': {
@@ -931,6 +938,7 @@ export class Game {
     this.props = [];
     this.haz.clear();
     this.combat.clear();
+    for (const h of this.heroes.values()) banishAll(this, h);
     this.loot.clear();
     this.pieces.clear();
     this.waves.forEach((w) => w.r?.mesh.removeFromParent());
@@ -1145,6 +1153,7 @@ export class Game {
     this.snd.boss = false;
     this.haz.clear();
     this.combat.clear();
+    for (const h of this.heroes.values()) banishAll(this, h);
     this.fx.reset();
     this.ring = null;
     this.props = this.props.filter((p) => {
@@ -1940,6 +1949,7 @@ export class Game {
       });
       return false;
     }
+    if (!pool && !z0.sure && h.guard !== 0 && trade(this, h)) return false;
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
     let d = z0.sure
@@ -1953,7 +1963,7 @@ export class Game {
       this.snd.play('clank', 0.7, 0.8);
       if (d < 1) {
         h.inv = 0.25;
-        this.pop(h.pos, 'BLOKK', '#a8d0ff', 0.9);
+        this.pop(h.pos, 'BLOCKED', '#a8d0ff', 0.9);
         return true;
       }
     }
@@ -2015,6 +2025,7 @@ export class Game {
         h.standCd = 40;
         h.inv = 1;
         hide(this, h, 4);
+        for (const s of [-1, 1]) callClone(this, h, 4, { x: h.pos.x + s, z: h.pos.z }, 3);
       }
       if (S.t('refuge')) {
         h.standCd = 40;
@@ -2047,7 +2058,7 @@ export class Game {
     return true;
   }
   private perfect(h: Hero) {
-    this.pop(h.pos, 'PERFEKT!', '#a8f4ff', 1.3);
+    this.pop(h.pos, 'PERFECT!', '#a8f4ff', 1.3);
     this.snd.play('perfect');
     this.slowmo(0.32);
     this.gainUlt(9);
@@ -2208,7 +2219,10 @@ export class Game {
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
     if (this.isHost && this.mode === 'run' && !going) this.host.update(dt);
     if (!me.led) this.control.update(dt, locked || going);
-    for (const h of this.heroes.values()) h.update(dt);
+    for (const h of this.heroes.values()) {
+      h.update(dt);
+      shadowTick(this, h, dt);
+    }
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
       if (!e.dead && !going) {

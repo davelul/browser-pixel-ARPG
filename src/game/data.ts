@@ -1286,31 +1286,59 @@ export const TALENTS: Record<Cls, Branch[]> = {
         T(3, 2, 'exec', 'The Executioner', 1, 0, 'Critical hits take half a second off your cooldowns', ['bleed']),
         T(4, 0, 'relentless', 'Unstoppable', 1, 0, 'If a finisher kills something, you get three cuts back', ['duel', 'reaper']),
         T(4, 2, 'flurry', 'Afterblow', 2, 15, '#% chance that a basic attack hits once more', ['exec', 'reaper']),
-        T(5, 1, 'deathdance', 'Dance of Death', 1, 0, 'Finishers with five or more cuts strike three times', ['relentless', 'flurry'], {
-          key: true,
-        }),
+        T(
+          5,
+          1,
+          'deathdance',
+          'Dance of Death',
+          1,
+          0,
+          'Finishers with five or more cuts are repeated by two shadows',
+          ['relentless', 'flurry'],
+          {
+            key: true,
+          },
+        ),
       ],
     },
     {
       name: 'The Shadow',
-      sub: 'Stealth, dashes and escape',
-      col: '#a98aff',
+      sub: 'Stealth, dashes and the dark',
+      col: '#b48cff',
       nodes: [
         T(0, 0, 'tough', 'Sturdy', 3, 7, '+#% health'),
         T(0, 2, 'swift', 'Light Feet', 3, 4, '+#% movement speed'),
         T(1, 0, 'dance', 'The Dance', 2, 5, 'A perfect dash heals #% of your health', ['tough']),
         T(1, 1, 'riposte', 'Riposte', 2, 50, 'The strike after a perfect dash deals #% more damage', ['tough', 'swift']),
         T(1, 2, 'veilhit', 'From the Shadows', 3, 25, 'The first hit out of stealth deals #% more damage', ['swift']),
-        T(2, 0, 'wind', 'Second Wind', 2, 1, 'After four seconds without being hit, heal #% health per second', ['dance']),
+        T(2, 0, 'wake', 'Dark Wake', 2, 60, 'Every dash leaves a shadow behind that bursts for #% of your damage', ['dance']),
         T(2, 1, 'charger', 'The Slice', 2, 40, 'Attacks straight out of a dash deal #% more damage', ['riposte']),
         T(2, 2, 'longveil', 'Deeper Dark', 2, 1, 'Stealth lasts # seconds longer', ['veilhit']),
-        T(3, 0, 'smokestep', 'Smoke Step', 1, 0, 'A perfect dash makes you invisible for two seconds', ['wind', 'charger'], { alt: 'a' }),
-        T(3, 1, 'secondstep', 'Double Step', 1, 0, 'You get one more dash', ['charger', 'longveil'], { alt: 'a' }),
-        T(4, 0, 'escape', 'Last Resort', 1, 0, 'Below a quarter of your health you vanish for four seconds. Every 40 seconds', [
+        T(
+          3,
+          0,
           'smokestep',
-          'secondstep',
-        ]),
-        T(4, 2, 'revenge', 'Vengeance', 1, 0, 'If you are hit, your next strike within three seconds deals 60% more damage', [
+          'Smoke Step',
+          1,
+          0,
+          'A perfect dash hides you for two seconds and leaves a shadow clone for three',
+          ['wake', 'charger'],
+          {
+            alt: 'a',
+          },
+        ),
+        T(3, 1, 'secondstep', 'Double Step', 1, 0, 'You get one more dash', ['charger', 'longveil'], { alt: 'a' }),
+        T(
+          4,
+          0,
+          'escape',
+          'Last Resort',
+          1,
+          0,
+          'Below a quarter of your health you vanish, and clones take your place for four seconds. Every 40 seconds',
+          ['smokestep', 'secondstep'],
+        ),
+        T(4, 2, 'gloom', 'Creeping Dark', 1, 0, 'While you are hidden, shadow spreads around you. It slows enemies and eats at them', [
           'secondstep',
           'smokestep',
         ]),
@@ -1321,44 +1349,62 @@ export const TALENTS: Record<Cls, Branch[]> = {
           'Nightwalker',
           1,
           0,
-          'Kills give one second of stealth, and hits out of stealth take one second off your cooldowns',
-          ['escape', 'revenge'],
+          'Kills give one second of stealth, and every hit out of stealth calls a clone for four seconds',
+          ['escape', 'gloom'],
           { key: true },
         ),
       ],
     },
     {
-      name: 'The Poison',
-      sub: 'Poison, bombs and abilities',
-      col: '#9ae05a',
+      name: 'The Legion',
+      sub: 'Shadow clones, venom and abilities',
+      col: '#7a86ff',
       nodes: [
         T(0, 0, 'might', 'Ability Power', 3, 8, '+#% ability damage'),
         T(0, 2, 'quick', 'Quickness', 3, 5, '#% shorter cooldown'),
-        T(1, 0, 'toxin', 'Venom Edge', 3, 12, 'Basic hits have a #% chance to poison for five seconds', ['might']),
-        T(1, 1, 'chain', 'Chained Power', 3, 10, 'Basic attacks deal #% more damage right after an ability', ['might', 'quick']),
-        T(1, 2, 'synergy', 'Synergy', 3, 15, '+#% synergy damage', ['quick']),
-        T(2, 0, 'plague', 'Plague', 1, 0, 'Poisoned and bleeding enemies that die release a poison cloud', ['toxin']),
-        T(2, 1, 'blast', 'Big Bag', 2, 15, 'Flasks, bombs and traps are #% larger', ['chain']),
-        T(2, 2, 'zeal', 'Zeal', 1, 0, 'Your ultimate charges 35% faster', ['synergy', 'chain']),
-        T(3, 0, 'corrode', 'Corrosive', 1, 0, '20% more damage to enemies that are bleeding or poisoned', ['plague', 'blast'], {
-          alt: 'a',
-        }),
-        T(3, 1, 'shrapnel', 'Sharp Pockets', 1, 0, 'Every ability also throws five knives around you', ['blast', 'zeal', 'plague'], {
-          alt: 'a',
-        }),
-        T(4, 0, 'refund', 'Surplus', 2, 0.4, 'Every kill takes # seconds off your cooldowns', ['corrode', 'shrapnel']),
-        T(4, 2, 'lucky', 'Nimble', 2, 12, '#% chance that an ability is ready again at once', ['shrapnel', 'corrode']),
         T(
-          5,
-          1,
-          'avatar',
-          'Lord of the Night',
           1,
           0,
-          'After your ultimate you deal 30% more damage and are faster for nine seconds',
-          ['refund', 'lucky'],
-          { key: true },
+          'shadow',
+          'Shadow Clone',
+          3,
+          2,
+          'After an ability, a clone of shadow fights beside you for # seconds. It deals 16% of your damage',
+          ['might'],
         ),
+        T(1, 1, 'toxin', 'Black Venom', 3, 12, 'Basic hits have a #% chance to poison for five seconds', ['might', 'quick']),
+        T(1, 2, 'synergy', 'Synergy', 3, 15, '+#% synergy damage', ['quick']),
+        T(2, 0, 'mirror', 'Sharper Shadows', 2, 6, 'Clones deal another #% of your damage', ['shadow']),
+        T(2, 1, 'plague', 'Black Plague', 1, 0, 'Poisoned and bleeding enemies that die release a poison cloud', ['toxin']),
+        T(2, 2, 'zeal', 'Zeal', 1, 0, 'Your ultimate charges 35% faster', ['synergy']),
+        T(3, 0, 'legion', 'Legion', 1, 0, 'Abilities call two clones, and you can have three at once', ['mirror', 'plague'], { alt: 'a' }),
+        T(
+          3,
+          1,
+          'burst',
+          'Dark Burst',
+          1,
+          0,
+          'A clone that fades bursts and deals 90% of your damage around it',
+          ['mirror', 'plague', 'zeal'],
+          {
+            alt: 'a',
+          },
+        ),
+        T(
+          4,
+          0,
+          'swap',
+          'Trade Places',
+          1,
+          0,
+          'A blow that would hit you takes a clone instead, and you stand where it stood. Every 8 seconds',
+          ['legion', 'burst'],
+        ),
+        T(4, 2, 'refund', 'Surplus', 2, 0.4, 'Every kill takes # seconds off your cooldowns', ['burst', 'legion']),
+        T(5, 1, 'eclipse', 'Eclipse', 1, 0, 'After your ultimate, four clones fight beside you for nine seconds', ['swap', 'refund'], {
+          key: true,
+        }),
       ],
     },
   ],
@@ -1493,10 +1539,20 @@ const sound = (b: Branch, t: Ranks) =>
   });
 /** Can one point be taken back without the rest of the branch falling down? */
 export const canRefund = (b: Branch, n: TalentDef, t: Ranks) => !!t[n.id] && sound(b, { ...t, [n.id]: t[n.id] - 1 });
-/** Old saves were built on another tree. Branches that no longer hold up give their points back. */
+/**
+ * Old saves were built on another tree. Whatever still has its road and its row is kept, from the top down, and the
+ * rest gives its points back.
+ */
 export function mendTalents(c: Cls, t: Ranks): Ranks {
   const out: Ranks = {};
-  for (const b of TALENTS[c]) if (sound(b, t)) for (const n of b.nodes) if (t[n.id]) out[n.id] = t[n.id];
+  for (const b of TALENTS[c]) {
+    const kept: Ranks = {};
+    for (const n of [...b.nodes].sort((p, q) => p.r - q.r)) {
+      const r = Math.min(t[n.id] ?? 0, n.max);
+      if (r > 0 && !talentLock(b, n, kept)) kept[n.id] = r;
+    }
+    Object.assign(out, kept);
+  }
   return out;
 }
 export const talentText = (n: TalentDef, rank: number) => n.text.replace('#', `${Math.round(n.per * Math.max(1, rank) * 10) / 10}`);

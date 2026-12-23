@@ -37,6 +37,17 @@ export interface HitEv {
   up?: number;
   st?: St;
 }
+/** The rogue's shadows: a clone for n seconds (c at most, b bursts), what a dash leaves (n strong), a trade, or a dark ground. */
+export interface UmbraEv {
+  t: 'umbra';
+  p: number;
+  k: 'clone' | 'wake' | 'swap' | 'pool';
+  x: number;
+  z: number;
+  n: number;
+  c?: number;
+  b?: number;
+}
 export interface ActEv {
   t: 'act';
   p: number;
@@ -89,6 +100,7 @@ export type Ev =
   | { t: 'fuse'; p: number; k: FuseId; x: number; z: number; n: number }
   /** The rogue goes out of sight for `n` seconds. */
   | { t: 'veil'; p: number; n: number }
+  | UmbraEv
   | { t: 'slam'; id: number; w: 'wall' | 'foe' | 'floor'; d: number; p: number; x: number; z: number }
   | { t: 'syn'; id: number; s: SynId; p: number; q: number; d: number; hits: [number, number][] }
   | { t: 'dead'; id: number; p: number; x: number; z: number; f: number; cut: 'h' | 'd' | 'v'; b: number; eat?: boolean }
