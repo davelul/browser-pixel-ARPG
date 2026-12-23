@@ -1,6 +1,7 @@
 import { perks, trade } from './perks';
 import { keyName } from './input';
 import { AFFIX } from '../entities/enemy';
+import { BLESSINGS, FEATS } from '../world/feats';
 import { melee } from '../combat/weapons';
 import { isNest } from '../entities/nests';
 import { ABILITIES } from '../game/data';
@@ -206,6 +207,9 @@ export class Hud {
       const q = d as { i: number; s: number },
         c = g.map.def.journey!.sides[q.i];
       this.banner(c.name, q.s ? 'The treasure is yours' : 'Someone guards what lies here', q.s ? '#ffe08a' : '#d8a8ff');
+    } else if (e === 'feat') {
+      const q = d as { t: string; s: string; c: string };
+      this.banner(q.t, q.s && `${q.s}.`, q.c);
     } else if (e === 'level') {
       const r = d as { from: number; to: number; hp: number; dmg: number },
         n = r.to - r.from;
@@ -444,7 +448,13 @@ export class Hud {
       two = (a: string, b: string) => `${a}<small>${b}</small>`;
     if (g.mode !== 'run' || !J || g.bossE || g.won) return '';
     const to = guide(g),
-      z = J.zones[g.quest.i];
+      z = J.zones[g.quest.i],
+      f = g.feats.now;
+    if (f) {
+      const s = f.end ? `${Math.max(0, Math.ceil(f.end - g.time))} s left` : '',
+        n = f.k === 'wisps' || f.k === 'seal' || (f.k === 'runes' && f.c) ? `${f.c} of ${f.n}` : '';
+      return two(FEATS[f.k].task, [n, s].filter(Boolean).join(', ') || (f.k === 'runes' ? 'Watch the order' : 'Only one of them'));
+    }
     if (to) return two(z ? z.name : 'Final fight', to.far > 0 ? `${Math.ceil(to.far / 5) * 5} m to go` : 'You are here');
     if (!z) return '';
     if (z.goal === 'hold') {
@@ -526,7 +536,7 @@ export class Hud {
         x.fillRect(X - 1, Y - 1, w + 2, 5);
         x.fillStyle = e.frozen > 0 ? '#8fe4ff' : e.sunder > 0 ? '#e59aff' : e.affix ? '#ffb84a' : '#e2483c';
         x.fillRect(X, Y, Math.round(w * k), 3);
-        if (e.affix) this.text(AFFIX[e.affix].name, q.x, Y - S * 0.5, S * 0.72, AFFIX[e.affix].col);
+        if (e.affix) this.text(e.title, q.x, Y - S * 0.5, S * 0.72, AFFIX[e.affix].col);
       }
       for (const d of g.loot.drops) {
         if (!d.it || !d.land || (d.it.rar === 0 && g.loot.drops.length > 14)) continue;
@@ -688,11 +698,54 @@ export class Hud {
         down(q.x, q.y - hop, S * 0.8, '#ffd86a');
       }
     }
+    this.extras(S, hop, down);
     if (g.nests && !g.bossE)
       for (const e of g.enemies) {
         if (e.dead || !isNest(e.kind)) continue;
         g.pipe.toScreen({ x: e.pos.x, y: e.top + 0.75, z: e.pos.z } as never, q);
         down(q.x, q.y - hop, S * 0.6, '#ff6a4a');
+      }
+  }
+  /** Marks over whatever belongs to a surprise. */
+  private extras(S: number, hop: number, down: (X: number, Y: number, k: number, col: string) => void) {
+    const g = this.g,
+      x = this.x,
+      q = this.tmp,
+      me = g.me.pos,
+      over = (p: { x: number; y: number; z: number }, y: number) => g.pipe.toScreen({ x: p.x, y: p.y + y, z: p.z } as never, q);
+    for (const p of g.props) {
+      if (p.gone) continue;
+      const near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z);
+      if (p.kind === 'cache' && near < 9) {
+        over(p.pos, 1.3);
+        this.text('?', q.x, q.y - hop * 0.6, S * 1.3, '#ffe08a');
+      } else if (p.kind === 'wisp' && !p.s) {
+        over(p.pos, 1.7);
+        down(q.x, q.y - hop, S * 0.45, '#9fe8ff');
+      } else if (p.kind === 'shrine' && g.run?.bless === undefined) {
+        const b = BLESSINGS[p.s];
+        over(p.pos, 2.9);
+        this.text(b.name, q.x, q.y, S * 0.95, b.css);
+        if (near < 7) this.text(b.text, q.x, q.y + S * 0.95, S * 0.62, '#f4ecd8');
+      } else if (p.kind === 'soul') {
+        over(p.pos, 2.1);
+        for (const [c, w, a] of [
+          ['#0a0a0ed0', S * 0.42, 1],
+          ['#ff9ae0', S * 0.22, 1 - p.s],
+        ] as const) {
+          x.strokeStyle = c;
+          x.lineWidth = w;
+          x.beginPath();
+          x.arc(q.x, q.y, S * 0.8, -1.571, -1.571 + 6.283 * a);
+          x.stroke();
+        }
+        this.text(`${Math.ceil((1 - p.s) * 7)}`, q.x, q.y, S * 0.8, '#ffe0f6');
+      }
+    }
+    for (const e of g.enemies)
+      if (e.affix === 'tyv' && !e.dead) {
+        over(e.pos, e.y + 2.5);
+        down(q.x, q.y - hop, S * 0.7, '#ffd84a');
       }
   }
   private arrows(S: number) {
@@ -732,7 +785,10 @@ export class Hud {
     else if (g.nests) {
       for (const e of g.enemies) if (isNest(e.kind)) mark(e.pos.x, e.pos.z, 0.8, '#ff5a4a');
     } else if (g.enemies.length <= 4 && g.left <= 4) for (const e of g.enemies) mark(e.pos.x, e.pos.z, 0.6, '#ff8a7a');
-    const to = guide(g);
+    for (const e of g.enemies) if (e.affix && (AFFIX[e.affix].rare || e.affix === 'tyv')) mark(e.pos.x, e.pos.z, 1, AFFIX[e.affix].col);
+    // The way on can wait while there is something else to do right here
+    const f = g.feats.now,
+      to = f && f.k !== 'shrine' && f.k !== 'wisps' ? null : guide(g);
     if (to && !(to.far <= 0)) {
       // golden chevrons that run from the hero towards the next place
       const p = g.me.pos,

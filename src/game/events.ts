@@ -2,6 +2,7 @@ import type { Haz } from '../combat/hazards';
 import type { Cls, Gear } from '../entities/gear';
 import type { Affix } from '../entities/enemy';
 import type { MapId } from '../world/maps';
+import type { FeatId } from '../world/feats';
 import type { PropKind } from '../world/props';
 import type { Unique } from './catalog';
 import type { Element, SynId } from './data';
@@ -117,6 +118,16 @@ export type Ev =
   | { t: 'again'; i: number; n: number }
   | { t: 'clear'; n: number }
   | { t: 'win' }
+  /** A surprise begins (s 0), moves on (1), is won (2) or lost (3). `d` seconds are left, `c` of `n` are done. */
+  | { t: 'feat'; k: FeatId; s: number; d: number; n: number; c: number; x: number; z: number }
+  /** A rare monster appears (0) or falls (1). */
+  | { t: 'elite'; id: number; a: Affix; s: number }
+  /** Something to pick up at x, z. Every hero gets a share of their own. */
+  | { t: 'boon'; k: string; x: number; z: number; n: number }
+  /** Hero p takes blessing n. */
+  | { t: 'bless'; p: number; n: number }
+  /** A monster slips away without falling. */
+  | { t: 'gone'; id: number }
   /** `n` is how often the team has fallen before, for heroes who joined along the way. */
   | { t: 'lose'; n: number }
   /** `re` means the team is already there, so a hero coming back carries on the same trip. */

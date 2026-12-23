@@ -3,7 +3,7 @@ import type { Ev, HeroSnap, LookEv, Msg } from './game/events';
 import type { Game, Link } from './game/game';
 import { Timeline } from './game/track';
 
-const PROTO = 7,
+const PROTO = 8,
   PREFIX = 'slimskogen-v2-',
   ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const MAX_PLAYERS = 4;

@@ -78,6 +78,23 @@ Hver helt har tre grener med seks rader. Radene åpnes etter hvert som du bruker
 
 Ved 75, 50 og 25 % liv gir hver boss en gåte med klokke, se `trial()` i `bosses.ts`. Bossen kan skades hele tiden, men dekker seg og tar halv skade. Løses gåten, ligger den åpen noen sekunder. Løses den ikke, mister alle 60 % av livet, og bossen får liv tilbake og slår hardere resten av kampen. For hver ekstra spiller får bossen 130 % mer liv og 15 % mer skade. Alle tallene står i `BOSS` i `enemy.ts`. Kart som er vunnet før, følger etter heltens nivå (`AHEAD` i `data.ts`).
 
+## Overraskelser
+
+Ingen tur er lik den forrige. `src/game/feats.ts` deler ut overraskelsene når turen starter: én til tre små hendelser, en sjelden elite på omtrent annenhver tur, og som regel en gjemt haug eller to. Ingen av dem må gjøres, og de som kom sist, kommer ikke neste gang.
+
+| Hendelse | Hva du gjør |
+| --- | --- |
+| The Light Thief | Fang gullslimen før den stikker av. Den mister gull når den blir truffet |
+| Stray lights | Løp gjennom sju lys langs veien før de slukner |
+| Star shower | Unngå stjernene og plukk opp det de legger igjen |
+| The sealed chest | Bryt seglet hvis du vil, og slå vaktene på 40 sekunder |
+| The singing stones | Se rekkefølgen, og ta på steinene i den samme |
+| Two old shrines | Velg én av to velsignelser. Den varer turen ut |
+
+De sjeldne elitene står i `AFFIX` i `enemy.ts` med `rare`. Hver har navn, et farget merke på bakken og én regel som vises når den kommer: Stormcaller, Twin, Many, Warden, Molten og Devourer.
+
+Alt avgjøres hos verten og sendes som `feat`, `elite`, `boon`, `bless` og `gone`. `src/game/featview.ts` viser det på hver skjerm. Hver helt får sin egen belønning (`boon()` i `game.ts`): mest gull og ting å selge, sjelden noe å ta på seg, aldri noe legendarisk. Tekstene og tidene står i `src/world/feats.ts`. For å prøve en bestemt: `dbg.game.host.feats.force = ['stars', 'elite', null, 'seal']` før turen starter, én for hvert sted.
+
 ## Samspill
 
 Magi legger en tilstand på fienden, og stål utløser den: frossen gir Knus, brennende gir Detonasjon, ladd gir Overladning. Magi mot en fiende med flenge gir Gjennombrudd. Det virker alene, men gjør 50 % mer når to spillere gjør det sammen.
