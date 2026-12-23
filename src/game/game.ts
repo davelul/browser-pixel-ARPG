@@ -533,7 +533,17 @@ export class Game {
         if (e.p !== this.me.id) {
           const o = find(e.id);
           if (o && !o.dead) {
-            this.combat.impact(o, o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5), e.x, e.z, e.el, e.c, 0.5);
+            this.combat.impact(
+              o,
+              o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5),
+              e.x,
+              e.z,
+              e.el,
+              e.c,
+              0.5,
+              undefined,
+              this.heroes.get(e.p),
+            );
             this.pop(o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5), `${Math.round(e.d)}`, '#8fa3b0', 0.65);
           }
         }
@@ -787,7 +797,7 @@ export class Game {
         if (Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < 10 && m.alive) {
           m.buff.shout = 6;
           m.shield = Math.max(m.shield, m.max * 0.35);
-          this.pop(m.pos, 'KRIGSROP!', '#ffd05a', 1.1);
+          this.pop(m.pos, 'WAR CRY!', '#ffd05a', 1.1);
         }
         if (this.isHost)
           for (const o of this.enemies)

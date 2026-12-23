@@ -76,13 +76,8 @@ export const ghostMat = (bones: THREE.Matrix4[], col: THREE.Color) =>
   mk(
     S.solidVert,
     S.ghostFrag,
-    { uBones: { value: bones }, uA: { value: 0 }, uTint: { value: col } },
-    {
-      defines: { BONES: bones.length },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    },
+    { uBones: { value: bones }, uA: { value: 0 }, uTint: { value: col }, uDark: { value: 0 } },
+    { defines: { BONES: bones.length }, ...FX },
   );
 
 export const leafMat = (tex: THREE.Texture) =>
@@ -213,6 +208,8 @@ export const slashMat = () =>
       uK: { value: 0 },
       uSeed: { value: 0 },
       uPow: { value: 1 },
+      /** 1 paints the cut with shadow instead of light. */
+      uShade: { value: 0 },
       uArcs: { value: new THREE.Vector4() },
     },
     FX,

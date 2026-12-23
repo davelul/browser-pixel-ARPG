@@ -4,17 +4,22 @@ import { ghostMat } from '../engine/materials';
 import { rnd } from '../engine/util';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
-import { heightAt } from '../world/terrain';
 import { DISC, SHAPE } from './fx';
+import { ORB } from './orbs';
+import type { SlashOpts } from './strike';
 
 /** How shadow looks. The rogue's moves, her clones and the talents all draw it through here. */
 export const VIOLET = '#9a5cff';
+/** The light along the edge of a shadow. Its inside is always black. */
+export const GLOOM: [number, number, number] = [1.9, 0.6, 3.4];
+const EDGE = new THREE.Color(...GLOOM);
 
-/** A copy of a hero in the pose of the moment. Shares its shader with the trail of a dash. */
-export const shade = (g: Game, h: Hero, c: THREE.Color) => {
+/** A copy of a hero in the pose of the moment: a dark body with a burning edge. Shares its shader with the trail of a dash. */
+export const shade = (g: Game, h: Hero, c: THREE.Color, dark = true) => {
   const b = h.model.body.mats.map((m) => m.clone()),
     mat = ghostMat(b, c),
     m = new THREE.Mesh(h.model.body.mesh.geometry, mat);
+  mat.uniforms.uDark.value = dark ? 1 : 0;
   m.matrixAutoUpdate = false;
   m.layers.set(LAYER.FX);
   m.frustumCulled = false;
@@ -39,66 +44,80 @@ export const shade = (g: Game, h: Hero, c: THREE.Color) => {
 };
 export type Shade = ReturnType<typeof shade>;
 
-/** Shadow sprays out over the ground and into the air, all around or along `dir`. */
-export const spill = (g: Game, p: THREE.Vector3, k = 1, dir?: number) => {
-  const at = p.clone().setY(p.y + 0.6),
-    P = g.fx.parts;
-  P.burst(Math.ceil(8 * k), at, 2.4 * k, 1.6, {
-    shape: SHAPE.PUFF,
-    add: 0,
-    life: 0.7,
-    drag: 3,
-    s0: 0.3,
-    s1: 0.9 * k,
-    r: 0.07,
-    g: 0.04,
-    b: 0.13,
-    a: 0.65,
-  });
-  for (let i = 0; i < 12 * k; i++) {
-    const a = dir === undefined ? rnd(6.28) : dir + rnd(-0.6, 0.6),
-      v = rnd(2, 6) * Math.sqrt(k);
-    P.add({
-      ...{ x: at.x, y: at.y, z: at.z },
+/** Drops of shadow, thrown all around or along `dir`. They fall and lie still for a moment. */
+export const spurt = (g: Game, at: THREE.Vector3, n: number, sp: number, dir?: number, half = 0.6) => {
+  for (let i = 0; i < n; i++) {
+    const a = dir === undefined ? rnd(6.28) : dir + rnd(-half, half),
+      v = sp * rnd(0.35, 1.1),
+      s = rnd(0.1, 0.24);
+    g.fx.parts.add({
+      x: at.x,
+      y: at.y + rnd(-0.2, 0.3),
+      z: at.z,
       vx: Math.sin(a) * v,
-      vy: rnd(1, 4.5),
+      vy: rnd(1, 5.5),
       vz: Math.cos(a) * v,
-      grav: 10,
-      life: rnd(0.35, 0.7),
-      s0: 0.11,
-      s1: 0.03,
-      stretch: 0.25,
-      r: 1.1,
-      g: 0.4,
-      b: 2.4,
+      grav: 13,
+      life: rnd(0.4, 0.85),
+      s0: s,
+      s1: s * 0.35,
+      stretch: 0.2,
+      shape: SHAPE.INK,
+      add: 0,
+      ground: true,
+      col: EDGE,
     });
   }
+};
+/** Torn smoke, black with a burning edge. */
+export const murk = (g: Game, at: THREE.Vector3, n: number, r: number, o: { up?: number; sp?: number; life?: number } = {}) =>
+  g.fx.parts.burst(n, at, o.sp ?? 1.6 * r, o.up ?? 1.2, {
+    shape: SHAPE.SHADE,
+    add: 0,
+    life: o.life ?? 0.7,
+    drag: 3.4,
+    s0: 0.45 * r,
+    s1: 1.15 * r,
+    col: EDGE,
+  });
+/** Shadow sprays out over the ground and into the air, all around or along `dir`. */
+export const spill = (g: Game, p: THREE.Vector3, k = 1, dir?: number) => {
+  const q = Math.sqrt(k),
+    at = p.clone().setY(p.y + 0.7);
+  g.fx.orbs.add({ kind: ORB.UMBRA, x: at.x, y: at.y, z: at.z, size: 0.95 * q, col: GLOOM, life: 0.42 });
+  g.fx.disc(DISC.INK, p, 2.1 * q, 0.6, EDGE);
+  murk(g, at, Math.ceil(4 * k), 0.8 * q);
+  spurt(g, at, Math.ceil(11 * k), 5.5 * q, dir);
+  g.fx.flash(at, 3 * q, 0.18, [0.7, 0.25, 1.5]);
 };
 /** The streak a shadow leaves when it moves from one place to another. */
 export const rift = (g: Game, from: THREE.Vector3, to: THREE.Vector3) => {
   const d = to.clone().sub(from),
-    n = Math.ceil(d.length() * 5);
+    L = d.length(),
+    n = Math.min(22, Math.ceil(L * 3.2));
+  if (L < 0.1) return;
   for (let i = 0; i < n; i++) {
-    const u = i / n;
+    const u = i / n,
+      big = i % 3;
     g.fx.parts.add({
       x: from.x + d.x * u + rnd(-0.12, 0.12),
-      y: from.y + d.y * u + rnd(0.2, 1.3),
+      y: from.y + d.y * u + rnd(0.3, 1.2),
       z: from.z + d.z * u + rnd(-0.12, 0.12),
-      vx: d.x * 0.5,
-      vz: d.z * 0.5,
-      life: 0.25 + u * 0.25,
-      s0: i % 3 ? 0.4 : 0.1,
-      s1: i % 3 ? 0.1 : 0.02,
-      shape: i % 3 ? SHAPE.PUFF : SHAPE.SPARK,
-      add: i % 3 ? 0 : 1,
-      r: i % 3 ? 0.06 : 1.2,
-      g: i % 3 ? 0.03 : 0.5,
-      b: i % 3 ? 0.12 : 2.6,
-      a: 0.6,
+      vx: (d.x / L) * 3,
+      vz: (d.z / L) * 3,
+      life: 0.22 + u * 0.3,
+      s0: big ? 0.6 : 0.16,
+      s1: big ? 0.95 : 0.04,
+      stretch: big ? 0 : 0.35,
+      shape: big ? SHAPE.SHADE : SHAPE.INK,
+      add: 0,
+      col: EDGE,
     });
   }
 };
 /** Living shadow on the ground. */
-export const pool = (g: Game, p: THREE.Vector3, r: number, dur: number, follow?: THREE.Vector3) => {
-  g.fx.disc(DISC.SWIRL, p.clone().setY(heightAt(p.x, p.z)), r, dur, new THREE.Color(0.55, 0.25, 1.2), { follow });
-};
+export const pool = (g: Game, p: THREE.Vector3, r: number, dur: number, follow?: THREE.Vector3) =>
+  g.fx.disc(DISC.SHADOW, p, r * 1.15, dur, EDGE, { follow });
+/** A cut of shadow in the air. */
+export const gash = (g: Game, p: THREE.Vector3, face: number, y: number, o: Omit<SlashOpts, 'col'> & { col?: THREE.Color }) =>
+  g.fx.slashes.add(p, face, y, { col: EDGE, shade: true, ...o });
