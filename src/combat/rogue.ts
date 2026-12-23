@@ -1,23 +1,26 @@
 import * as THREE from 'three';
 import { clamp, part, rnd } from '../engine/util';
-import { ghostMat } from '../engine/materials';
-import { LAYER } from '../engine/globals';
 import type { ClipName } from '../entities/anim';
 import type { Enemy } from '../entities/enemy';
 import { DISC, SHAPE } from '../fx/fx';
 import { ORB } from '../fx/orbs';
+import { coat, gouge } from '../fx/flair';
+import { gash, GLOOM, murk, pool, rift, shade, spill, spurt } from '../fx/umbra';
 import type { Game } from '../game/game';
 import type { Hero, Move } from '../game/hero';
 import { heightAt } from '../world/terrain';
-import { BASIC, cast, crop, full, fwd, hvy, MOVES, paint, pow, puff, RANGE, recover, slowDown, tail, until, wide } from './actions';
+import { BASIC, cast, crop, full, fwd, hvy, MOVES, paint, pow, RANGE, recover, slowDown, tail, until, wide } from './actions';
 import { cloud, gain, smoke, spend, veil } from './classes';
 import type { Hit } from './combat';
+import { flank } from './shadows';
 import { beat, bow, chest, col, during, merged, near, on, pillar, sparks, thing, v3, vec } from './spells';
 import { weapon } from './weapons';
 
 /** Everything the rogue does. Quick cuts gather, a finisher spends, and between them there is mostly smoke. */
-const CRIMSON = [2.8, 0.5, 0.8] as [number, number, number],
-  SHADE = [1.9, 0.8, 3] as [number, number, number];
+const ROSE = [2.7, 0.8, 3.3] as [number, number, number],
+  SHADE = GLOOM;
+/** The light along a cut: violet, or whatever the blades have been dipped in. */
+const lit = (h: Hero, g: Game, k = 1) => (h.buff.rune > 0 || g.combat.infuse(h.pos).el ? paint(h, g, k) : col(ROSE, k));
 const size = (h: Hero, id: string) => wide(h, id) * (h.sheet?.blast ?? 1);
 
 // ------------------------------------------------------------------ plain cuts
@@ -154,16 +157,17 @@ const cut = (name: string): Move =>
         const [a0, a1, roll] = A.arc[n],
           set = new Set<unknown>();
         g.snd.play('swing', h.mine ? 0.8 : 0.4, W.pitch * (1 + n * 0.1));
-        g.fx.slashes.add(h.pos, h.face, 0.85 + n * 0.08, {
+        gash(g, h.pos, h.face, 0.85 + n * 0.08, {
           a0,
           a1,
           roll,
           r0: 0.45,
-          r1: R + 0.25,
-          dur: 0.17,
-          col: paint(h, g, 0.65),
+          r1: R + 0.45,
+          dur: 0.24,
+          col: lit(h, g),
           follow: h.pos,
         });
+        spurt(g, fwd(h, 1).setY(h.pos.y + 0.9), 4, 5, h.face + (a0 + a1) * 0.4, 0.8);
         if (!n) crop(g, h, R, A.half);
         g.combat.arc(
           h,
@@ -199,7 +203,8 @@ const cut = (name: string): Move =>
 /** Out of a dash: straight through, blade first. */
 const lungecut: Move = function* (h, g, a) {
   const W = weapon(h),
-    set = new Set<unknown>();
+    set = new Set<unknown>(),
+    from = h.pos.clone();
   h.face = a.f;
   h.solid = false;
   h.model.play('lunge');
@@ -208,7 +213,7 @@ const lungecut: Move = function* (h, g, a) {
   yield* until(h, 0.17, () => {
     h.trail = true;
     if (h.mine) h.vel.set(Math.sin(a.f) * 18, 0, Math.cos(a.f) * 18);
-    if (Math.random() < h.dt * 70) h.ghosts.snap();
+    if (Math.random() < h.dt * 80) h.ghosts.snap();
     g.combat.arc(
       h,
       1.75,
@@ -220,28 +225,30 @@ const lungecut: Move = function* (h, g, a) {
   });
   if ([...set].some((e) => (e as Enemy).def)) gain(h, g, 2);
   h.solid = true;
+  rift(g, from, h.pos);
   if (h.mine) h.vel.multiplyScalar(0.3);
-  g.fx.slashes.add(h.pos, h.face, 0.85, {
+  gash(g, h.pos, h.face, 0.85, {
     a0: -1.2,
     a1: 1.8,
     roll: -0.1,
     r0: 0.4,
     r1: 2.3,
     dur: 0.25,
-    col: paint(h, g, 0.9),
+    col: lit(h, g, 0.9),
     follow: h.pos,
   });
   yield* recover(h, 0.2);
 };
 
 // ------------------------------------------------------------------ finishers
-/** Runs a finisher once, or three times over with the talent at the bottom of the tree. */
+/** Runs a finisher once. With the talent at the bottom of the tree, two shadows step out and repeat it. */
 const finish = (h: Hero, g: Game, n: number, go: (k: number, i: number) => void) => {
   const p = spend(h, g),
     k = 1 + p * 0.22;
   if (p) {
-    g.pop(h.pos, `${p} CUTS`, '#ff7a9a', 1 + p * 0.07);
-    g.fx.disc(DISC.RAYS, h.pos, 1.6 + p * 0.3, 0.3, col(CRIMSON, 0.4 + p * 0.1));
+    g.pop(h.pos, `${p} CUTS`, '#d0a0ff', 1 + p * 0.07);
+    g.fx.disc(DISC.INK, h.pos, 1.8 + p * 0.45, 0.55, col(ROSE));
+    spurt(g, h.pos.clone().setY(h.pos.y + 0.8), 4 + p * 3, 4 + p);
   }
   go(k, 0);
   if (p >= 5 && h.sheet?.t('deathdance'))
@@ -249,7 +256,7 @@ const finish = (h: Hero, g: Game, n: number, go: (k: number, i: number) => void)
       g.combat.later(i * 0.13, () => {
         if (!h.alive) return;
         h.finAt = g.time;
-        h.ghosts.snap();
+        flank(g, h, i === 1 ? -1.1 : 1.1);
         go(k * 0.5, i);
       });
   full(h, g, n, fwd(h, 1.1));
@@ -266,15 +273,17 @@ const gut: Move = function* (h, g, a) {
   finish(h, g, a.n, (k, i) => {
     g.snd.play('slash', 0.9, 0.8 + i * 0.15);
     for (const s of [-1, 1])
-      g.fx.slashes.add(h.pos, h.face, 0.9, {
+      gash(g, h.pos, h.face, 0.9, {
         a0: s * 0.1,
         a1: s * 2,
         roll: s * 0.35 + i * 0.3,
         r0: 0.4,
         r1: R + 0.4,
-        dur: 0.3,
-        col: paint(h, g, 0.95),
+        dur: 0.4,
+        col: lit(h, g, 1.1),
       });
+    gouge(g, h.pos, h.face, R + 1.2, 1.1, lit(h, g));
+    spill(g, fwd(h, 1.3), 0.7 + a.n * 0.2, h.face);
     g.combat.arc(
       h,
       R,
@@ -295,15 +304,16 @@ const pirouette: Move = function* (h, g, a) {
   yield* until(h, 0.1 / a.sp);
   finish(h, g, a.n, (k, i) => {
     g.snd.play('whirl', 1, 1.2 + i * 0.15);
+    spill(g, h.pos, 1 + a.n * 0.25);
     for (const o of [0, 0.35])
-      g.fx.slashes.add(h.pos, h.face + i, 0.7 + o, {
+      gash(g, h.pos, h.face + i, 0.7 + o, {
         a0: -3,
         a1: 3,
         roll: 0.12 - o * 0.6,
         r0: 0.6,
-        r1: R + 0.3,
-        dur: 0.34,
-        col: paint(h, g, 0.7),
+        r1: R + 0.5,
+        dur: 0.44,
+        col: lit(h, g),
       });
     g.combat.arc(h, R, 4, h.face, hvy(h, a.n, 1.65 * k, { kb: 11, cut: 'h', stop: 0.07, shake: 6, po: 2.4, st: { bleed: 3 } }));
   });
@@ -339,6 +349,7 @@ function* vault(h: Hero, g: Game, e: Enemy | undefined, a: { f: number; tx: numb
   });
   h.model.lift = 0;
   h.solid = true;
+  rift(g, from, h.pos);
   h.face = e ? Math.atan2(e.pos.x - h.pos.x, e.pos.z - h.pos.z) : b;
 }
 const plunge: Move = function* (h, g, a) {
@@ -349,8 +360,9 @@ const plunge: Move = function* (h, g, a) {
   finish(h, g, a.n, (k, i) => {
     const p = fwd(h, 1);
     g.snd.play('slam', 0.6, 1.4 + i * 0.1);
-    g.fx.slashes.add(h.pos, h.face, 0.9, { a0: 2.3, a1: -0.5, roll: 1.45 - i * 0.5, r0: 0.4, r1: 2.6, dur: 0.24, col: paint(h, g, 0.95) });
-    g.fx.disc(DISC.CRACK, p, 1.5, 1.3, col(CRIMSON, 0.7));
+    gash(g, h.pos, h.face, 0.9, { a0: 2.3, a1: -0.5, roll: 1.45 - i * 0.5, r0: 0.4, r1: 2.6, dur: 0.24, col: lit(h, g, 0.95) });
+    g.fx.disc(DISC.CRACK, p, 1.5, 1.3, col(ROSE, 0.7));
+    spill(g, p, 1.3 + a.n * 0.2);
     g.combat.blast(
       h,
       p.x,
@@ -392,7 +404,8 @@ const fan: Move = function* (h, g, a) {
   yield* until(h, 0.16);
   g.snd.play('thrust', 1, 1.3);
   g.snd.play('whirl', 0.5, 1.4);
-  g.fx.disc(DISC.RAYS, h.pos, 2.4, 0.25, paint(h, g, 0.8));
+  g.fx.disc(DISC.INK, h.pos, 2.9, 0.5, lit(h, g));
+  spurt(g, fwd(h, 0.6).setY(h.pos.y + 0.9), 16, 9, a.f, 1);
   for (let i = 0; i < 9; i++)
     knife(g, h, hand(h), a.f + (i - 4) * 0.23, pow(h, 'fan', { kb: 3, po: 0.8, stop: 0.015, shake: 2 }), { pierce: 1, pts: 0.34 });
   yield* tail(h, 0.26, 0.6);
@@ -403,9 +416,9 @@ const pounce: Move = function* (h, g, a) {
   yield* vault(h, g, e, a, 0.36, 2);
   const p = fwd(h, 1);
   g.snd.play('slash', 1, 0.8);
-  g.fx.slashes.add(h.pos, h.face, 0.9, { a0: -1.8, a1: 1.8, roll: 0.6, r0: 0.4, r1: 2.6, dur: 0.26, col: col(CRIMSON) });
-  g.fx.slashes.add(h.pos, h.face, 0.9, { a0: 1.8, a1: -1.8, roll: -0.6, r0: 0.4, r1: 2.6, dur: 0.3, col: col(CRIMSON) });
-  puff(g, h.pos, 8, 2);
+  gash(g, h.pos, h.face, 0.9, { a0: -1.8, a1: 1.8, roll: 0.6, r0: 0.4, r1: 2.6, dur: 0.26, col: col(ROSE) });
+  gash(g, h.pos, h.face, 0.9, { a0: 1.8, a1: -1.8, roll: -0.6, r0: 0.4, r1: 2.6, dur: 0.3, col: col(ROSE) });
+  spill(g, p, 1.7);
   g.combat.blast(h, p.x, p.z, 1.6, pow(h, 'pounce', { kb: 5, cut: 'd', stop: 0.09, shake: 7, po: 3, back: true, st: { stun: 0.6 } }));
   gain(h, g, 2);
   yield* tail(h, 0.26, 0.4);
@@ -417,26 +430,13 @@ const smokebomb: Move = function* (h, g) {
   const p = h.pos.clone();
   g.snd.play('steam', 0.7, 1.3);
   veil(g, h, 3 + (h.sheet?.t('longveil') ?? 0));
-  smoke(g, p, 34, 1.7);
-  g.fx.disc(DISC.SWIRL, p, 3.2, 1.4, col(SHADE, 0.5));
+  smoke(g, p, 24, 1.6);
+  spill(g, p, 2.4);
+  pool(g, p, 3.2, 2.8);
   g.combat.blast(h, p.x, p.z, 3.1, pow(h, 'smoke', { kb: 4, po: 1.5, stop: 0.03, shake: 4, st: { stun: 0.7, slow: 2 } }));
   during(g, 2.6, (t, dt) => {
-    if (Math.random() < dt * 22)
-      g.fx.parts.add({
-        x: p.x + rnd(-1.8, 1.8),
-        y: p.y + rnd(0.1, 0.5),
-        z: p.z + rnd(-1.8, 1.8),
-        vy: 0.4,
-        life: 1.2,
-        s0: 0.7,
-        s1: 1.7,
-        shape: SHAPE.PUFF,
-        add: 0,
-        r: 0.13,
-        g: 0.1,
-        b: 0.2,
-        a: 0.42 * (1 - t / 2.6),
-      });
+    if (t < 2.2 && Math.random() < dt * 14)
+      murk(g, on(p.x + rnd(-2, 2), p.z + rnd(-2, 2), rnd(0.2, 0.7)), 1, 1.25, { sp: 0.5, up: 0.9, life: 1 });
   });
   yield* tail(h, 0.2, 0.9);
 };
@@ -490,7 +490,7 @@ const hook: Move = function* (h, g, a) {
     }),
     e = list[0],
     end = e ? chest(e) : fwd(h, 7).setY(h.pos.y + 0.8),
-    la = g.fx.laser(col([1.5, 1.4, 1.3]), 0.09);
+    la = g.fx.laser(col(SHADE), 0.12);
   during(
     g,
     0.36,
@@ -512,6 +512,7 @@ const hook: Move = function* (h, g, a) {
       (e.pos.z - h.pos.z) / L,
     );
     gain(h, g, 1);
+    spill(g, e.pos, 0.8, Math.atan2(h.pos.x - e.pos.x, h.pos.z - e.pos.z));
     if (e.def.boss && h.mine) h.vel.set(Math.sin(a.f) * Math.min(22, L * 5), 0, Math.cos(a.f) * Math.min(22, L * 5));
   }
   yield* tail(h, 0.24, 0.5);
@@ -563,7 +564,8 @@ const caltrops: Move = function* (h, g, a) {
     o = thing(g, spikes());
   g.snd.play('coin', 0.8, 0.7);
   g.snd.play('equipmetal', 0.5, 1.4);
-  g.fx.disc(DISC.RING, p, R, 0.4, col(CRIMSON, 0.7));
+  g.fx.disc(DISC.INK, p, R * 1.1, 0.6, col(ROSE));
+  pool(g, p, R * 0.8, 6);
   const bite = beat(0.45, () =>
     g.combat.blast(
       h,
@@ -666,57 +668,31 @@ const stormstep: Move = function* (h, g, a) {
   h.solid = true;
   yield* tail(h, 0.18, 0.7);
 };
-/** A copy of the hero made of light, frozen in the pose of the moment. Shares its shader with the trail of a dash. */
-export const shade = (g: Game, h: Hero, c: THREE.Color) => {
-  const b = h.model.body.mats.map((m) => m.clone()),
-    mat = ghostMat(b, c),
-    m = new THREE.Mesh(h.model.body.mesh.geometry, mat);
-  m.matrixAutoUpdate = false;
-  m.layers.set(LAYER.FX);
-  m.frustumCulled = false;
-  m.matrix.copy(h.model.body.mesh.matrixWorld);
-  g.fx.loose(m);
-  return {
-    m,
-    k: (v: number) => (mat.uniforms.uA.value = v),
-    /** Copy the hero as it stands now, moved this far to the side. */
-    pose(x: number, z: number) {
-      m.geometry = h.model.body.mesh.geometry;
-      h.model.body.mats.forEach((q, i) => b[i].copy(q));
-      m.matrix.copy(h.model.body.mesh.matrixWorld);
-      m.matrix.elements[12] += x;
-      m.matrix.elements[14] += z;
-    },
-    gone: () => {
-      m.removeFromParent();
-      mat.dispose();
-    },
-  };
-};
 const double: Move = function* (h, g) {
   cast(h, 'vanish', h.face, 1.2);
   yield* until(h, 0.14);
   const p = h.pos.clone(),
     T = 4,
-    o = shade(g, h, new THREE.Color('#b060ff'));
+    o = shade(g, h, new THREE.Color('#9a5cff'));
   g.snd.play('summon', 0.8, 1.2);
-  smoke(g, p, 8, 0.8);
+  smoke(g, p, 12, 1);
   h.decoy.copy(p);
   h.buff.lure = T;
-  g.fx.disc(DISC.SWIRL, p, 1.5, T, col(SHADE, 0.6));
+  pool(g, p, 1.6, T);
   if (h.mine) h.vel.set(-Math.sin(h.face) * 9, 0, -Math.cos(h.face) * 9);
   during(
     g,
     T,
     (t) => {
       o.k(0.55 + Math.sin(t * 9) * 0.12);
-      if (Math.random() < 0.3) sparks(g, p, 0.6, SHADE, 1.6);
+      if (Math.random() < 0.12) spurt(g, p.clone().setY(p.y + 0.8), 2, 3);
       g.fx.light(p.clone().setY(p.y + 1), 4, vec([1.4, 0.5, 2.4]), 12);
     },
     () => {
       o.gone();
       if (g.mode !== 'run') return;
-      g.combat.boom(p, 3.2, 'arcane', 1.3);
+      g.combat.boom(p, 3.2, 'arcane', 0.7, SHADE);
+      spill(g, p, 3);
       g.combat.blast(
         h,
         p.x,
@@ -739,24 +715,26 @@ const deathmark: Move = function* (h, g, a) {
     h.tally = 0;
     const L = Math.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z) || 1,
       hit = pow(h, 'deathmark', { kb: 2, po: 1, cut: 'h', stop: 0.05, shake: 4 });
-    g.combat.bolt(hand(h), chest(e), CRIMSON);
-    g.fx.disc(DISC.RUNE, e.pos, e.r + 0.9, 5, col(CRIMSON, 0.8), { follow: e.pos });
+    rift(g, hand(h).setY(h.pos.y), e.pos);
+    spill(g, e.pos, 0.9);
+    g.fx.disc(DISC.RUNE, e.pos, e.r + 0.9, 5, col(ROSE, 0.8), { follow: e.pos });
     g.combat.deal(h, e, hit, (e.pos.x - h.pos.x) / L, (e.pos.z - h.pos.z) / L);
     g.combat.later(5, () => {
       h.markT = 0;
       if (e.dead || !h.alive) return;
       g.snd.play('execute', 1, 0.9);
       for (let i = 0; i < 4; i++)
-        g.fx.slashes.add(e.pos, i * 1.6, 0.9, {
+        gash(g, e.pos, i * 1.6, 0.9, {
           a0: -1.8,
           a1: 1.8,
           roll: rnd(-0.8, 0.8),
           r0: 0.2,
           r1: e.r + 2,
           dur: 0.35,
-          col: col(CRIMSON),
+          col: col(ROSE),
         });
-      g.fx.disc(DISC.RAYS, e.pos, e.r + 3, 0.5, col(CRIMSON));
+      spill(g, e.pos, 2 + e.r);
+      g.fx.disc(DISC.RAYS, e.pos, e.r + 3, 0.5, col(ROSE));
       if (h.tally > 0)
         g.combat.deal(
           h,
@@ -891,16 +869,19 @@ const phantoms: Move = function* (h, g, a) {
   yield* until(h, 0.18);
   g.snd.play('ghost', 0.8, 1.5);
   const N = 10;
+  pool(g, h.pos, 2, 1.4, h.pos);
+  spill(g, h.pos, 1.6);
   for (let i = 0; i < N; i++) {
     const b = (i / N) * 6.283,
       p = v3(h.pos.x + Math.sin(b) * 1.6, h.pos.y + 1.3 + (i % 3) * 0.3, h.pos.z + Math.cos(b) * 1.6);
     during(
       g,
       0.3 + i * 0.06,
-      () => g.fx.orbs.keep(p, { kind: ORB.MAGIC, x: p.x, y: p.y, z: p.z, size: 0.2, col: SHADE }),
+      () => g.fx.orbs.keep(p, { kind: ORB.SHROUD, x: p.x, y: p.y, z: p.z, size: 0.42, col: SHADE }),
       () => {
         if (!h.alive) return;
         g.snd.play('thrust', 0.4, 1.4);
+        spurt(g, p, 4, 3.5);
         const e = near(g, p, 10)[i % 3] ?? near(g, p, 10)[0];
         g.combat.shot(h, {
           x: p.x,
@@ -931,6 +912,7 @@ const emberblades: Move = function* (h, g) {
   g.snd.play('fire', 1, 1.1);
   g.fx.disc(DISC.SWIRL, h.pos, 2, 0.6, col([3, 1, 0.2]));
   g.combat.boom(h.pos.clone(), 1.8, 'fire', 0.6);
+  coat(g, h, 8, [3.2, 1.1, 0.2], () => h.buff.ember > 0);
   for (let i = 0; i < 20; i++) sparks(g, h.pos, 0.8, [2.6, 0.9, 0.15], 4, SHAPE.FLAME);
   yield* tail(h, 0.14, 0.9);
 };
@@ -949,6 +931,8 @@ const thousand: Move = function* (h, g) {
   g.cineZoom(0.92, 2.2);
   yield* until(h, 0.3);
   smoke(g, h.pos, 20, 1.2);
+  spill(g, h.pos, 3);
+  pool(g, h.pos, 5.2, 2.2);
   const o = h.pos.clone(),
     slash = beat(0.052, (n) => {
       const list = near(g, o, 9.5),
@@ -956,22 +940,19 @@ const thousand: Move = function* (h, g) {
         p = e ? e.pos : v3(o.x + rnd(-5, 5), o.y, o.z + rnd(-5, 5)),
         b = rnd(6.28);
       g.snd.play('slash', 0.5, 0.9 + rnd(0.6));
-      g.fx.slashes.add(p, b, rnd(0.5, 1.2), {
+      gash(g, p, b, rnd(0.5, 1.2), {
         a0: -1.4,
         a1: 1.4,
         roll: rnd(-1.2, 1.2),
         r0: 0.1,
-        r1: rnd(2, 3.4),
-        dur: 0.22,
-        col: col(n % 3 ? CRIMSON : SHADE, 0.9),
+        r1: rnd(2.4, 4),
+        dur: 0.34,
+        col: col(n % 3 ? ROSE : SHADE, 1.2),
       });
+      if (n % 3 === 0) spill(g, p, 0.8, b);
       if (e) {
-        if (n % 2 === 0)
-          g.combat.bolt(
-            p.clone().setY(p.y + rnd(0.4, 1.4)),
-            v3(p.x + Math.sin(b) * 3, p.y + 1, p.z + Math.cos(b) * 3),
-            n % 3 ? CRIMSON : SHADE,
-          );
+        if (n % 4 === 0)
+          rift(g, v3(p.x - Math.sin(b) * 2.4, p.y, p.z - Math.cos(b) * 2.4), v3(p.x + Math.sin(b) * 2.4, p.y, p.z + Math.cos(b) * 2.4));
         g.combat.deal(
           h,
           e,
@@ -991,7 +972,9 @@ const thousand: Move = function* (h, g) {
   g.snd.play('execute', 1, 0.8);
   if (h.mine) g.pipe.flash = 0.25;
   smoke(g, h.pos, 14, 1);
-  g.fx.disc(DISC.RAYS, h.pos, 9, 0.6, col(CRIMSON));
+  spill(g, h.pos, 5);
+  g.fx.disc(DISC.INK, h.pos, 9.5, 0.9, col(ROSE));
+  g.fx.disc(DISC.RAYS, h.pos, 9, 0.6, col(ROSE));
   g.shock(h.pos, 0.8);
   g.combat.blast(
     h,
@@ -1019,32 +1002,24 @@ const nightfall: Move = function* (h, g) {
   g.snd.play('doom', 0.7, 1.4);
   const p = h.pos.clone();
   g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 9, col: [1, 0.3, 2.2], life: 0.7, k: 1.1 });
-  g.fx.disc(DISC.SWIRL, p, 9, 1.4, col(SHADE, 0.7));
+  spill(g, p, 4);
+  g.fx.disc(DISC.INK, p, 9.5, 1, col(SHADE));
+  pool(g, p, 3.4, T, h.pos);
   g.combat.blast(h, p.x, p.z, 9, pow(h, 'nightfall', { kb: 6, po: 4, stop: 0.09, shake: 9, ult: 0, st: { slow: 3, stun: 0.6 } }));
   const last = beat(0.5, () => h.decoy.copy(h.pos).add(v3(rnd(-3, 3), 0, rnd(-3, 3))));
   during(g, T, (t, dt) => {
     if (!h.alive) return false;
     last(dt);
-    for (let i = 0; i < 2; i++)
-      if (Math.random() < dt * 50) {
-        const a = rnd(6.28),
-          d = Math.sqrt(Math.random()) * 8;
-        g.fx.parts.add({
-          x: h.pos.x + Math.cos(a) * d,
-          y: h.pos.y + rnd(0.1, 2.5),
-          z: h.pos.z + Math.sin(a) * d,
-          vy: 0.3,
-          life: 1.1,
-          s0: i ? 0.12 : 1.3,
-          s1: i ? 0.03 : 2.4,
-          shape: i ? SHAPE.SPARK : SHAPE.PUFF,
-          add: i,
-          r: i ? 1.6 : 0.05,
-          g: i ? 1 : 0.03,
-          b: i ? 2.8 : 0.12,
-          a: 0.42 * Math.min(1, T - t),
-        });
-      }
+    // Shadow stands up out of the ground wherever the hero walks
+    if (Math.random() < dt * 16) {
+      const a = rnd(6.28),
+        d = rnd(1.5, 6.5);
+      murk(g, on(h.pos.x + Math.cos(a) * d, h.pos.z + Math.sin(a) * d, rnd(0.1, 0.9)), 1, 1.1, { sp: 0.6, up: 1.6, life: 1.1 });
+    }
+    if (Math.random() < dt * 7) {
+      const a = rnd(6.28);
+      spurt(g, on(h.pos.x + Math.cos(a) * 2.4, h.pos.z + Math.sin(a) * 2.4, 0.2), 3, 2.5);
+    }
   });
   yield* tail(h, 0.2, 0.8);
 };
@@ -1060,8 +1035,11 @@ const execution: Move = function* (h, g, a) {
   h.model.play('coil', 1, true);
   g.cineZoom(1.2, 1.2);
   const e = near(g, h.pos, 11).sort((p, q) => Number(!!q.def.boss) - Number(!!p.def.boss) || q.hp - p.hp)[0];
-  if (e) g.fx.disc(DISC.RUNE, e.pos, e.r + 1.6, 1, col(CRIMSON), { follow: e.pos });
-  yield* until(h, 0.4, () => sparks(g, h.pos, 1, CRIMSON, 3));
+  if (e) g.fx.disc(DISC.RUNE, e.pos, e.r + 1.6, 1, col(ROSE), { follow: e.pos });
+  pool(g, h.pos, 2, 0.9, h.pos);
+  yield* until(h, 0.4, () => {
+    if (Math.random() < h.dt * 24) spurt(g, h.pos.clone().setY(h.pos.y + 0.2), 2, 2.5);
+  });
   h.model.play('pounce', 1.2);
   yield* vault(h, g, e, a, 0.34, 3.2);
   const p = e ? e.pos.clone() : fwd(h, 1),
@@ -1071,12 +1049,13 @@ const execution: Move = function* (h, g, a) {
   g.snd.play('execute', 1, 0.7);
   g.snd.play('slam', 1);
   g.shock(p, 1);
-  pillar(g, p, CRIMSON, 3.4, 11, 0.55);
-  g.fx.disc(DISC.CRACK, p, 3.6, 2.6, col(CRIMSON));
-  g.fx.disc(DISC.RAYS, p, 7, 0.6, col([3.2, 0.9, 1]));
+  pillar(g, p, ROSE, 3.4, 11, 0.55);
+  g.fx.disc(DISC.CRACK, p, 3.6, 2.6, col(ROSE));
+  g.fx.disc(DISC.RAYS, p, 7, 0.6, col(ROSE));
+  g.fx.disc(DISC.INK, p, 7.5, 0.9, col(ROSE));
+  spill(g, p, 5);
   g.fx.chunks.burst(p, 20, 6, 10, 0.16);
-  for (let i = 0; i < 6; i++)
-    g.fx.slashes.add(p, i * 1.05, 1, { a0: -2, a1: 2, roll: rnd(-1.2, 1.2), r0: 0.2, r1: 3.6, dur: 0.4, col: col(CRIMSON) });
+  for (let i = 0; i < 6; i++) gash(g, p, i * 1.05, 1, { a0: -2, a1: 2, roll: rnd(-1.2, 1.2), r0: 0.2, r1: 3.6, dur: 0.4, col: col(ROSE) });
   if (e)
     g.combat.deal(
       h,

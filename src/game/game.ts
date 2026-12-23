@@ -4,6 +4,7 @@ import { MOVES } from '../combat/actions';
 import { Combat, type Hit } from '../combat/combat';
 import { showBreak, showSlam } from '../combat/impact';
 import { classAct, classKill, classPerfect, classTick, hide, veil } from '../combat/classes';
+import { banishAll, callClone, echo, shadowTick, trade, umbra } from '../combat/shadows';
 import '../combat/rogue';
 import '../combat/archer';
 import {
@@ -475,12 +476,18 @@ export class Game {
           h.run(e.a, MOVES[e.a](h, this, e));
           spellCast(this, h, e);
           classAct(this, h, e);
+          echo(this, h, e);
         }
         break;
       }
       case 'veil': {
         const h = hero(e.p);
         if (h?.alive) veil(this, h, e.n);
+        break;
+      }
+      case 'umbra': {
+        const h = hero(e.p);
+        if (h?.alive) umbra(this, h, e);
         break;
       }
       case 'fuse': {
@@ -526,7 +533,17 @@ export class Game {
         if (e.p !== this.me.id) {
           const o = find(e.id);
           if (o && !o.dead) {
-            this.combat.impact(o, o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5), e.x, e.z, e.el, e.c, 0.5);
+            this.combat.impact(
+              o,
+              o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5),
+              e.x,
+              e.z,
+              e.el,
+              e.c,
+              0.5,
+              undefined,
+              this.heroes.get(e.p),
+            );
             this.pop(o.pos.clone().setY(o.pos.y + o.def.h * o.scale * 0.5), `${Math.round(e.d)}`, '#8fa3b0', 0.65);
           }
         }
@@ -780,7 +797,7 @@ export class Game {
         if (Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < 10 && m.alive) {
           m.buff.shout = 6;
           m.shield = Math.max(m.shield, m.max * 0.35);
-          this.pop(m.pos, 'KRIGSROP!', '#ffd05a', 1.1);
+          this.pop(m.pos, 'WAR CRY!', '#ffd05a', 1.1);
         }
         if (this.isHost)
           for (const o of this.enemies)
@@ -921,6 +938,7 @@ export class Game {
     this.props = [];
     this.haz.clear();
     this.combat.clear();
+    for (const h of this.heroes.values()) banishAll(this, h);
     this.loot.clear();
     this.pieces.clear();
     this.waves.forEach((w) => w.r?.mesh.removeFromParent());
@@ -1135,6 +1153,7 @@ export class Game {
     this.snd.boss = false;
     this.haz.clear();
     this.combat.clear();
+    for (const h of this.heroes.values()) banishAll(this, h);
     this.fx.reset();
     this.ring = null;
     this.props = this.props.filter((p) => {
@@ -1540,7 +1559,7 @@ export class Game {
     }
     if (fresh < 2) this.pop(c.clone().setY(c.y + 1.4), S.name, S.col, team ? 1.7 : 1.35, 1.1);
     if (team) {
-      if (fresh < 1) this.pop(c.clone().setY(c.y + 2.2), 'SAMSPILL!', '#ffe08a', 1.5, 1.2);
+      if (fresh < 1) this.pop(c.clone().setY(c.y + 2.2), 'TEAMWORK!', '#ffe08a', 1.5, 1.2);
       this.fx.disc(DISC.RING, e.pos, 4.4, 0.5, col.clone().multiplyScalar(2.4));
     }
     this.snd.play('syn', team ? 1 : 0.8, v.s === 'knus' ? 1.2 : v.s === 'deton' ? 0.8 : 1);
@@ -1930,6 +1949,7 @@ export class Game {
       });
       return false;
     }
+    if (!pool && !z0.sure && h.guard !== 0 && trade(this, h)) return false;
     // Armour has to keep up with the place, or it would swallow everything in the end.
     const soak = 55 + this.level * 5;
     let d = z0.sure
@@ -1943,7 +1963,7 @@ export class Game {
       this.snd.play('clank', 0.7, 0.8);
       if (d < 1) {
         h.inv = 0.25;
-        this.pop(h.pos, 'BLOKK', '#a8d0ff', 0.9);
+        this.pop(h.pos, 'BLOCKED', '#a8d0ff', 0.9);
         return true;
       }
     }
@@ -2005,6 +2025,7 @@ export class Game {
         h.standCd = 40;
         h.inv = 1;
         hide(this, h, 4);
+        for (const s of [-1, 1]) callClone(this, h, 4, { x: h.pos.x + s, z: h.pos.z }, 3);
       }
       if (S.t('refuge')) {
         h.standCd = 40;
@@ -2037,7 +2058,7 @@ export class Game {
     return true;
   }
   private perfect(h: Hero) {
-    this.pop(h.pos, 'PERFEKT!', '#a8f4ff', 1.3);
+    this.pop(h.pos, 'PERFECT!', '#a8f4ff', 1.3);
     this.snd.play('perfect');
     this.slowmo(0.32);
     this.gainUlt(9);
@@ -2198,7 +2219,10 @@ export class Game {
     const locked = this.cine.on || this.locked || this.mode === 'title' || this.paused;
     if (this.isHost && this.mode === 'run' && !going) this.host.update(dt);
     if (!me.led) this.control.update(dt, locked || going);
-    for (const h of this.heroes.values()) h.update(dt);
+    for (const h of this.heroes.values()) {
+      h.update(dt);
+      shadowTick(this, h, dt);
+    }
     if (this.combat.bubble(me.pos)) me.buff.haste = 0.3;
     for (const e of [...this.enemies])
       if (!e.dead && !going) {

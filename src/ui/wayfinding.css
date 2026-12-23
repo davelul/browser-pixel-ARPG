@@ -183,10 +183,14 @@
   }
 }
 @media (max-height: 480px) {
+  /* between the hero's health and the round map */
   #way {
+    left: 304px;
     top: 8px;
+    transform: none;
+    margin-left: 0;
     padding: 3px 10px 3px 6px;
-    max-width: 36vw;
+    max-width: calc(100vw - 526px);
   }
   #way img {
     width: 26px;

@@ -101,7 +101,7 @@ export function talentCast(g: Game, h: Hero, id: string) {
   if (isUlt(id)) {
     if (t('avatar')) {
       h.buff.avatar = 9;
-      g.pop(h.pos, h.cls === 'mage' ? 'ARKON!' : 'AVATAR!', '#ffd86a', 1.5);
+      g.pop(h.pos, h.cls === 'mage' ? 'ARCHON!' : 'AVATAR!', '#ffd86a', 1.5);
     }
     return;
   }

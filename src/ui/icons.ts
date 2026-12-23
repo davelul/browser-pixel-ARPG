@@ -241,23 +241,78 @@ const DRAW: Record<string, (x: X) => void> = {
     disc(x, '#1a2412', 13.8, 22.6, 1.7);
     disc(x, '#1a2412', 18.2, 22.6, 1.7);
   },
-  corrode: (x) => {
-    poly(x, grad(x, '#aab6c4', '#5a6678'), 5, 5, 27, 5, 26, 18, 16, 29, 6, 18);
-    for (const [a, b, r] of [
-      [22, 8, 5],
-      [13, 15, 4],
-      [20, 18, 3],
-    ]) {
-      disc(x, '#a8e83a', a, b, r);
-      disc(x, '#1e2a14', a, b, r * 0.55);
+  wake: (x) => {
+    for (const [o, c] of [
+      [-9, '#2c1c4c'],
+      [-3, '#5a36a0'],
+      [4, '#c8a8ff'],
+    ] as const)
+      poly(x, c, 8 + o, 4, 18 + o, 16, 8 + o, 28, 14 + o, 28, 25 + o, 16, 14 + o, 4);
+    star(x, '#e8d8ff', 6, 16, 6, 6, 0.4);
+  },
+  gloom: (x) => {
+    disc(x, '#1c1230', 16, 21, 15, 8.5);
+    arc(x, '#8a5ae0', 2, 16, 21, 10, 0.4, 4.2);
+    for (const [a, h, w] of [
+      [5, 13, 2.4],
+      [12, 20, 3],
+      [20, 22, 3],
+      [27, 14, 2.4],
+    ])
+      poly(x, a % 2 ? '#7a4ad0' : '#a880f4', a - w, 23, a + w * 0.4, 23 - h, a + w, 23);
+    disc(x, '#f0e4ff', 13, 21, 1.5, 2);
+    disc(x, '#f0e4ff', 19, 21, 1.5, 2);
+  },
+  shadow: (x) => {
+    for (const [o, c] of [
+      [6, '#c8b0ff'],
+      [-5, '#2a1a4c'],
+    ] as const) {
+      disc(x, c, 16 + o, 9, 5.2);
+      poly(x, c, 7.5 + o, 30, 9.5 + o, 18, 16 + o, 14, 22.5 + o, 18, 24.5 + o, 30);
+    }
+    disc(x, '#b088ff', 9, 9, 1.2);
+    disc(x, '#b088ff', 13, 9, 1.2);
+  },
+  shadeblade: (x) => {
+    blade(x, 3, 28, 22, 5, 3, '#8a62e0', '#2e1c56');
+    blade(x, 11, 30, 30, 7, 3, '#f0e8ff', '#a088e0');
+    star(x, '#d8c0ff', 24, 5, 5, 4, 0.3);
+  },
+  legion: (x) => {
+    for (const [px, k, c] of [
+      [6, 0.8, '#3a2670'],
+      [26, 0.8, '#3a2670'],
+      [16, 1.1, '#8a62e0'],
+    ] as const) {
+      disc(x, c, px, 13 - 4 * k, 4.6 * k);
+      poly(x, c, px - 7 * k, 30, px - 5.5 * k, 18, px, 13, px + 5.5 * k, 18, px + 7 * k, 30);
+      disc(x, '#f0e4ff', px - 1.8 * k, 13 - 4 * k, 1.1 * k);
+      disc(x, '#f0e4ff', px + 1.8 * k, 13 - 4 * k, 1.1 * k);
     }
   },
-  shrapnel: (x) => {
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.047 + 0.3;
-      blade(x, 16 + Math.cos(a) * 5, 16 + Math.sin(a) * 5, 16 + Math.cos(a) * 15, 16 + Math.sin(a) * 15, 2.2);
+  burst: (x) => {
+    star(x, '#5a36a0', 16, 16, 16, 11, 0.55);
+    star(x, '#a880f4', 16, 16, 11, 9, 0.5);
+    disc(x, '#140a26', 16, 13, 4.4);
+    poly(x, '#140a26', 10, 25, 11.5, 18, 20.5, 18, 22, 25);
+  },
+  swap: (x) => {
+    arc(x, '#c8a8ff', 3, 16, 16, 12, -2.7, -0.5);
+    poly(x, '#c8a8ff', 30, 6, 29, 15, 21, 11);
+    arc(x, '#6a42b8', 3, 16, 16, 12, 0.44, 2.64);
+    poly(x, '#6a42b8', 2, 26, 3, 17, 11, 21);
+    disc(x, '#f0e4ff', 11.5, 16, 3.4);
+    disc(x, '#3a2670', 20.5, 16, 3.4);
+  },
+  eclipse: (x) => {
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.5236,
+        r = i % 2 ? 12.5 : 16;
+      line(x, i % 2 ? '#8a5ae0' : '#d8c0ff', 2, 16 + Math.cos(a) * 9, 16 + Math.sin(a) * 9, 16 + Math.cos(a) * r, 16 + Math.sin(a) * r);
     }
-    disc(x, '#c8a050', 16, 16, 3);
+    disc(x, '#f4ecff', 16, 16, 10.4);
+    disc(x, '#120a22', 17, 16.6, 9.4);
   },
   longshot: (x) => {
     line(x, '#d8b080', 2, 3, 26, 24, 9);

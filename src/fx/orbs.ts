@@ -22,6 +22,12 @@ export const ORB = {
   SHELL: 7,
   /** A spear of ice. */
   ICE: 8,
+  /** Shadow that bursts open, black with a burning edge. */
+  UMBRA: 9,
+  /** A coat of flame around somebody, open in the middle. */
+  COAT: 10,
+  /** The same coat, of shadow. */
+  SHROUD: 11,
 } as const;
 
 export interface OrbInit {
@@ -134,7 +140,7 @@ export class Orbs {
       }
       // Shells and blasts change shape as they age. The rest just goes out.
       const i = n++ * 4,
-        fade = o.key || o.kind === ORB.SHELL || o.kind === ORB.BLAST ? 1 : 1 - u * u;
+        fade = o.key || o.kind === ORB.SHELL || o.kind === ORB.BLAST || o.kind === ORB.UMBRA ? 1 : 1 - u * u;
       P[i] = o.p.x;
       P[i + 1] = o.p.y;
       P[i + 2] = o.p.z;

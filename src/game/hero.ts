@@ -1,9 +1,11 @@
+import type { Clone } from '../combat/shadows';
 import * as THREE from 'three';
 import type { Haz, Victim } from '../combat/hazards';
 import type { Cls, Gear } from '../entities/gear';
 import { Ghosts, HeroModel } from '../entities/heromodel';
 import { angDiff, damp, rnd } from '../engine/util';
 import { Ribbon, SHAPE, type Laser } from '../fx/fx';
+import { HUE } from '../fx/flair';
 import { heightAt, waterDepth } from '../world/terrain';
 import type { ActEv, HeroSnap } from './events';
 import type { Game } from './game';
@@ -68,11 +70,16 @@ export class Hero implements Victim {
     ember: 0,
     storm: 0,
     hunt: 0,
+    eclipse: 0,
   };
   /** Form of each ability in use, known on every machine because it travels with the cast. */
   forms: Record<string, number> = {};
   /** Cuts the rogue has gathered, spent by the heavy attack. */
   points = 0;
+  /** Shadow clones of the rogue, seconds until one can take a blow again, and whether the dark is spread. */
+  clones: Clone[] = [];
+  swapCd = 0;
+  dark = false;
   /** Seconds left in which a blow out of hiding counts as one. */
   stab = 0;
   /** Where the enemies think this hero is, while hidden or while a shadow draws them. */
@@ -121,13 +128,22 @@ export class Hero implements Victim {
     private g: Game,
   ) {
     this.model = new HeroModel(cls, gear);
-    this.ghosts = new Ghosts(this.model, new THREE.Color({ knight: '#7ac8ff', mage: '#b48cff', rogue: '#c05aff', archer: '#8affb0' }[cls]));
+    this.ghosts = new Ghosts(
+      this.model,
+      new THREE.Color({ knight: '#7ac8ff', mage: '#b48cff', rogue: '#9a5cff', archer: '#7affe0' }[cls]),
+      cls === 'rogue' ? 7 : 5,
+      cls === 'rogue',
+    );
     this.tint();
     g.scene.add(this.model.group, this.ribbon.mesh, this.ghosts.group);
   }
   tint() {
     const c = this.model.u.uBlade.value as THREE.Color;
-    this.ribbon.col.set(0.35 + c.r * 1.6, 0.35 + c.g * 1.6, 0.4 + c.b * 1.7);
+    // A blade that glows paints with its own light, and a plain one with the hero's colour
+    const own = Math.min(this.cls === 'rogue' ? 0.25 : 1, Math.max(c.r, c.g, c.b) * 1.2),
+      q = HUE[this.cls];
+    const k = this.cls === 'rogue' ? 0.4 : 1.9;
+    this.ribbon.col.set(c.r * k + q[0] * (1 - own), c.g * k + q[1] * (1 - own), c.b * k + q[2] * (1 - own));
   }
   dress(gear: Gear) {
     this.model.dress(gear);
@@ -235,6 +251,7 @@ export class Hero implements Victim {
     this.well = Math.min(0.05, this.well + dt * 0.025);
     this.slowT -= dt;
     this.standCd -= dt;
+    this.swapCd -= dt;
     this.flowT -= dt;
     this.hurtT += dt;
     if (this.flowT < 0) this.flow = 0;

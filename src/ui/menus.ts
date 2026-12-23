@@ -143,6 +143,7 @@ const TALENT_ICON: Record<string, string> = {
   fingers: 'gloves',
   flow: 'clock',
   spark: 'blink',
+  mirror: 'shadeblade',
 };
 /** What the shopkeeper says when you walk in. */
 const GREET: Record<ShopId, string> = {

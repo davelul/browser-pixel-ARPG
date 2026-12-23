@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { clamp, rnd } from '../engine/util';
 import type { Enemy } from '../entities/enemy';
 import { DISC, SHAPE } from '../fx/fx';
+import { ORB } from '../fx/orbs';
+import { GLOOM, murk, pool, spill } from '../fx/umbra';
 import type { ActEv } from '../game/events';
 import type { Game } from '../game/game';
 import type { Hero } from '../game/hero';
 import { heightAt } from '../world/terrain';
 import type { Hit } from './combat';
+import { callClone, gloom, shadowAct } from './shadows';
 
 /**
  * What sets the rogue and the archer apart in every fight: cuts to gather and spend, hiding, stabs in the back, marks and
@@ -23,7 +26,7 @@ export function gain(h: Hero, g: Game, n = 1) {
   h.points = Math.min(h.pointCap, h.points + n);
   if (was < h.pointCap && h.points >= h.pointCap) {
     g.snd.play('tick', 1, 1.7);
-    g.fx.disc(DISC.RING, h.pos, 1.3, 0.25, new THREE.Color(3, 0.5, 0.9), { follow: h.pos });
+    g.fx.disc(DISC.RING, h.pos, 1.3, 0.25, new THREE.Color(...GLOOM), { follow: h.pos });
   } else if (Math.floor(h.points) > was) g.snd.play('tick', 0.3, 1 + h.points * 0.08);
 }
 /** Spend every cut on a finisher. */
@@ -36,25 +39,15 @@ export function spend(h: Hero, g: Game): number {
 
 // ------------------------------------------------------------------ hiding
 export const smoke = (g: Game, p: THREE.Vector3, n = 14, r = 1) => {
-  g.fx.parts.burst(n, p.clone().setY(p.y + 0.6), 2 * r, 1.3, {
-    shape: SHAPE.PUFF,
-    add: 0,
-    life: 0.8,
-    drag: 3,
-    s0: 0.4 * r,
-    s1: 1.2 * r,
-    r: 0.12,
-    g: 0.08,
-    b: 0.2,
-    a: 0.6,
-  });
-  g.fx.parts.burst(8, p.clone().setY(p.y + 0.7), 2.4 * r, 2, { life: 0.45, drag: 2, s0: 0.1, s1: 0.02, r: 1.9, g: 0.7, b: 3 });
+  murk(g, p.clone().setY(p.y + 0.7), Math.ceil(n * 0.6), 0.9 * r, { sp: 2.2 * r, life: 0.85 });
+  spill(g, p, Math.min(2.2, 0.35 + n * 0.045) * r);
 };
 /** Out of sight for T seconds, on every machine. The enemies go for the spot where the hero was. */
 export function veil(g: Game, h: Hero, T: number) {
   h.buff.veil = Math.max(h.buff.veil, T);
   h.decoy.copy(h.pos);
   smoke(g, h.pos);
+  pool(g, h.pos, 1.5, 1.6);
   g.snd.play('vanish', h.mine ? 0.8 : 0.4, 1.2);
 }
 /** Only the hero's owner calls this one. */
@@ -62,6 +55,7 @@ export const hide = (g: Game, h: Hero, T: number) => g.emit({ t: 'veil', p: h.id
 /** What a hero can do without being seen. */
 const QUIET = new Set(['dash', 'wind', 'smoke', 'nightfall', 'double', 'caltrops']);
 export function classAct(g: Game, h: Hero, e: ActEv) {
+  if (h.mine && h.cls === 'rogue') shadowAct(g, h, e);
   if (h.buff.veil <= 0 || QUIET.has(e.a)) return;
   h.stab = 1.1;
   if (h.buff.night > 0) return;
@@ -76,7 +70,6 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
   let k = 1;
   if (h.markT > 0 && h.mark === e.id && h.cls === 'archer') k *= 1.3;
   if (hit.trap) k *= 1 + t('trapper') * 0.2;
-  if (t('corrode') && e.bleed > 0) k *= 1.2;
   if (t('prey') && e.hp > e.max * 0.9) k *= 1.4;
   if (hit.quiet) return k;
   if (h.cls === 'rogue') {
@@ -84,7 +77,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
       h.stab = 0;
       k *= 1.5 + t('veilhit') * 0.25;
       g.pop(h.pos, 'FROM THE SHADOWS!', '#d8a0ff', 1.15);
-      if (t('nightform')) for (const q in h.cd) h.cd[q] = Math.max(0, h.cd[q] - 1);
+      if (t('nightform')) callClone(g, h, 4, e.pos);
     }
     if (hit.back || dx * Math.sin(e.face) + dz * Math.cos(e.face) > 0.35) k *= 1.25 + t('backstab') * 0.2;
   } else if (h.cls === 'archer' && !hit.trap) {
@@ -96,7 +89,7 @@ export function classDamage(g: Game, h: Hero, e: Enemy, hit: Hit, dx: number, dz
       if (h.rowN >= 4) {
         h.rowN = 0;
         k *= 3;
-        g.pop(e.pos, 'MID-DASH!', '#ffd86a', 1.3);
+        g.pop(e.pos, 'BULLSEYE!', '#ffd86a', 1.3);
         g.fx.disc(DISC.RAYS, e.pos, 2, 0.35, new THREE.Color(3, 2.1, 0.6));
       }
     }
@@ -150,28 +143,11 @@ export function classKill(g: Game, h: Hero, e: Enemy, p: THREE.Vector3) {
     else h.markT = 0;
   }
 }
-/** The owner used an ability. */
-export function classCast(g: Game, h: Hero) {
-  if (!h.sheet.t('shrapnel')) return;
-  g.combat.later(0.22, () => {
-    const a = rnd(6.28);
-    for (let i = 0; i < 5; i++)
-      g.combat.shot(h, {
-        x: h.pos.x,
-        y: h.pos.y + 1,
-        z: h.pos.z,
-        a: a + i * 1.257,
-        sp: 19,
-        r: 0.3,
-        life: 0.4,
-        home: 5.5,
-        look: 'knife',
-        hit: { mul: 0.5, el: 'phys', kb: 2, power: true, stop: 0.01, shake: 1 },
-      });
-  });
-}
 export function classPerfect(g: Game, h: Hero) {
-  if (h.sheet.t('smokestep')) hide(g, h, 2);
+  if (h.sheet.t('smokestep')) {
+    hide(g, h, 2);
+    callClone(g, h, 3);
+  }
   if (h.cls === 'rogue') gain(h, g, 2);
 }
 /** A trap has gone off. */
@@ -207,11 +183,13 @@ export function classTick(g: Game, h: Hero, dt: number) {
       life: 0.05,
       s0: 0.2,
       s1: 0.2,
+      wide: 2.1,
       rot: a,
-      shape: SHAPE.SHARD,
-      r: n >= h.pointCap ? 3.2 : 2,
-      g: n >= h.pointCap ? 0.9 : 0.25,
-      b: 0.75,
+      shape: SHAPE.INK,
+      add: 0,
+      r: n >= h.pointCap ? 3.4 : 1.7,
+      g: n >= h.pointCap ? 1.6 : 0.5,
+      b: n >= h.pointCap ? 3.8 : 3,
     });
   }
   if (h.markT > 0) {
@@ -225,29 +203,25 @@ export function classTick(g: Game, h: Hero, dt: number) {
         s0: 0.85,
         s1: 0.85,
         shape: SHAPE.GLYPH,
-        r: h.cls === 'rogue' ? 3 : 1.8,
-        g: h.cls === 'rogue' ? 0.4 : 1.4,
-        b: h.cls === 'rogue' ? 0.8 : 3,
+        r: h.cls === 'rogue' ? 2.6 : 0.6,
+        g: h.cls === 'rogue' ? 0.8 : 2.8,
+        b: h.cls === 'rogue' ? 3.6 : 2.6,
       });
   }
-  if (h.buff.veil > 0 && Math.random() < dt * 26) {
-    const a = rnd(6.28);
-    P.add({
-      x: h.pos.x + Math.cos(a) * 0.35,
-      y: heightAt(h.pos.x, h.pos.z) + rnd(0.1, 1.2),
-      z: h.pos.z + Math.sin(a) * 0.35,
-      vy: rnd(0.3, 0.9),
-      life: 0.6,
-      s0: 0.3,
-      s1: 0.7,
-      shape: SHAPE.PUFF,
-      add: 0,
-      r: 0.1,
-      g: 0.07,
-      b: 0.18,
-      a: 0.4,
+  if (h.buff.veil > 0 && h.alive) {
+    // Hidden: hardly more than a rip in the air, with shadow running out of it
+    g.fx.orbs.keep(h.ribbon, {
+      kind: ORB.SHROUD,
+      x: h.pos.x,
+      y: h.pos.y + 0.95,
+      z: h.pos.z,
+      size: 1.12,
+      col: GLOOM,
+      k: 0.75 * Math.min(1, h.buff.veil * 3),
     });
+    if (Math.random() < dt * 9) murk(g, h.pos.clone().setY(heightAt(h.pos.x, h.pos.z) + rnd(0.1, 0.8)), 1, 0.55, { sp: 0.8 });
   }
+  gloom(g, h, dt);
   if (h.alive && h.sheet.t('companion') && (birdT -= dt) <= 0) {
     const e = near(g, h.pos, 8)[0];
     birdT = e ? 1.5 : 0.3;

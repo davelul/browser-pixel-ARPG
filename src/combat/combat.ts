@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angDiff, rnd } from '../engine/util';
 import type { Enemy, Gore } from '../entities/enemy';
 import { DISC, SHAPE, type Disc } from '../fx/fx';
+import { hue, strikeMark } from '../fx/flair';
 import { ORB } from '../fx/orbs';
 import type { Element } from '../game/data';
 import type { St } from '../game/events';
@@ -16,7 +17,7 @@ import { weapon } from './weapons';
 export type RGB = [number, number, number];
 export const EL: Record<Element, { c: RGB; pop: string }> = {
   phys: { c: [3, 2.2, 1.0], pop: '#fff6e4' },
-  fire: { c: [3.4, 1.2, 0.2], pop: '#ffb27a' },
+  fire: { c: [3.4, 1, 0.14], pop: '#ffb27a' },
   ice: { c: [0.9, 2.3, 3.4], pop: '#bfeaff' },
   arc: { c: [1.3, 1.5, 3.8], pop: '#b9c2ff' },
   arcane: { c: [2.4, 0.9, 3.4], pop: '#e6b8ff' },
@@ -262,7 +263,7 @@ export class Combat {
       col = note ? '#9fb0c4' : e.vuln > 0 ? '#ff9ae0' : crit ? '#ffd23a' : EL[hit.el].pop;
     g.pop(at, `${v}${crit ? '!' : ''}`, col, hit.quiet ? 0.8 : crit ? 1.5 : 1);
     if (note && !hit.quiet && Math.random() < 0.4) g.pop(at.clone().setY(at.y + 0.5), note, '#9fb0c4', 0.75);
-    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut);
+    this.impact(e, at, dx, dz, hit.el, crit, hit.quiet ? 0.4 : hit.hv ? 1.5 : 1, hit.cut, h);
     if (!hit.quiet) {
       g.snd.play(note ? 'clank' : (HIT[e.def.gore] ?? 'hit'), 0.85, 1.1 / (0.6 + e.r), e.pos);
       if (crit) g.snd.play('crit', 0.8, 1, e.pos);
@@ -412,8 +413,9 @@ export class Combat {
     const P = this.g.fx.parts,
       n = Math.max(3, Math.round(a.distanceTo(b) * 0.9)),
       col = new THREE.Color(...c);
-    this.g.fx.zaps.add(a, b, col, 0.18);
-    this.g.fx.orbs.add({ kind: ORB.PLASMA, x: b.x, y: b.y, z: b.z, size: 0.5, col, life: 0.2 });
+    this.g.fx.zaps.add(a, b, col, 0.26, 0.3);
+    this.g.fx.zaps.add(a, b, col, 0.1, 0.2);
+    this.g.fx.orbs.add({ kind: ORB.PLASMA, x: b.x, y: b.y, z: b.z, size: 0.8, col, life: 0.24 });
     for (let i = 0; i <= n; i++) {
       const p = a.clone().lerp(b, i / n),
         q = rnd(6.28),
@@ -439,9 +441,9 @@ export class Combat {
   }
 
   // ------------------------------------------------------------------ looks
-  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1, cut?: 'h' | 'd' | 'v') {
+  impact(e: Enemy, at: THREE.Vector3, dx: number, dz: number, el: Element, crit: boolean, k = 1, cut?: 'h' | 'd' | 'v', h?: Hero) {
     const f = this.g.fx,
-      c = EL[el].c,
+      c = h ? hue(h, el, EL) : EL[el].c,
       a = Math.atan2(dx, dz),
       wet = e.def.gore === 'goo' || e.def.gore === 'spore',
       goo = new THREE.Color(e.def.goo),
@@ -477,6 +479,7 @@ export class Combat {
       this.glare = 0;
     }
     k *= 1 / (1 + this.glare++ * 0.45);
+    if (h && k > 0.25) strikeMark(this.g, h, hx, a, crit || k > 1.2, Math.min(1.4, k));
     f.parts.add({
       x: hx.x,
       y: hx.y,
@@ -528,9 +531,8 @@ export class Combat {
     f.flash(hx, 3, 0.16, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]);
   }
   /** One explosion look for everything that goes off. */
-  boom(p: THREE.Vector3, r: number, el: Element, k = 1) {
+  boom(p: THREE.Vector3, r: number, el: Element, k = 1, c = EL[el].c) {
     const f = this.g.fx,
-      c = EL[el].c,
       col = new THREE.Color(...c),
       q = v3(p.x, heightAt(p.x, p.z) + 0.15, p.z),
       P = f.parts;
@@ -580,10 +582,11 @@ export class Combat {
         });
       }
     } else if (el === 'arc') {
-      f.orbs.add({ kind: ORB.PLASMA, x: q.x, y: up, z: q.z, size: r * 0.8, col: c, life: 0.35 });
-      for (let i = 0; i < 3 + r; i++) {
+      f.orbs.add({ kind: ORB.PLASMA, x: q.x, y: up, z: q.z, size: r * 0.95, col: c, life: 0.42 });
+      f.orbs.add({ kind: ORB.SHELL, x: q.x, y: q.y, z: q.z, size: r * 1.05, col: c, life: 0.4 });
+      for (let i = 0; i < 4 + r * 1.5; i++) {
         const a = rnd(6.28);
-        f.zaps.add(q, v3(q.x + Math.cos(a) * r, q.y + rnd(0, 0.7), q.z + Math.sin(a) * r), col, 0.09, 0.26);
+        f.zaps.add(q, v3(q.x + Math.cos(a) * r * 1.15, q.y + rnd(0, 0.9), q.z + Math.sin(a) * r * 1.15), col, 0.15, 0.32);
       }
     } else if (el === 'arcane') {
       f.orbs.add({ kind: ORB.BLAST, x: q.x, y: up, z: q.z, size: r * 0.62, col: c, life: 0.45 });
@@ -770,7 +773,7 @@ export class Combat {
             s.seen.add(e);
             tgt = e;
             if (!s.blast) this.deal(s.h, e, s.hit, Math.sin(s.a), Math.cos(s.a));
-            if (!s.h.mine) this.impact(e, v3(s.x, s.y, s.z), Math.sin(s.a), Math.cos(s.a), s.hit.el, false, 0.6);
+            if (!s.h.mine) this.impact(e, v3(s.x, s.y, s.z), Math.sin(s.a), Math.cos(s.a), s.hit.el, false, 0.6, undefined, s.h);
             s.onHit?.(e, s);
             if ((s.pierce = (s.pierce ?? 0) - 1) < 0) {
               end = true;
@@ -785,9 +788,9 @@ export class Combat {
             end = true;
           }
       if (end) {
-        const c = EL[s.hit.el].c;
+        const c = hue(s.h, s.hit.el, EL);
         if (s.blast) {
-          this.boom(v3(s.x, s.y, s.z), s.blast, s.hit.el, 1);
+          this.boom(v3(s.x, s.y, s.z), s.blast, s.hit.el, 1, hue(s.h, s.hit.el, EL));
           this.blast(s.h, s.x, s.z, s.blast, s.hit);
         } else P.burst(7, v3(s.x, s.y, s.z), 2.6, 2, { life: 0.35, s0: 0.1, s1: 0.03, r: c[0], g: c[1], b: c[2] });
         if (!tgt) s.onHit?.(null, s);
@@ -797,7 +800,7 @@ export class Combat {
   }
   private drawShot(s: Shot, dt: number) {
     const P = this.g.fx.parts,
-      c = EL[s.hit.el].c,
+      c = hue(s.h, s.hit.el, EL),
       z = s.size ?? 1,
       look = s.look ?? 'bolt',
       at = { x: s.x, y: s.y, z: s.z };
@@ -825,21 +828,39 @@ export class Combat {
         g: c[1] * 0.8,
         b: c[2] * 0.8,
       });
-      const q = 0.035 * z;
+      const q = 0.06 * z;
       P.add({
         x: s.x - dir.x * L * 0.6,
         y: s.y - dir.y * L * 0.6,
         z: s.z - dir.z * L * 0.6,
         vx: v.vx * 0.12,
         vz: v.vz * 0.12,
-        life: 0.2,
+        life: 0.26,
         s0: q,
-        s1: 0.008,
-        stretch: (L * 1.3) / (q * s.sp * 0.12),
-        r: c[0] * 0.55,
-        g: c[1] * 0.55,
-        b: c[2] * 0.55,
+        s1: 0.012,
+        stretch: (L * 1.5) / (q * s.sp * 0.12),
+        r: c[0] * 0.9,
+        g: c[1] * 0.9,
+        b: c[2] * 0.9,
       });
+      // What an arrow leaves in the air: curls of wind, or drops of shadow behind a knife
+      if (Math.random() < dt * (z > 1.15 ? 14 : 7))
+        P.add(
+          s.h.cls === 'rogue'
+            ? { ...at, vy: rnd(0.5, 2), grav: 8, life: 0.4, s0: 0.13 * z, s1: 0.03, shape: SHAPE.INK, add: 0, r: c[0], g: c[1], b: c[2] }
+            : {
+                ...at,
+                life: 0.34,
+                s0: 0.2 * z,
+                s1: 0.75 * z,
+                rot: rnd(6.28),
+                spin: 12,
+                shape: SHAPE.GALE,
+                r: c[0],
+                g: c[1],
+                b: c[2],
+              },
+        );
       if (s.hit.el !== 'phys' && Math.random() < dt * 60)
         P.add({
           ...at,
@@ -855,7 +876,22 @@ export class Combat {
       return;
     }
     const kind = look === 'fire' ? ORB.FIRE : look === 'shard' ? ORB.ICE : s.hit.el === 'arc' ? ORB.PLASMA : ORB.MAGIC;
-    this.g.fx.orbs.keep(s, { kind, ...at, size: (look === 'fire' ? 0.24 : look === 'shard' ? 0.38 : 0.25) * z, col: c, dir });
+    this.g.fx.orbs.keep(s, { kind, ...at, size: (look === 'fire' ? 0.24 : look === 'shard' ? 0.42 : 0.27) * z, col: c, dir });
+    // A comet's tail, so the eye can follow it through a crowd
+    if (look !== 'fire')
+      P.add({
+        ...at,
+        vx: dir.x * 2,
+        vz: dir.z * 2,
+        life: 0.24,
+        s0: 0.19 * z,
+        s1: 0.02,
+        stretch: 0.9,
+        r: c[0] * 0.9,
+        g: c[1] * 0.9,
+        b: c[2] * 0.9,
+        a: 0.7,
+      });
     if (Math.random() < dt * (look === 'fire' ? 90 : 55)) {
       const b = {
         x: s.x + rnd(-0.14, 0.14) * z,

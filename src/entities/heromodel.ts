@@ -832,11 +832,13 @@ export class Ghosts {
     private h: HeroModel,
     col: THREE.Color,
     n = 5,
+    dark = false,
   ) {
     for (let i = 0; i < n; i++) {
       const b = h.body.mats.map(() => new THREE.Matrix4()),
         mat = ghostMat(b, col),
         m = new THREE.Mesh(h.body.mesh.geometry, mat);
+      mat.uniforms.uDark.value = dark ? 1 : 0;
       m.matrixAutoUpdate = false;
       m.layers.set(LAYER.FX);
       m.visible = false;

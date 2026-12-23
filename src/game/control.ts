@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { powerCast } from '../combat/powers';
 import { ATK, BASIC, charged, heavyOf, RANGE } from '../combat/actions';
-import { classCast } from '../combat/classes';
+import { shadowCast } from '../combat/shadows';
 import { talentCast } from '../combat/talents';
 import { melee, weapon } from '../combat/weapons';
 import { angDiff, clamp, damp, pick, rnd } from '../engine/util';
@@ -152,7 +152,7 @@ export class Control {
     this.send(id, t.a, p.x, p.z, 1, form);
     this.combo = 0;
     talentCast(g, h, id);
-    classCast(g, h);
+    shadowCast(g, h, ult);
     powerCast(g, h, id);
     g.onEvent('cast', id);
     return true;
