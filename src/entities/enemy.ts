@@ -110,6 +110,8 @@ export const BOSS = {
 };
 /** From the first number on the first maps to the second at level `full`. */
 const byLevel = ([a, b]: number[], lvl: number, full: number) => a + (b - a) * clamp((lvl - 6) / (full - 6), 0, 1);
+/** Strength of what ordinary enemies throw. It flies everywhere and comes from many at once, so each must hurt less than a blow. */
+export const THROWN = 0.45;
 const GRAV = 14,
   GATES = [0.75, 0.5, 0.25];
 /** The colour of the blows that hunt everyone. */
@@ -1027,7 +1029,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
         vz: Math.cos(a) * 7.2,
         r: 0.2,
         life: 2,
-        dmg: e.dmg,
+        dmg: e.dmg * THROWN,
         c: 'fire',
       });
     }
