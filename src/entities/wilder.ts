@@ -433,7 +433,7 @@ Object.assign(ENEMIES, {
         const T = 0.6 * fw(w);
         e.act('cast', T);
         yield* aim(e, w, T * 0.35);
-        strip(e, w, T * 0.65, 9, 0.34, 'storm', 0.9, { laser: 0.18 });
+        strip(e, w, T * 0.65, 9, 0.34, 'storm', 0.65, { laser: 0.18 });
         yield T * 0.65 + 0.1;
         // Lightning never stands where it stood
         e.ghost = 1;
