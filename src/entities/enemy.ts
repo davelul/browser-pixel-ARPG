@@ -506,7 +506,7 @@ export class Enemy {
   }
   private land(w: Arena) {
     const p = this.pos;
-    if (this.def.gore === 'goo' && waterDepth(p.x, p.z) < 0.03) w.fx.splat.add(p.x, p.z, this.r * 0.85, new THREE.Color(this.def.goo));
+    if (this.def.gore === 'goo' && waterDepth(p.x, p.z) < 0.03) w.fx.splat.add(p.x, p.z, this.r * 0.5, new THREE.Color(this.def.goo));
   }
 
   /** Forget whatever it was about to do. */

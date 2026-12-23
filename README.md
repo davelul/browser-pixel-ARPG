@@ -165,6 +165,12 @@ Det finnes ingen lasteskjerm. `game/passage.ts` styrer reisen: heltene går inn 
 - `trip` teller reisene, så en sen `here` fra forrige reise ikke gjelder den neste.
 - Tester som bare vil fram: vent til `!dbg.game.busy`, eller sett `game.quick`.
 
+## Lesbare kamper
+
+- Alt fra en fiende som fortsatt kan skade, er rødt med mørk omriss: varsler på bakken, ringer, stråler og skudd. Det gjelder uansett hva fienden er laget av. Helter tegner aldri rødt på bakken, og grønt på bakken betyr alltid ly.
+- Et varsel er sterkest når spilleren ved skjermen står i det, og svakere jo lenger unna det faller (`concern()` i `hazards.ts`). I co-op ser derfor hver spiller sine egne farer tydeligst.
+- Fiendens egen farge (`HCOL`) brukes bare etter at slaget har falt, dempet. Lander mange slag samtidig, lyser hvert av dem mindre (`din`).
+
 ## Jevn bildeflyt
 
 - `Pipeline.warm()` tegner én av alt et kart kan vise mens tunnelen dekker skjermen, så ingen shadere kompileres midt i en kamp. Får spillet en ny materialtype som dukker opp først i kamp, legg den til i `Game.warm()`.
