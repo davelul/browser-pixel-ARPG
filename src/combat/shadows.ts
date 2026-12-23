@@ -46,7 +46,7 @@ const near = (g: Game, p: THREE.Vector3, r: number) =>
 const onGround = (p: THREE.Vector3) => p.setY(heightAt(p.x, p.z));
 /** A spot next to an enemy. Each clone has its own side. */
 const beside = (e: Enemy, i: number, h: Hero) => {
-  const a = Math.atan2(h.pos.x - e.pos.x, h.pos.z - e.pos.z) + [2.1, -2.1, 3.14, 1.2][i % 4],
+  const a = Math.atan2(h.pos.x - e.pos.x, h.pos.z - e.pos.z) + [1.5, -1.5, 2.7, -2.7][i % 4],
     d = e.r + 0.85;
   return onGround(new THREE.Vector3(e.pos.x + Math.sin(a) * d, 0, e.pos.z + Math.cos(a) * d));
 };
