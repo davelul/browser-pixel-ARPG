@@ -554,7 +554,7 @@ export const full = (h: Hero, g: Game, n: number, at: THREE.Vector3) => {
     if (h.mine) g.gainStyle(9);
   }
   if (n < 2) return;
-  const tint = h.cls === 'mage' ? new THREE.Color(...HUE.mage) : paint(h, g);
+  const tint = h.cls === 'mage' || h.cls === 'archer' ? new THREE.Color(...HUE[h.cls]) : paint(h, g);
   g.shock(at.clone().setY(at.y + 0.6), 0.45);
   if (h.cls === 'rogue') spill(g, at, 2.2);
   else {

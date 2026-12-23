@@ -844,7 +844,7 @@ export class Combat {
         b: c[2] * 0.9,
       });
       // What an arrow leaves in the air: curls of wind, or drops of shadow behind a knife
-      if (Math.random() < dt * (z > 1.15 ? 26 : 9))
+      if (Math.random() < dt * (z > 1.15 ? 14 : 7))
         P.add(
           s.h.cls === 'rogue'
             ? { ...at, vy: rnd(0.5, 2), grav: 8, life: 0.4, s0: 0.13 * z, s1: 0.03, shape: SHAPE.INK, add: 0, r: c[0], g: c[1], b: c[2] }

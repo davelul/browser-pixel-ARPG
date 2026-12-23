@@ -647,7 +647,7 @@ export class Fx {
     m.layers.set(LAYER.FX);
     m.renderOrder =
       // What an enemy is about to do is drawn on top of everything the heroes throw around
-      kind === DISC.DANGER || kind === DISC.STRIP
+      kind === DISC.DANGER || kind === DISC.STRIP || (kind === DISC.RING && o.manual)
         ? 13
         : kind === DISC.CRACK || kind === DISC.SCORCH || kind === DISC.SWIRL || kind === DISC.SHADOW || kind === DISC.GASH
           ? 1
