@@ -1559,7 +1559,7 @@ export class Game {
     }
     if (fresh < 2) this.pop(c.clone().setY(c.y + 1.4), S.name, S.col, team ? 1.7 : 1.35, 1.1);
     if (team) {
-      if (fresh < 1) this.pop(c.clone().setY(c.y + 2.2), 'SAMSPILL!', '#ffe08a', 1.5, 1.2);
+      if (fresh < 1) this.pop(c.clone().setY(c.y + 2.2), 'TEAMWORK!', '#ffe08a', 1.5, 1.2);
       this.fx.disc(DISC.RING, e.pos, 4.4, 0.5, col.clone().multiplyScalar(2.4));
     }
     this.snd.play('syn', team ? 1 : 0.8, v.s === 'knus' ? 1.2 : v.s === 'deton' ? 0.8 : 1);
