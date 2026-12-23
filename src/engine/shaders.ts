@@ -751,7 +751,7 @@ float soft(float m){ return uFxDepth>.5?clamp((texture(uDepth,gl_FragCoord.xy/uR
 vec3 ramp(vec3 c,float k){
   float m=max(c.r,max(c.g,c.b))+.001; vec3 h=c/m;
   vec3 q=mix(h*h*.38,pow(h,vec3(1.45))*1.4,smoothstep(0.,.6,k));
-  return mix(q,pow(h,vec3(.85))*2.1+.06,smoothstep(.8,1.3,k))*clamp(m*.42,0.,1.2);
+  return mix(q,pow(h,vec3(.95))*1.95+.05,smoothstep(.85,1.4,k))*clamp(m*.42,0.,1.2);
 }
 mat2 turn(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 /** Shadow swallows light: near black inside, and the colour only burns along its edge. */
@@ -829,7 +829,7 @@ void main(){
   else if(kind==4){ // an explosion: white, then colour, then smoke
     float e=1.-pow(1.-k,3.4),R=.32+.88*e; float q=r/R; vec2 u=p*1.5/(.5+R*.6)+sd*23.; float n=noise(u-vec2(0.,t*.7))*.58+noise(u*2.3+vec2(t*.6,-t))*.42; float bil=1.-abs(n*2.-1.);
     float f=1.-q+(bil-.62)*.62; a=smoothstep(0.,.16,f)*smoothstep(1.28,1.12,r); a*=smoothstep(k*1.5-.62,k*1.5-.36,n+(1.-q)*.18); float heat=f*.75+(1.-k*2.3)*.62+(n-.5)*1.15; vec3 h=vC.rgb/(max(vC.r,max(vC.g,vC.b))+.001);
-    c=mix(h*h*.09+vec3(.035),ramp(vC.rgb,heat*.9),smoothstep(-.12,.3,heat)); al=.94; a*=soft(.5); }
+    c=mix(h*h*.09+vec3(.035),ramp(vC.rgb,heat*.8),smoothstep(-.12,.3,heat)); al=.94; a*=soft(.5); }
   else if(kind==6){ // a ball of lightning
     float s=floor(t*22.)*3.71+sd*40.; float n=noise(p*2.1+s),m=noise(p*3.7-s*1.3); float th=smoothstep(.075,.0,abs(n-.5))+.7*smoothstep(.06,.0,abs(m-.5)); a=th*exp(-r*r*1.05)*smoothstep(1.7,.7,r)+exp(-r*r*5.)*1.1+exp(-r*r*1.4)*.22; c=ramp(c,a*.95); al=.4; }
   else if(kind==7){ // a shell of force on its way out
