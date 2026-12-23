@@ -108,7 +108,7 @@ export function powerStatus(h: Hero, e: Enemy, hit: Hit, st: St) {
 function arrowRain(g: Game, h: Hero, e: Enemy) {
   const at = e.pos.clone(),
     r = 2.2;
-  g.snd.play('volley', 0.5, 1.2, at);
+  g.snd.play('volley', 0.8, 1, at);
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4,
       q = r * Math.sqrt(i / 9);
@@ -164,7 +164,7 @@ export function powerHit(g: Game, h: Hero, e: Enemy, hit: Hit) {
     g.combat.later(0.1, () => {
       g.fx.disc(DISC.RING, at, 3.4, 0.6, new THREE.Color(1.6, 2.1, 3.4));
       g.fx.disc(DISC.WAVE, at, 3.4, 0.45, new THREE.Color(2.4, 2.2, 1.6));
-      g.snd.play('toll', 0.6, 1.5);
+      g.snd.play('toll', 0.8, 1, at);
       g.combat.blast(h, at.x, at.z, 3.2, { mul: p.bell! / 100, el: 'arcane', kb: 5, power: true, quiet: true, st: { stun: 0.8 } });
     });
   }

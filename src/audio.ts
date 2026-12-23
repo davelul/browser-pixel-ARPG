@@ -13,7 +13,7 @@ type Stem = 'calm' | 'fight' | 'boss';
 type Take = [at: number, length: number];
 const SONGS = MAP.songs as Record<string, Partial<Record<Stem, number>> & { beat: number }>,
   AMB = MAP.amb as Record<string, number>,
-  FX = MAP.sfx as unknown as Record<string, [sheet: number, ...takes: Take[]]>;
+  FX = MAP.sfx as unknown as Record<string, [sheet: string, ...takes: Take[]]>;
 
 /** What is underfoot. */
 const GROUND: Record<string, string> = {
@@ -23,15 +23,21 @@ const GROUND: Record<string, string> = {
   grav: 'step_gravel',
   gloed: 'step_stone',
   avgrunn: 'step_stone',
-  frost: 'step_gravel',
+  frost: 'step_snow',
   hav: 'step_mud',
-  sand: 'step_gravel',
+  sand: 'step_sand',
   storm: 'step_stone',
   krone: 'step_stone',
   title: 'step_grass',
 };
 /** Sounds with a melody keep their pitch; everything else varies a little each time. */
-const TUNED = new Set('coin mat heal item epic legend level chest tick talent ultready victory start horn bell chime die holy'.split(' '));
+const TUNED = new Set(
+  (
+    'coin mat heal item epic legend level chest tick talent ultready victory start horn bell chime die holy ' +
+    'streak1 streak2 streak3 streak4 streak5 streakend multikill lastkill lootrare legendfall legendget friendcheer ' +
+    'secret shrine lantern featstart featwon featlost wisp rune seal toll krone_bell m_star r_mark k_banner'
+  ).split(' '),
+);
 /** Moments the music steps aside for: how far down, and for how long. */
 const DUCK: Record<string, [number, number]> = {
   doom: [0.35, 1.2],
@@ -45,6 +51,23 @@ const DUCK: Record<string, [number, number]> = {
   die: [0.25, 2.6],
   roar: [0.6, 0.9],
   start: [0.3, 1.6],
+  b_roar: [0.6, 0.9],
+  b_die: [0.3, 2.4],
+  bigkill: [0.6, 0.6],
+  lastkill: [0.4, 1.2],
+  legendfall: [0.3, 2],
+  legendget: [0.3, 2],
+  shrine: [0.5, 1.2],
+  k_doomfall: [0.35, 1.2],
+  k_ragnarok: [0.4, 1.4],
+  m_comethit: [0.5, 0.8],
+  m_winterbreak: [0.4, 1],
+  m_sunimpact: [0.35, 1.3],
+  r_lastcut: [0.5, 0.6],
+  r_nightfall: [0.4, 1.1],
+  a_skyhit: [0.55, 0.7],
+  a_sunray: [0.4, 1.2],
+  fuse: [0.55, 0.7],
 };
 const VOICES = 26;
 
@@ -72,13 +95,14 @@ interface Scene {
 
 export class Sound {
   private c?: AudioContext;
-  private low?: OfflineAudioContext;
+  private low: Record<number, OfflineAudioContext> = {};
   private fx!: GainNode;
   private mus!: GainNode;
   private amb!: GainNode;
   private duck!: GainNode;
   private tone!: BiquadFilterNode;
-  private sheets: { b: AudioBuffer; off: number }[] = [];
+  private sheets = new Map<string, { b: AudioBuffer; off: number } | null>();
+  private seen: Record<string, number> = {};
   private raw = new Map<string, Promise<ArrayBuffer | null>>();
   private voices: Voice[] = [];
   private last: Record<string, number> = {};
@@ -91,6 +115,7 @@ export class Sound {
   private open = 1;
   private beat = 0;
   private tick = 0;
+  private retry = 0;
   /** 0 to 1: how much of a fight is going on. */
   intensity = 0;
   boss = false;
@@ -147,8 +172,8 @@ export class Sound {
     this.tone.connect(this.mus);
     this.duck = gain(1, this.tone);
     void c.resume().catch(() => 0);
-    void this.sheet(0, 'fx');
-    void this.sheet(1, 'fx-big');
+    void this.sheet('fx');
+    void this.sheet('fx-big');
     if (this.place) this.enter(this.place);
   }
   /** iPhones mute web audio with the ring switch unless the page says it plays media. With the music off we stay polite. */
@@ -196,26 +221,56 @@ export class Sound {
     this.raw.delete(n); // decoding empties it, and the browser cache keeps the file
     if (!b) return null;
     try {
-      return await (this.lean ? this.small() : this.c!).decodeAudioData(b);
+      return await (this.lean ? this.small(n === 'fx-big' ? 24000 : 32000) : this.c!).decodeAudioData(b);
     } catch {
       return null;
     }
   }
   /**
    * Decoded sound is the largest thing the game keeps in memory, and phones close pages that use too much. The files
-   * hold next to nothing above 16 kHz, so a phone keeps them at 32 kHz instead of 48.
+   * hold next to nothing above 16 kHz, so a phone keeps them at 32 kHz instead of 48. The
+   * large effects are mostly low and take the most room, and get 24.
    */
-  private small() {
-    return (this.low ??= new OfflineAudioContext(2, 1, 32000));
+  private small(rate: number) {
+    return (this.low[rate] ??= new OfflineAudioContext(2, 1, rate));
   }
   /** Decoders shift MP3 by different amounts. The click at 0.1 s tells by how much. */
-  private async sheet(i: number, n: string) {
-    const b = await this.decode(n);
-    if (!b) return;
+  private async sheet(n: string) {
+    if (this.sheets.has(n) || !url(n)) return;
+    this.sheets.set(n, null);
+    let b = await this.decode(n);
+    // Not wanted any more, or the network failed: the next one who asks tries again.
+    if (!b || !this.sheets.has(n)) {
+      if (!this.sheets.get(n)) this.sheets.delete(n);
+      return;
+    }
+    if (this.lean && b.numberOfChannels > 1) b = this.mono(b);
     const d = b.getChannelData(0);
     let at = 0;
     for (let k = 1; k < b.sampleRate * 0.24; k++) if (Math.abs(d[k]) > Math.abs(d[at])) at = k;
-    this.sheets[i] = { b, off: at / b.sampleRate - 0.1 };
+    this.sheets.set(n, { b, off: at / b.sampleRate - 0.1 });
+  }
+  /** On a phone's speakers the width of an effect is not heard, but it takes twice the memory. */
+  private mono(b: AudioBuffer) {
+    const m = this.c!.createBuffer(1, b.length, b.sampleRate),
+      d = m.getChannelData(0),
+      l = b.getChannelData(0),
+      r = b.getChannelData(1);
+    for (let i = 0; i < d.length; i++) d[i] = (l[i] + r[i]) / 2;
+    return m;
+  }
+  /** Who is playing. Each hero has a sheet of their own, kept only while somebody in the room plays that hero. */
+  cast(who: Iterable<{ cls: string }>) {
+    const c = this.c;
+    if (!c) return;
+    for (const h of who) {
+      const n = 'hero-' + h.cls;
+      this.seen[n] = c.currentTime;
+      if (!this.sheets.has(n) && !(c.currentTime < this.retry)) {
+        this.retry = c.currentTime + 0.5;
+        void this.sheet(n);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ places
@@ -228,6 +283,8 @@ export class Sound {
     if (this.c) this.enter(id);
   }
   private enter(id: string) {
+    for (const n of this.sheets.keys()) if (n.startsWith('boss-') && n !== 'boss-' + id) this.sheets.delete(n);
+    void this.sheet('boss-' + id);
     const c = this.c!,
       old = this.cur,
       out = c.createGain();
@@ -291,20 +348,31 @@ export class Sound {
   }
 
   // ------------------------------------------------------------------ effects
-  /** Name, volume, pitch, and where it happens if it has a place in the world. */
+  /**
+   * Name, volume, pitch, and where it happens if it has a place in the world. A name that starts with b_ is said in
+   * the voice of this map's boss, b_roar as sol_roar in the woods, or as the plain roar if the boss has none.
+   */
   play(n: string, v = 1, p = 1, at?: { x: number; z: number }) {
     const c = this.c;
     if (!c || c.state !== 'running' || this.sv <= 0) return;
     if (n === 'step') n = GROUND[this.place] ?? 'step_stone';
+    const duck = DUCK[n];
+    if (n.startsWith('b_')) {
+      const own = this.place + n.slice(1);
+      if (FX[own]) {
+        n = own;
+        p = 1;
+      } else n = n.slice(2);
+    }
     const def = FX[n],
-      sh = def && this.sheets[def[0]];
+      sh = def && this.sheets.get(def[0]);
     if (!sh) {
       if (import.meta.env.DEV && !def && !(n in this.last)) console.warn('No sound called', n);
       if (!def) this.last[n] = 0;
       return;
     }
     const t = c.currentTime;
-    if (t - (this.last[n] ?? -1) < (def[0] ? 0.09 : 0.035)) return;
+    if (t - (this.last[n] ?? -1) < (def[0] === 'fx-big' ? 0.09 : 0.035)) return;
     let pan = 0;
     if (at) {
       const dx = at.x - this.ear.x,
@@ -335,7 +403,7 @@ export class Sound {
     } else g.connect(this.fx);
     s.start(t, from + sh.off, len + 0.02);
     this.voices.push({ n, s, g, v, t, end: t + len / s.playbackRate.value });
-    const k = DUCK[n];
+    const k = duck ?? DUCK[n];
     if (k && v > 0.45) {
       const a = this.duck.gain;
       a.cancelScheduledValues(t);
@@ -376,6 +444,11 @@ export class Sound {
       this.open = open;
       this.tone.frequency.setTargetAtTime(open, t, 0.18);
     }
+    for (const n in this.seen)
+      if (t - this.seen[n] > 20) {
+        this.sheets.delete(n);
+        delete this.seen[n];
+      }
     if (!S) return;
     const k = clamp((this.intensity - 0.06) / 0.3, 0, 1),
       want: Record<Stem, number> = {

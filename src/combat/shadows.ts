@@ -74,7 +74,7 @@ export function umbra(g: Game, h: Hero, e: UmbraEv) {
       h.clones.push({ o, pos: p, face: h.face, t: 0, T: e.n, burst: !!e.b, leap: null });
     }
     spill(g, p, 0.9);
-    g.snd.play('vanish', h.mine ? 0.45 : 0.2, 1.5);
+    g.snd.play('r_umbra', h.mine ? 0.9 : 0.4);
   } else if (e.k === 'wake') {
     // What a dash leaves behind, and what becomes of it
     const o = shade(g, h, new THREE.Color(VIOLET)),
@@ -95,7 +95,7 @@ export function umbra(g: Game, h: Hero, e: UmbraEv) {
     rift(g, from, p);
     rift(g, p, from);
     spill(g, from, 1.2);
-    g.snd.play('blink', h.mine ? 0.8 : 0.4, 1.2);
+    g.snd.play('r_swap', h.mine ? 0.8 : 0.4);
     if (c) {
       c.pos.copy(from);
       c.t = Math.max(c.t, c.T - 0.12);
@@ -108,7 +108,7 @@ export function umbra(g: Game, h: Hero, e: UmbraEv) {
 function burst(g: Game, h: Hero, p: THREE.Vector3, mul: number) {
   spill(g, p, 1.7);
   pool(g, p, 2.3, 0.7);
-  g.snd.play('arcane', h.mine ? 0.5 : 0.25, 0.8);
+  g.snd.play('r_shadeburst', h.mine ? 0.9 : 0.4);
   g.combat.blast(h, p.x, p.z, 2.3, { mul, el: 'arcane', kb: 4, po: 1, power: true, quiet: true });
 }
 /** Send a clone away. */
@@ -154,7 +154,7 @@ function strike(g: Game, h: Hero, c: Clone, e: Enemy, mul: number, round?: boole
     dur: 0.22,
   });
   spill(g, e.pos, 0.35, f);
-  g.snd.play('swing', h.mine ? 0.3 : 0.15, 0.8);
+  g.snd.play('r_shadecut', h.mine ? 1 : 0.4);
   if (!h.mine) return;
   const hit = {
     mul: mul * (SHARE + SHARPER * h.sheet.t('mirror')),

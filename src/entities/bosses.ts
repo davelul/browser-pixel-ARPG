@@ -92,7 +92,7 @@ function* trial(
   w.trial('', 0, e.fury);
   w.cancel(e.id);
   w.say(lost, '#ff6a5a');
-  w.sound('roar', 1, 0.45);
+  w.sound('b_roar', 1, 0.45);
   e.act('roar', 1.5);
   w.cast({ k: 'gale', src: 0, x: 0, z: 0, r: w.map.R + 1, d: 1.5, dmg: 1, sure: BOSS.toll, c, kb: 12, safe: [] });
   yield 1.6;
@@ -134,7 +134,7 @@ function* king(e: Enemy, w: Arena): Brain {
       z = h.pos.z + h.vel.z * 0.4;
     w.cast({ k: 'circle', src: e.id, x, z, r: 2.4, d: T, dmg: e.dmg, c: 'goo', kb: 12 });
     e.leap(x, z, T);
-    w.sound('hop', 0.7, 0.5);
+    w.sound('b_hop', 0.7, 0.5);
     yield* air(e);
     for (let i = 0; i <= Math.min(1, p); i++)
       w.cast({ k: 'ring', src: e.id, x: e.pos.x, z: e.pos.z, r: 7 + p, sp: 6.5, d: i * 0.55, dmg: e.dmg * 0.6, c: 'goo' });
@@ -147,7 +147,7 @@ function* king(e: Enemy, w: Arena): Brain {
       const t = pick(w.heroes) ?? h;
       lob(e, w, t.pos.x + rnd(-2.6, 2.6) * (i ? 1 : 0), t.pos.z + rnd(-2.6, 2.6) * (i ? 1 : 0), rnd(0.9, 1.3), 1.15, { c: 'goo' }, 0.7);
     }
-    w.sound('spit', 1, 0.6);
+    w.sound('b_spit', 1, 0.6);
     yield 1.1 * hot;
   } else if (r < 0.84 && adds(w) < 3 + w.n * 2) {
     e.act('squash', 0.6);
@@ -166,7 +166,7 @@ function* king(e: Enemy, w: Arena): Brain {
         z = e.pos.z + Math.cos(a) * L;
       w.cast({ k: 'circle', src: e.id, x, z, r: 1.8, d: 0.55, dmg: e.dmg * 0.8, c: 'goo' });
       e.leap(x, z, 0.55);
-      w.sound('hop', 0.6, 0.6);
+      w.sound('b_hop', 0.6, 0.6);
       yield* air(e);
       yield 0.18;
     }
@@ -174,7 +174,7 @@ function* king(e: Enemy, w: Arena): Brain {
 function* feast(e: Enemy, w: Arena): Riddle {
   w.say('The King is hungry! Kill the core slimes before he swallows them.', '#ffb84a');
   e.act('squash', 0.5);
-  w.sound('roar', 0.9, 0.7);
+  w.sound('b_roar', 0.9, 0.7);
   yield 0.5;
   e.leap(0, 0, 1);
   yield* air(e);
@@ -196,7 +196,7 @@ function* feast(e: Enemy, w: Arena): Riddle {
         e.hp = Math.min(e.max, e.hp + e.max * 0.035);
         c.hp = 0;
         c.by.eat = 1;
-        w.sound('gulp', 0.9);
+        w.sound('b_gulp', 0.9);
         e.body.flash(0.6);
       }
     left = w.enemies.filter((o) => o.kind === 'core' && !o.dead).length;
@@ -232,7 +232,7 @@ function* mother(e: Enemy, w: Arena): Brain {
   if (e.dist(h.pos) < 3.9 && r < 0.55) {
     e.act('atk', 0.85);
     w.cast({ k: 'cone', src: e.id, x: e.pos.x, z: e.pos.z, a: e.ang(h.pos), arc: 1.25, r: 4.4, d: 0.85, dmg: e.dmg, c: 'poison', kb: 12 });
-    w.sound('growl', 0.7, 0.5);
+    w.sound('b_growl', 0.7, 0.5);
     yield 1.5 - p * 0.15;
   } else if (r < 0.4) {
     e.act('cast', 0.7);
@@ -251,7 +251,7 @@ function* mother(e: Enemy, w: Arena): Brain {
         i % 3 ? { c: 'poison' } : { c: 'poison', pool: 'poison', pd: 4 },
         0.75,
       );
-      w.sound('spit', 0.5, 0.6);
+      w.sound('b_spit', 0.5, 0.6);
       yield 0.14;
     }
     yield 1.2 - p * 0.15;
@@ -261,7 +261,7 @@ function* mother(e: Enemy, w: Arena): Brain {
     const n = 1 + p,
       a = e.ang(h.pos);
     for (let i = 0; i < n; i++) crawl(e, w, a + (i - (n - 1) / 2) * 0.5, 8, 0.95, 'poison');
-    w.sound('rumble', 0.6);
+    w.sound('b_rumble', 0.6);
     yield 1.9 - p * 0.2;
   } else if (adds(w) < 3 + w.n * 2) {
     e.act('cast', 0.6);
@@ -278,7 +278,7 @@ function* mother(e: Enemy, w: Arena): Brain {
 }
 function* lanterns(e: Enemy, w: Arena): Riddle {
   w.say('Remember the order the lanterns light up, then strike them in that order.', '#c77bff');
-  w.sound('roar', 0.8, 0.6);
+  w.sound('b_roar', 0.8, 0.6);
   const n = Math.min(6, 3 + (e.phase > 0 ? 1 : 0) + (w.n > 2 ? 1 : 0)),
     ps: PropRef[] = [],
     a0 = rnd(6.28);
@@ -387,7 +387,7 @@ function* bell(e: Enemy, w: Arena): Brain {
       e.act('atk', T);
       w.cast({ k: 'cone', src: e.id, x: e.pos.x, z: e.pos.z, a: e.ang(h.pos), arc: 1.15, r: 4.1, d: T, dmg: e.dmg, c: 'soul', kb: 10 });
       yield T;
-      w.sound('bell', 0.4, 1.6);
+      w.sound('b_bell', 0.4, 1.6);
       yield 0.45;
     }
     yield 0.5;
@@ -397,7 +397,7 @@ function* bell(e: Enemy, w: Arena): Brain {
     const n = 2 + p;
     for (let i = 0; i < n; i++)
       w.cast({ k: 'ring', src: e.id, x: e.pos.x, z: e.pos.z, r: 15, sp: 6.6, d: i * 0.62, dmg: e.dmg * 0.65, c: 'soul' });
-    w.sound('bell', 0.6, 1.2);
+    w.sound('b_bell', 0.6, 1.2);
     yield 0.8 + n * 0.5;
   } else if (r < 0.84) {
     e.act('cast', 0.5);
@@ -413,7 +413,7 @@ function* bell(e: Enemy, w: Arena): Brain {
 }
 function* toll(e: Enemy, w: Arena): Riddle {
   w.say('The bell is raised. Hide behind a gravestone!', '#8fb8ff');
-  w.sound('growl', 0.8, 0.5);
+  w.sound('b_growl', 0.8, 0.5);
   for (let t = 0; t < 4 && Math.hypot(e.pos.x, e.pos.z) > 0.4; t += e.dt) {
     e.go(e.ang({ x: 0, z: 0 }), 2.6);
     yield;
@@ -445,7 +445,7 @@ function* toll(e: Enemy, w: Arena): Riddle {
         };
       e.act('toll', d);
       w.cast({ ...h, dmg: e.dmg * 2.6 });
-      w.sound('charge', 0.8, 0.5);
+      w.sound('b_charge', 0.8, 0.5);
       yield d;
       if (w.heroes.length && w.heroes.every((q) => shaded(h, q.pos.x, q.pos.z))) clean++;
       for (const g of alive)
@@ -525,7 +525,7 @@ function* smith(e: Enemy, w: Arena): Brain {
         c: 'fire',
       });
     }
-    w.sound('fire', 0.8);
+    w.sound('b_fire', 0.8);
     yield 1.1;
   } else if (r < 0.86) {
     e.act('atk', 0.7);
@@ -533,7 +533,7 @@ function* smith(e: Enemy, w: Arena): Brain {
     const n = 3 + p,
       a = e.ang(h.pos);
     for (let i = 0; i < n; i++) crawl(e, w, a + (i - (n - 1) / 2) * 0.55, 7, 0.95, 'fire', 2.4);
-    w.sound('rumble', 0.8);
+    w.sound('b_rumble', 0.8);
     yield 1.7;
   } else if (adds(w) < 3 + w.n * 2) {
     e.act('roar', 0.6);
@@ -549,7 +549,7 @@ function* quench(e: Enemy, w: Arena): Riddle {
     layers > 1 ? 'His armor glows in two layers. Lure him into the water basins!' : 'His armor glows. Lure him into a water basin!',
     '#ff9a4a',
   );
-  w.sound('roar', 1, 0.5);
+  w.sound('b_roar', 1, 0.5);
   e.act('roar', 0.6);
   const a0 = rnd(6.28),
     n = layers + 2,
@@ -581,9 +581,9 @@ function* quench(e: Enemy, w: Arena): Riddle {
       q = e.pos.x * dir.x + e.pos.z * dir.z,
       L = clamp(-q + Math.sqrt(Math.max(0, q * q - (e.pos.x ** 2 + e.pos.z ** 2 - R * R))), 2, 26);
     w.cast({ k: 'strip', src: e.id, x: e.pos.x, z: e.pos.z, a, len: L, w: 1.05, d: T * 0.65 + 0.12, dmg: e.dmg * 1.3, c: 'fire', kb: 15 });
-    w.sound('growl', 0.8, 0.45);
+    w.sound('b_growl', 0.8, 0.45);
     yield T * 0.65;
-    w.sound('dash', 1, 0.5);
+    w.sound('b_dash', 1, 0.5);
     let run = 0,
       wet: PropRef | null = null;
     while (run < L && !wet) {
@@ -607,7 +607,7 @@ function* quench(e: Enemy, w: Arena): Riddle {
       }
     } else {
       e.act('stun');
-      w.sound('boom', 0.8, 0.7);
+      w.sound('b_boom', 0.8, 0.7);
       if (e.phase) summon(e, w, ['imp'], 1, 2);
       yield 1.1;
     }
@@ -642,13 +642,13 @@ function* eye(e: Enemy, w: Arena): Brain {
   if (e.dist(h.pos) < 4.2 && r < 0.5) {
     e.act('atk', 0.8);
     w.cast({ k: 'circle', src: e.id, x: e.pos.x, z: e.pos.z, r: 4.6, d: 0.85, dmg: e.dmg, c: 'void', kb: 15 });
-    w.sound('growl', 0.8, 0.4);
+    w.sound('b_growl', 0.8, 0.4);
     yield 1.5;
   } else if (r < 0.32) {
     const n = 3 + (p > 0 ? 2 : 0),
       T = 1.05;
     e.act('cast', T);
-    w.sound('charge', 0.7);
+    w.sound('b_charge', 0.7);
     yield* aim(e, w, T * 0.4);
     for (let i = 0; i < n; i++)
       w.cast({
@@ -688,7 +688,7 @@ function* eye(e: Enemy, w: Arena): Brain {
           c: 'void',
         });
       }
-      if (i % 3 === 0) w.sound('fire', 0.25, 1.6);
+      if (i % 3 === 0) w.sound('b_fire', 0.25, 1.6);
       yield 0.1;
     }
     yield 0.7;
@@ -706,7 +706,7 @@ function* eye(e: Enemy, w: Arena): Brain {
 }
 function* gaze(e: Enemy, w: Arena): Riddle {
   w.say('It sees you. Lead its gaze into the crystals!', '#ff7ad0');
-  w.sound('roar', 1, 0.4);
+  w.sound('b_roar', 1, 0.4);
   e.act('shut', 0.4);
   const n = 3 + (w.n - 1) + (e.phase > 1 ? 1 : 0),
     a0 = e.ang({ x: 0, z: 0 }),
@@ -721,7 +721,7 @@ function* gaze(e: Enemy, w: Arena): Riddle {
   const h0 = e.target(w);
   e.x = [0.3, h0 ? e.ang(h0.pos) : a0, 20];
   w.cast({ k: 'gaze', src: e.id, x: 0, z: 0, w: 0.42, dmg: e.dmg * 0.38, c: 'void' });
-  w.sound('charge', 1, 0.6);
+  w.sound('b_charge', 1, 0.6);
   e.act('cast', 0.6);
   let t = 0,
     add = 7;

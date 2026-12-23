@@ -23,6 +23,19 @@ export const HCOL: Record<HazCol, [number, number, number]> = {
  * and what only shows that a blow has landed wears the monster's own colour, turned well down.
  * Heroes never put red on the ground. Green on the ground is always shelter.
  */
+/** What a warning sounds like when it goes off. */
+const BURST: Partial<Record<HazCol, string>> = {
+  goo: 'haz_goo',
+  poison: 'haz_goo',
+  soul: 'haz_void',
+  fire: 'haz_fire',
+  void: 'haz_void',
+  gold: 'haz_gold',
+  ice: 'haz_ice',
+  sea: 'haz_sea',
+  sand: 'haz_sand',
+  storm: 'haz_storm',
+};
 const WARN = () => new THREE.Color(3.0, 0.2, 0.12);
 const SAFE = () => new THREE.Color(0.35, 2.8, 0.9);
 /** The colour of the aftermath. `k` is how much of the glow is left. */
@@ -303,7 +316,11 @@ export class Hazards {
         b: c.b,
       });
       if (!h.hush) {
-        this.sound('boom', Math.min(0.8, 0.2 + h.r * 0.16), 1.5 - h.r * 0.15);
+        this.sound(
+          BURST[h.c ?? 'red'] ?? 'boom',
+          Math.min(0.8, 0.2 + h.r * 0.16),
+          BURST[h.c ?? 'red'] ? 1.25 - h.r * 0.07 : 1.5 - h.r * 0.15,
+        );
         this.shake(h.r * 1.8, h.x, h.z);
       }
       if (h.pool)

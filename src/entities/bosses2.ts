@@ -121,7 +121,7 @@ function* jotun(e: Enemy, w: Arena): Brain {
       blast(e, w, x, z, 2.7, T * 0.65, 'ice', 1.15, { kb: 13 });
       yield T * 0.65;
       for (let k = -1; k <= 1; k++) crawl(e, w, a + k * (0.42 - p * 0.04), 7 + p, 0.95, 'ice', 3.6);
-      w.sound('rumble', 0.8, 0.7);
+      w.sound('b_rumble', 0.8, 0.7);
       yield 0.8;
     }
     yield 0.6;
@@ -140,7 +140,7 @@ function* jotun(e: Enemy, w: Arena): Brain {
   } else if (r < 0.76) {
     // Breath of winter, sweeping from one side to the other
     e.act('cast', 0.8);
-    w.sound('charge', 0.8, 0.7);
+    w.sound('b_charge', 0.8, 0.7);
     yield* aim(e, w, 0.8);
     const s = Math.random() < 0.5 ? 1 : -1,
       a0 = e.face,
@@ -153,7 +153,7 @@ function* jotun(e: Enemy, w: Arena): Brain {
     yield 1.1;
   } else if (r < 0.9 || adds(w) > 3 + w.n) {
     e.act('roar', 0.7);
-    w.sound('roar', 0.8, 0.55);
+    w.sound('b_roar', 0.8, 0.55);
     yield 0.7;
     yield* under(e, w, 5 + p * 2, 0.36, 1.35, 'ice', 0.85);
     rings(e, w, 1 + p, 'ice');
@@ -168,7 +168,7 @@ function* jotun(e: Enemy, w: Arena): Brain {
 /** Light every brazier and keep them burning. Only firelight shelters from the blizzard. */
 function* winter(e: Enemy, w: Arena): Riddle {
   w.say('The great winter comes! Strike the braziers to light them, and shelter by the fire when the storm hits.', '#a8e0ff');
-  w.sound('roar', 1, 0.5);
+  w.sound('b_roar', 1, 0.5);
   yield* home(e);
   const n = 3 + (w.n > 2 ? 1 : 0),
     a0 = rnd(6.28),
@@ -186,7 +186,7 @@ function* winter(e: Enemy, w: Arena): Riddle {
       seen[i] = f.hits;
       if (!f.s) {
         w.setProp(f.id, 1);
-        w.sound('fire', 1, 0.8);
+        w.sound('b_fire', 1, 0.8);
       }
     });
     if (fs.every((f) => f.s)) break;
@@ -196,7 +196,7 @@ function* winter(e: Enemy, w: Arena): Riddle {
     if (storm <= 0 && lit.length) {
       const d = 2.4 - e.phase * 0.2;
       e.act('toll', d);
-      w.sound('charge', 0.9, 0.5);
+      w.sound('b_charge', 0.9, 0.5);
       w.cast({
         k: 'gale',
         src: e.id,
@@ -271,7 +271,7 @@ function* kraken(e: Enemy, w: Arena): Brain {
   } else if (r < 0.54) {
     // Everything within reach at once: get out, then back in
     e.act('spin', 1.05);
-    w.sound('growl', 0.9, 0.5);
+    w.sound('b_growl', 0.9, 0.5);
     blast(e, w, e.pos.x, e.pos.z, 6.2, 1.05, 'sea', 1.2, { kb: 15 });
     yield 1.25;
     rings(e, w, 2 + p, 'sea', 0.75);
@@ -293,14 +293,14 @@ function* kraken(e: Enemy, w: Arena): Brain {
         i % 3 ? { c: 'sea' } : { c: 'poison', pool: 'poison', pd: 5 },
         0.75,
       );
-      w.sound('spit', 0.6, 0.5);
+      w.sound('b_spit', 0.6, 0.5);
       yield 0.13;
     }
     yield 1;
   } else if (r < 0.9 || adds(w) > 2 + w.n) {
     // A tidal wave with one gap. The gap is where no line is drawn.
     e.act('roar', 1.1);
-    w.sound('charge', 1, 0.5);
+    w.sound('b_charge', 1, 0.5);
     const gap = e.ang(h.pos) + rnd(1, 2) * (Math.random() < 0.5 ? 1 : -1),
       half = 0.52 - p * 0.05;
     cone(e, w, 1.35, w.map.R + 1, Math.PI - half, 'sea', 1.3, gap + Math.PI, {
@@ -317,7 +317,7 @@ function* kraken(e: Enemy, w: Arena): Brain {
 /** Its arms rise around you. Cut them all down before the flood. */
 function* flood(e: Enemy, w: Arena): Riddle {
   w.say('Its arms rise around you! Cut them all down before the flood.', '#5ae8d0');
-  w.sound('roar', 1, 0.4);
+  w.sound('b_roar', 1, 0.4);
   e.act('roar', 0.6);
   yield 0.8;
   const n = 3 + w.n + (e.phase > 1 ? 1 : 0),
@@ -352,16 +352,16 @@ const burst = function* (e: Enemy, w: Arena, hunt: number, warn: number, r: numb
   }
   e.halt();
   blast(e, w, e.pos.x, e.pos.z, r, warn, 'sand', 1.15, { kb: 14 });
-  w.sound('rumble', 0.9, 0.7);
+  w.sound('b_rumble', 0.9, 0.7);
   yield warn;
   e.hidden = false;
   e.ghost = 0;
   e.act('up', 0.01);
-  w.sound('roar', 0.6, 0.9);
+  w.sound('b_roar', 0.6, 0.9);
 };
 const dig = function* (e: Enemy, w: Arena): Brain {
   e.act('down', 0.01);
-  w.sound('rumble', 0.7);
+  w.sound('b_rumble', 0.7);
   yield 0.6;
   e.hidden = true;
   e.ghost = 1;
@@ -401,7 +401,7 @@ function* orm(e: Enemy, w: Arena): Brain {
     const n = 9 + p * 2;
     for (let k = 0; k < 2 + (p > 1 ? 1 : 0); k++) {
       for (let i = 0; i < n; i++) shot(e, w, e.face + (i - (n - 1) / 2 + (k % 2) * 0.5) * 0.17, 7.5, 'sand');
-      w.sound('spit', 0.9, 0.4);
+      w.sound('b_spit', 0.9, 0.4);
       yield 0.5;
     }
     yield 0.6;
@@ -412,7 +412,7 @@ function* orm(e: Enemy, w: Arena): Brain {
       n = 5 + p;
     for (let i = 0; i < n; i++) crawl(e, w, a + (i / n) * 6.283, 8, 1, 'sand', 2.6);
     rings(e, w, 1 + p, 'sand');
-    w.sound('boom', 0.8, 0.5);
+    w.sound('b_boom', 0.8, 0.5);
     yield 1.6;
   } else if (r < 0.88 || adds(w) > 3 + w.n) {
     yield* dig(e, w);
@@ -485,7 +485,7 @@ function* powder(e: Enemy, w: Arena): Riddle {
 // ------------------------------------------------------------------ 9. The Storm Dragon and the lightning rods
 const swoop = function* (e: Enemy, w: Arena, n: number): Brain {
   e.act('fly', 0.6);
-  w.sound('roar', 0.6, 1.1);
+  w.sound('b_roar', 0.6, 1.1);
   yield 0.6;
   e.hidden = true;
   e.ghost = 1;
@@ -505,12 +505,12 @@ const swoop = function* (e: Enemy, w: Arena, n: number): Brain {
     e.pos.x = sx - Math.sin(a) * half;
     e.pos.z = sz - Math.cos(a) * half;
     strip(e, w, a, T, half * 2, 1.7, 'storm', 1.15, { kb: 14 });
-    w.sound('charge', 0.6, 0.8);
+    w.sound('b_charge', 0.6, 0.8);
     yield T - 0.12;
     e.hidden = false;
     e.ghost = 0;
     e.act('dive', 0.05);
-    w.sound('dash', 1, 0.6);
+    w.sound('b_dash', 1, 0.6);
     for (let s = 0; s < half * 2; s += 30 * e.dt) {
       e.pos.x += Math.sin(a) * 30 * e.dt;
       e.pos.z += Math.cos(a) * 30 * e.dt;
@@ -565,7 +565,7 @@ function* drage(e: Enemy, w: Arena): Brain {
       n = 8 + p * 2,
       a0 = e.ang(h.pos) - s * 0.75;
     e.act('cast', 0.85);
-    w.sound('charge', 1, 0.8);
+    w.sound('b_charge', 1, 0.8);
     yield 0.25;
     for (let i = 0; i < n; i++) {
       const a = a0 + s * i * (1.7 / (n - 1));
@@ -593,7 +593,7 @@ function* drage(e: Enemy, w: Arena): Brain {
 /** Stand by each rod until it is charged, while lightning hunts you. */
 function* rods(e: Enemy, w: Arena): Riddle {
   w.say('The dragon calls the lightning. Stand by each rod until it is charged!', '#c8b8ff');
-  w.sound('roar', 1, 0.7);
+  w.sound('b_roar', 1, 0.7);
   yield* home(e);
   e.act('fly', 0.5);
   const n = 3 + (w.n > 2 ? 1 : 0),
@@ -656,7 +656,7 @@ function* rods(e: Enemy, w: Arena): Riddle {
 // ------------------------------------------------------------------ 10. The Hollow King, keeper of the last light
 const slip = function* (e: Enemy, w: Arena, h: HeroRef, d: number): Brain {
   e.ghost = 1;
-  w.sound('vanish', 0.7, 0.8);
+  w.sound('b_vanish', 0.7, 0.8);
   yield 0.28;
   const a = Math.atan2(h.vel.x, h.vel.z) + rnd(-0.6, 0.6);
   e.pos.x = h.pos.x + Math.sin(a) * d;
@@ -708,7 +708,7 @@ function* hulkonge(e: Enemy, w: Arena): Brain {
   } else if (r < 0.54) {
     // Royal decree: half the hall burns, then the other half
     e.act('cast', 1.1);
-    w.sound('bell', 0.8, 0.7);
+    w.sound('b_bell', 0.8, 0.7);
     yield* aim(e, w, 0.2);
     const a = e.face;
     cone(e, w, 1.15, w.map.R + 4, 1.5708, 'gold', 1.3, a);
@@ -732,10 +732,10 @@ function* hulkonge(e: Enemy, w: Arena): Brain {
             blast(e, w, cx + i * 2.1, cz + j * 2.1, 1.15, 0.9, 'gold', 0.85, {
               hush: true,
             });
-      w.sound('charge', 0.4, 1.4);
+      w.sound('b_charge', 0.4, 1.4);
       yield 0.8;
     }
-    w.sound('boom', 0.6);
+    w.sound('b_boom', 0.6);
     yield 0.9;
   } else if (r < 0.9 || adds(w) > 2 + w.n) {
     // Rings of light with a turning gap
@@ -746,7 +746,7 @@ function* hulkonge(e: Enemy, w: Arena): Brain {
       g0 = e.ang(h.pos);
     for (let k = 0; k < 4 + p; k++) {
       for (let i = 4; i < n; i++) shot(e, w, g0 + s * k * 0.42 + ((i - 1.5) / n) * 6.283, 5.2, 'void', 0.6, 0.26);
-      w.sound('fire', 0.6, 0.6);
+      w.sound('b_fire', 0.6, 0.6);
       yield 0.72;
     }
     yield 1;
@@ -761,7 +761,7 @@ function* hulkonge(e: Enemy, w: Arena): Brain {
 function* mirrors(e: Enemy, w: Arena): Riddle {
   const need = 1 + e.phase;
   w.say('The King hides among his echoes. Strike the one with the burning crown!', '#ffd86a');
-  w.sound('roar', 0.9, 0.6);
+  w.sound('b_roar', 0.9, 0.6);
   yield* home(e);
   e.act('spin', 0.5);
   yield 0.5;

@@ -50,7 +50,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.27,
     stop: 0.045,
     shake: 2,
-    snd: 'swing',
+    snd: 'k_swing',
     pitch: 1,
     po: 1,
     arc: [-1.75, 1.7, -0.12],
@@ -67,7 +67,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.25,
     stop: 0.045,
     shake: 2,
-    snd: 'swing',
+    snd: 'k_swing',
     pitch: 1.1,
     po: 1,
     arc: [1.7, -1.75, -0.42],
@@ -84,7 +84,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.42,
     stop: 0.09,
     shake: 5,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 1,
     po: 1.8,
     arc: [2.3, -0.35, 1.5],
@@ -101,7 +101,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.3,
     stop: 0.06,
     shake: 3,
-    snd: 'swing',
+    snd: 'k_swing',
     pitch: 1.3,
     po: 1.4,
     arc: [-0.3, 0.3, 0],
@@ -118,7 +118,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.36,
     stop: 0.055,
     shake: 3,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 1.15,
     po: 1.1,
     arc: [-1.9, 1.8, -0.1],
@@ -135,7 +135,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.35,
     stop: 0.055,
     shake: 3,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 1.22,
     po: 1.1,
     arc: [1.8, -1.9, -0.3],
@@ -152,7 +152,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.46,
     stop: 0.1,
     shake: 7,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 0.85,
     po: 1.9,
     arc: [2.3, -0.35, 1.5],
@@ -169,7 +169,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.35,
     stop: 0.045,
     shake: 2,
-    snd: 'swing',
+    snd: 'k_swing',
     pitch: 0.95,
     po: 1,
     arc: [-2, 1.9, -0.06],
@@ -186,7 +186,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.34,
     stop: 0.045,
     shake: 2,
-    snd: 'swing',
+    snd: 'k_swing',
     pitch: 1.05,
     po: 1,
     arc: [1.9, -2, -0.2],
@@ -203,7 +203,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.54,
     stop: 0.07,
     shake: 4,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 1.2,
     po: 1.8,
     arc: [-2.6, 3.4, 0.06],
@@ -220,7 +220,7 @@ export const ATK: Record<string, Atk> = {
     next: 0.54,
     stop: 0.08,
     shake: 5,
-    snd: 'heavy',
+    snd: 'k_heavy',
     pitch: 1,
     po: 2,
     arc: [-2.6, 3.4, 0.06],
@@ -603,8 +603,8 @@ const smash: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('smash', a.sp);
   armour(h);
-  g.snd.play('heavy', h.mine ? 1 : 0.5, 0.75 * W.pitch);
-  g.snd.play('whirl', 0.6, 0.8);
+  g.snd.play('k_smash', h.mine ? 1 : 0.5, W.pitch);
+  g.snd.play('k_swing', 0.5);
   if (h.mine) h.vel.set(Math.sin(a.f) * (4 + n * 2), 0, Math.cos(a.f) * (4 + n * 2));
   yield* until(h, 0.08 / a.sp);
   sweep(g, h, h.face, 0.85, {
@@ -665,7 +665,7 @@ const upper: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('launch', a.sp);
   armour(h);
-  g.snd.play('heavy', h.mine ? 1 : 0.5, 1.05 * W.pitch);
+  g.snd.play('k_heavy', h.mine ? 1 : 0.5, W.pitch);
   if (h.mine) h.vel.set(Math.sin(a.f) * 6, 0, Math.cos(a.f) * 6);
   yield* until(h, 0.11 / a.sp, () => slowDown(h, 6));
   const go = (k: number, c: THREE.Color) => {
@@ -744,7 +744,7 @@ const crush: Move = function* (h, g, a) {
     };
   sweep(g, h, h.face, 0.9, { a0: 2.4, a1: -0.4, roll: 1.52, r0: 0.5, r1: 2.4 * W.reach, dur: 0.26, col: paint(h, g, 0.9) });
   go(1);
-  g.snd.play('slam', 1, W.pitch);
+  g.snd.play('k_crush', 1, W.pitch);
   full(h, g, n, p);
   twin(h, g, go);
   yield* recover(h, 0.36 / a.sp);
@@ -757,14 +757,14 @@ const mill: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('mill', a.sp);
   h.guard = 0.5 - 0.1 * (h.sheet?.t('wall') ?? 0);
-  g.snd.play('whirl', 1, W.pitch);
+  g.snd.play('k_mill', 1, W.pitch);
   let k = 0;
   yield* until(h, 0.64 / a.sp, (t) => {
     h.trail = true;
     h.steer = 0.7;
     if (t * a.sp > 0.06 + k * 0.145 && k < 4) {
       k++;
-      g.snd.play('heavy', 0.7, (0.9 + k * 0.1) * W.pitch);
+      g.snd.play('k_heavy', 0.7, (0.9 + k * 0.1) * W.pitch);
       sweep(g, h, h.face + k * 1.5, 0.8 + (k % 2) * 0.25, {
         a0: -2.7,
         a1: 2.7,
@@ -798,7 +798,7 @@ const dashcut: Move = function* (h, g, a) {
   h.face = a.f;
   h.solid = false;
   h.model.play('dashcut', 1.1);
-  g.snd.play('swing', h.mine ? 1 : 0.5, 1.35 * W.pitch);
+  g.snd.play('k_swing', h.mine ? 1 : 0.5, 1.1 * W.pitch);
   g.snd.play('thrust', 0.7);
   if (h.mine) h.inv = Math.max(h.inv, 0.1);
   sweep(g, h, h.face, 0.85, {
@@ -900,9 +900,8 @@ const ray: Move = function* (h, g, a) {
     const p = fwd(h, (L * i) / (n + 2));
     g.fx.disc(DISC.WAVE, p, 1.2, 0.35, new THREE.Color(1.6, 0.8, 2.4));
   }
-  g.snd.play('beam', 1, 0.8);
-  g.snd.play('arcane', 1);
-  g.snd.play('boom', 0.35 + n * 0.15, 1.5);
+  g.snd.play('m_ray', 1);
+  g.snd.play('boom', 0.2 + n * 0.12, 1.4);
   if (h.mine) h.vel.set(-Math.sin(a.f) * (3 + n * 2), 0, -Math.cos(a.f) * (3 + n * 2));
   full(h, g, n, fwd(h, 1.4));
   twin(h, g, go);
@@ -917,7 +916,7 @@ const pillar: Move = function* (h, g, a) {
   h.model.play('raise', 2.2);
   armour(h);
   g.fx.disc(DISC.RUNE, p, R, 0.3, new THREE.Color(2.2, 1, 3.2));
-  g.snd.play('charge', 0.4, 2);
+  g.snd.play('m_pillar', 0.9);
   yield* until(h, 0.2);
   const b = g.fx.beam(new THREE.Color(1.5, 0.7, 2.3));
   let t = 0;
@@ -947,8 +946,8 @@ const orb: Move = function* (h, g, a) {
   h.model.play('push', 1.5);
   armour(h);
   yield* until(h, 0.18);
-  g.snd.play('arcane', 1, 0.8);
-  g.snd.play('wave', 0.6, 0.7);
+  g.snd.play('m_orb', 1);
+  g.snd.play('m_hum', 0.6);
   let t = 0,
     tick = 0;
   p.addScaledVector(d, 0.8);
@@ -1004,7 +1003,7 @@ const scatter: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('bolt2', 1.3);
   yield* until(h, 0.08);
-  g.snd.play('bolt', 0.9, 0.8);
+  g.snd.play('m_scatter', 0.9);
   g.fx.flash(h.model.tip.clone(), 4, 0.2, [1.8, 0.8, 2.8]);
   for (let i = -2; i <= 2; i++)
     g.combat.shot(h, {
@@ -1049,7 +1048,7 @@ const bolt = (clip: ClipName): Move =>
         fired = true;
         const p = h.model.tip,
           u = h.sheet?.uniq;
-        g.snd.play('bolt', h.mine ? 0.8 : 0.4, clip === 'bolt1' ? 1 : 1.12);
+        g.snd.play('m_bolt', h.mine ? 0.8 : 0.4, clip === 'bolt1' ? 1 : 1.12);
         g.fx.flash(p.clone(), 2.6, 0.12, [1.4, 0.7, 2.2]);
         g.fx.orbs.add({ kind: ORB.SHELL, x: p.x, y: p.y, z: p.z, size: 0.75, col: [2.4, 0.9, 3.4], life: 0.2, k: 1.2 });
         if (h.mine) h.vel.set(-Math.sin(a.f) * 1.2, 0, -Math.cos(a.f) * 1.2);
@@ -1095,7 +1094,7 @@ const shove: Move = function* (h, g, a) {
     slowDown(h, 8);
     if (t > 0.25 && !fired) {
       fired = true;
-      g.snd.play('heavy', 1, 1.2);
+      g.snd.play('m_shove', 1);
       const f = fwd(h, 1.4);
       g.fx.disc(DISC.WAVE, f, 2.1, 0.4, new THREE.Color(1.8, 1.0, 2.6));
       g.fx.orbs.add({ kind: ORB.SHELL, x: f.x, y: f.y + 0.4, z: f.z, size: 1.9, col: [2.3, 1, 3.3], life: 0.32 });
@@ -1139,7 +1138,7 @@ const shove: Move = function* (h, g, a) {
 /** Flying crescent of light. */
 export function crescent(g: Game, h: Hero, a: number, hit: Hit) {
   g.waves.push({ h, p: h.pos.clone().setY(h.pos.y + 0.75), d: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), t: 0, set: new Set(), hit });
-  g.snd.play('wave', h.mine ? 1 : 0.5);
+  g.snd.play('k_wave', h.mine ? 1 : 0.5);
 }
 
 const dash: Move = function* (h, g, a) {
@@ -1219,7 +1218,7 @@ const whirl: Move = function* (h, g) {
     T = big ? 2.1 : 1.45;
   h.model.play('whirl');
   h.guard = 0.5;
-  g.snd.play('heavy');
+  g.snd.play('k_whirl');
   let tick = 0;
   yield* until(h, T, (t) => {
     h.steer = 0.86;
@@ -1228,7 +1227,7 @@ const whirl: Move = function* (h, g) {
     if (tick <= 0) {
       tick = 0.17;
       g.combat.arc(h, R, 4, h.face, pow(h, 'whirl', { kb: 0, cut: 'h', stop: 0.018, shake: 3, st: { pull: 3 } }));
-      g.snd.play('swing', h.mine ? 0.9 : 0.4, 0.8 + t * 0.25);
+      g.snd.play('k_swing', h.mine ? 0.7 : 0.3, 0.9 + t * 0.2);
       sweep(g, h, rnd(6.28), rnd(0.6, 1.1), {
         a0: -2.4,
         a1: 2.4,
@@ -1275,7 +1274,7 @@ const slam: Move = function* (h, g, a) {
   h.face = a.f;
   h.solid = false;
   h.model.play('leap');
-  g.snd.play('dash', 0.8);
+  g.snd.play('k_leap', 0.8);
   puff(g, h.pos, 12, 2.4);
   g.fx.disc(DISC.WAVE, to, 2.9, 0.5, new THREE.Color(1.6, 0.9, 0.3));
   if (h.mine) h.inv = Math.max(h.inv, T + 0.1);
@@ -1299,7 +1298,7 @@ const slam: Move = function* (h, g, a) {
   g.fx.disc(DISC.RAYS, p, 5.2, 0.55, new THREE.Color(3, 1.7, 0.5));
   g.fx.orbs.add({ kind: ORB.BLAST, x: p.x, y: p.y + 0.3, z: p.z, size: 1.9, col: [3.2, 1.5, 0.35], life: 0.5 });
   for (let i = 0; i < 5; i++) gouge(g, p, h.face + i * 1.257, rnd(3.2, 4.4), 1.9, new THREE.Color(3.2, 1.5, 0.35));
-  g.snd.play('slam');
+  g.snd.play('k_quake');
   g.combat.blast(
     h,
     p.x,
@@ -1327,7 +1326,7 @@ const wave: Move = function* (h, g, a) {
   h.face = a.f;
   h.model.play('wave', 1.15);
   if (h.mine) h.vel.set(0, 0, 0);
-  g.snd.play('heavy', 1, 0.8);
+  g.snd.play('k_heavy', 1);
   let f = false;
   yield* until(h, 0.54, (t) => {
     slowDown(h, 7);
@@ -1347,7 +1346,7 @@ const charge: Move = function* (h, g, a) {
   h.solid = false;
   h.guard = 0.25;
   h.model.play('charge', 1, true);
-  g.snd.play('dash', 1, 0.7);
+  g.snd.play('k_charge', 1);
   const set = new Set<unknown>(),
     bow = {};
   puff(g, h.pos, 14, 2.6);
@@ -1383,7 +1382,7 @@ const charge: Move = function* (h, g, a) {
 };
 const runeblade: Move = function* (h, g) {
   h.model.play('shout', 1.5);
-  g.snd.play('fire', 1, 0.7);
+  g.snd.play('k_runeblade', 1);
   h.buff.rune = 8;
   coat(g, h, 8, [3.2, 1.1, 0.2], () => h.buff.rune > 0);
   h.runeN = 0;
@@ -1420,7 +1419,7 @@ const shout: Move = function* (h, g) {
   h.model.play('shout');
   yield* until(h, 0.18);
   const t0 = g.time;
-  g.snd.play('horn', 1, 1.3);
+  g.snd.play('k_shout', 1);
   g.fx.disc(DISC.RING, h.pos, 8, 0.6, new THREE.Color(3, 1.9, 0.5));
   g.fx.disc(DISC.RUNE, h.pos, 2.4, 1.2, new THREE.Color(3, 2, 0.6), { follow: h.pos });
   g.fx.disc(DISC.RAYS, h.pos, 6, 0.55, new THREE.Color(2.6, 1.7, 0.5));
@@ -1449,7 +1448,7 @@ const shout: Move = function* (h, g) {
 const haul: Move = function* (h, g) {
   h.model.play('haul');
   yield* until(h, 0.16);
-  g.snd.play('chain');
+  g.snd.play('k_haul');
   const me = h.pos.clone().setY(h.pos.y + 1),
     R = 7.5,
     hit = pow(h, 'haul', { kb: 0, stop: 0.07, shake: 6, st: { pull: 15, stun: 0.7, sunder: 4 } });
@@ -1480,7 +1479,7 @@ const doom: Move = function* (h, g, a) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.5);
   }
-  g.snd.play('ultcharge');
+  g.snd.play('k_doomcall');
   g.cineZoom(1.12, 1.3);
   g.fx.disc(DISC.RUNE, p, 5.6, 1.35, new THREE.Color(1.7, 1.15, 0.38));
   u.uFlashCol.value.setRGB(2.0, 1.25, 0.35);
@@ -1534,7 +1533,7 @@ const doom: Move = function* (h, g, a) {
   g.fx.chunks.burst(p, 40, 9, 13, 0.2);
   g.fx.flash(p.clone().setY(2), 13, 0.6, [4.5, 3.2, 1.2]);
   if (h.mine) g.pipe.flash = 0.35;
-  g.snd.play('doom');
+  g.snd.play('k_doomfall');
   g.fx.parts.burst(60, p, 9, 11, { life: 1.2, grav: 7, drag: 1, s0: 0.14, s1: 0.03, stretch: 0.14, r: 3.2, g: 2.4, b: 0.9 });
   const set = new Set<unknown>();
   g.combat.blast(
@@ -1571,7 +1570,7 @@ const fireball: Move = function* (h, g, a) {
   yield* until(h, 0.2, () => {
     h.steer = 0.3;
   });
-  g.snd.play('fire');
+  g.snd.play('m_fireball');
   const r = 2.6 * (h.sheet?.blast ?? 1);
   g.fx.flash(h.model.tip.clone(), 5, 0.25, [3.4, 1.2, 0.25]);
   g.fx.orbs.add({ kind: ORB.BLAST, x: h.model.tip.x, y: h.model.tip.y, z: h.model.tip.z, size: 0.7, col: [3.4, 1.2, 0.2], life: 0.35 });
@@ -1606,8 +1605,8 @@ const nova: Move = function* (h, g) {
   const k = wide(h, 'nova');
   const go = () => {
     const p = h.pos;
-    g.snd.play('ice', 1, 0.8);
-    g.snd.play('frostnova');
+    g.snd.play('m_nova', 1);
+    g.snd.play('frostnova', 0.4);
     g.fx.chunks.ring(p, 3.9 * k, 20, 1.15);
     g.fx.chunks.ring(p, 2.1, 9, 0.7);
     g.fx.disc(DISC.ICE, p, 4.3 * k, 1.8, new THREE.Color(0.8, 2.0, 3.2));
@@ -1664,7 +1663,7 @@ const arc: Move = function* (h, g, a) {
     g.combat.deal(h, near, hit, (b.x - h.pos.x) / L, (b.z - h.pos.z) / L);
     g.combat.chain(h, near, 4 + Math.floor(((h.sheet?.rank('arc') ?? 1) - 1) / 2) + (h.sheet?.t('fork') ?? 0) * 2, hit, 5.5);
   } else g.combat.bolt(t, fwd(h, 5).setY(h.pos.y + 0.6));
-  g.snd.play('zap', 1, 0.8);
+  g.snd.play('m_arc', 1);
   yield* tail(h, 0.26, 0.6);
 };
 /** A stone from the sky, used by both the meteor and its little sisters. */
@@ -1723,7 +1722,7 @@ export const fall = (
 };
 const meteor: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.3);
-  g.snd.play('ultcharge', 0.5, 1.6);
+  g.snd.play('m_meteorcall', 0.9);
   const R = 3.2 * (h.sheet?.blast ?? 1) * wide(h, 'meteor'),
     S = seeded(a.r),
     one = (x: number, z: number, k: number, T: number) => {
@@ -1762,7 +1761,7 @@ const meteor: Move = function* (h, g, a) {
 const blizzard: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.3);
   yield* until(h, 0.2);
-  g.snd.play('ice', 0.9, 0.5);
+  g.snd.play('m_blizzard', 0.9);
   const wide = !!h.sheet?.t('glacier'),
     R = wide ? 5.2 : 3.9,
     T = wide ? 7.5 : 5.2;
@@ -1823,7 +1822,7 @@ const blizzard: Move = function* (h, g, a) {
 const beam: Move = function* (h, g, a) {
   cast(h, 'channel', a.f);
   h.model.hold = true;
-  g.snd.play('beam');
+  g.snd.play('m_beam');
   const L = 9.5;
   let tick = 0;
   h.beam = g.fx.laser(new THREE.Color(2.4, 0.8, 3.4), 0.42);
@@ -1850,7 +1849,7 @@ const beam: Move = function* (h, g, a) {
     if (tick <= 0) {
       tick = 0.13;
       g.combat.line(h, h.pos.x, h.pos.z, h.face, L, 0.5, pow(h, 'beam', { kb: 1.4, stop: 0.012, shake: 2, st: { slow: 0.3 } }));
-      if (h.mine) g.snd.play('beam', 0.4);
+      if (h.mine) g.snd.play('m_hum', 0.9);
     }
     const k = rnd(1);
     g.fx.parts.add({
@@ -1875,7 +1874,7 @@ const beam: Move = function* (h, g, a) {
 const bubble: Move = function* (h, g, a) {
   cast(h, 'raise', a.f, 1.5);
   yield* until(h, 0.18);
-  g.snd.play('bubble');
+  g.snd.play('m_bubble');
   g.fx.flash(new THREE.Vector3(a.tx, 1, a.tz), 8, 0.5, [2, 1.3, 4]);
   g.combat.zone(h, 'bubble', a.tx, a.tz, 3.8, 6, 0.4, pow(h, 'bubble', { kb: 0, quiet: true, st: { slow: 0.7 } }));
   yield* tail(h, 0.3);
@@ -1889,7 +1888,7 @@ const starfall: Move = function* (h, g, a) {
     h.vel.set(0, 0, 0);
     g.slowmo(0.4);
   }
-  g.snd.play('ultcharge');
+  g.snd.play('m_starfall');
   g.cineZoom(1.12, 1.2);
   g.fx.disc(DISC.RUNE, h.pos, 3, 1.2, new THREE.Color(2.4, 1, 3.4), { follow: h.pos });
   yield* until(h, 0.55);
@@ -1948,7 +1947,7 @@ const spirit: Move = function* (h, g, a) {
   m.scale.setScalar(1.5);
   m.rotation.order = 'YXZ';
   g.fx.loose(m);
-  g.snd.play('whirl', 1, 1.2);
+  g.snd.play('k_spirit', 1);
   let t = 0,
     back = false,
     snd = 0;
@@ -1967,7 +1966,7 @@ const spirit: Move = function* (h, g, a) {
     g.fx.slashes.add(p, t * 24, 0, { a0: -1.4, a1: 1.4, r0: 0.4, r1: R + 0.2, dur: 0.15, col: c.clone().multiplyScalar(0.5) });
     if ((snd -= dt) < 0) {
       snd = 0.13;
-      g.snd.play('swing', 0.35, 1.4);
+      g.snd.play('k_swing', 0.3, 1.2);
     }
     g.combat.blast(h, p.x, p.z, R, pow(h, 'spirit', { kb: back ? -5 : 5, cut: 'h', po: 1.6, stop: 0.03, shake: 4 }), set);
     if ((back && L < 1) || t > 1.7) {
@@ -2003,7 +2002,7 @@ const volley: Move = function* (h, g, a) {
   for (let i = 0; i < 9; i++)
     g.combat.later(i * 0.045, () => {
       const o = (i % 2 ? 1 : -1) * (0.15 + i * 0.09);
-      g.snd.play('ice', 0.25, 1.5 + i * 0.06);
+      g.snd.play('m_volley', 0.7, 0.95 + i * 0.03);
       g.combat.shot(h, {
         x: h.pos.x + Math.cos(h.face) * o * 0.8,
         y: h.pos.y + 1.7,
@@ -2027,8 +2026,8 @@ const hole: Move = function* (h, g, a) {
   const p = new THREE.Vector3(a.tx, heightAt(a.tx, a.tz), a.tz),
     R = 4.2,
     T = 2.2;
-  g.snd.play('bubble', 1, 0.5);
-  g.snd.play('rumble', 0.8);
+  g.snd.play('m_hole', 1);
+  g.snd.play('rumble', 0.4);
   g.fx.disc(DISC.SWIRL, p, R, T, new THREE.Color(1.9, 0.6, 3));
   g.combat.later(T, () => g.fx.disc(DISC.SCORCH, p, R * 0.7, 1.6, new THREE.Color(1.6, 0.5, 2.8)));
   let t = 0,

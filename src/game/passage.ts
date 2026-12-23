@@ -133,8 +133,8 @@ export class Passage {
         out: true,
       });
     }
-    g.snd.play('summon', 0.8, 0.85);
-    g.snd.play('blink', 0.5, 0.6);
+    g.snd.play('travel_open', 1);
+    g.snd.play('blink', 0.2);
   }
   private from: RGB = [1, 1, 1];
   private to: RGB = [1, 1, 1];
@@ -191,7 +191,7 @@ export class Passage {
         if (!this.shut && this.t >= all - GROW - 0.05) {
           this.shut = true;
           this.rift.open(q.x, q.y, GROW, this.from, this.to);
-          g.snd.play('dash', 0.7, 0.55);
+          g.snd.play('travel_rush', 1);
         } else if (this.shut) this.rift.at(q.x, q.y);
       }
       if (this.t < all) return;
@@ -254,7 +254,7 @@ export class Passage {
     this.walks = this.walks.filter((w) => w.h !== h);
     this.walks.push({ h, x: sx, z: sz, a: Math.atan2(x - sx, z - sz), len, door: BEYOND, wait, at: 0, out: false });
     h.pos.set(sx, heightAt(sx, sz), sz);
-    g.snd.play('blink', h.mine ? 0.7 : 0.45, 0.8, h.mine ? undefined : h.pos);
+    g.snd.play('travel_out', h.mine ? 0.9 : 0.5, 1, h.mine ? undefined : h.pos);
     return d.p;
   }
   /** A friend is ready before we are: let them run on ahead in the tunnel. */

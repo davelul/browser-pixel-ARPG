@@ -630,7 +630,7 @@ export class Game {
         this.quest.i = e.i;
         this.quest.s = e.s;
         this.wave = 0;
-        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('rumble', 0.6);
+        for (let i = 0; i < e.i; i++) if (this.map.gate(i, false)) this.snd.play('gate', 0.8);
         if (e.s === 'do' && J?.zones[e.i].goal === 'hold') {
           const z = J.zones[e.i];
           this.ring = this.fx.disc(DISC.HOLD, V(z.x, 0, z.z), HOLD_R, 9999, new THREE.Color(1.9, 1.2, 0.42), { manual: true, arc: 0 });
@@ -1306,7 +1306,7 @@ export class Game {
         this.fx.flash(p, 14, 0.9, scale(TINT(d.colour), 1.6));
         e.act('roar', 0.6);
         this.combat.later(0.35, () => {
-          this.snd.play('roar', 1, 0.6);
+          this.snd.play('b_roar', 1, 0.6);
           this.shock(p, 1);
           this.shake(10);
         });
@@ -1353,7 +1353,8 @@ export class Game {
     this.pipe.flash = 0.9;
     this.shake(26);
     this.shock(at, 1.6);
-    this.snd.play('doom');
+    this.snd.play('doom', 0.7);
+    this.snd.play('b_die');
     this.fx.disc(DISC.CRACK, p, 5, 9, new THREE.Color(...c));
     this.fx.disc(DISC.WAVE, p, 12, 1.2, new THREE.Color(...c));
     for (let i = 0; i < 6; i++)
@@ -2486,6 +2487,7 @@ export class Game {
     P.low += ((me.alive || this.mode !== 'run' ? 0 : this.coop ? 0.6 : 1) - P.low) * damp(1.5, f);
     if (!this.front) G.uHero.value.copy(me.pos).setY(me.pos.y + 0.9 + me.model.lift);
     this.snd.scene(this.mode === 'title' ? 'title' : this.map.def.id);
+    this.snd.cast(this.heroes.values());
     this.snd.ear = me.pos;
     this.snd.weak = this.mode === 'run' && me.alive && me.hp < me.max * 0.28;
     this.snd.intensity +=

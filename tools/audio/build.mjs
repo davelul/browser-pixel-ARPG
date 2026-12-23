@@ -55,6 +55,14 @@ function wrapped(st) {
   });
 }
 
+async function sheets() {
+  const { SFX } = await import('./sfx.mjs'),
+    { EXTRA } = await import('./extra.mjs'),
+    { CAST } = await import('./cast.mjs'),
+    all = Object.entries({ ...SFX, ...EXTRA }),
+    of = (st) => Object.fromEntries(all.filter(([, d]) => !!d[3] === st));
+  return { fx: of(false), 'fx-big': of(true), ...CAST };
+}
 const JOBS = {
   async song(id) {
     const { SONGS } = await import('./songs.mjs'),
@@ -73,34 +81,32 @@ const JOBS = {
     await encode(`amb-${id}`, wrapped(st), '64k');
     return { amb: { [id]: st[0].length / SR } };
   },
-  /** Two sheets of effects. Each starts with a click, which tells the game how far the decoder shifted the sound. */
-  async sfx() {
-    const { SFX, sound } = await import('./sfx.mjs'),
-      map = {};
-    for (const big of [0, 1]) {
-      const parts = [];
-      let at = 0.25;
-      for (const n in SFX) {
-        if (!!SFX[n][3] !== !!big) continue;
-        map[n] = [
-          big,
-          ...sound(n).map((b) => {
-            const d = b[0].length / SR,
-              e = [+at.toFixed(4), +d.toFixed(4)];
-            parts.push([secs(e[0]), b]);
-            at += d + 0.06;
-            return e;
-          }),
-        ];
-      }
-      const sheet = big ? stereo(secs(at)) : [new Float32Array(secs(at))];
-      sheet.forEach((s, c) => {
-        for (let i = 0; i < 12; i++) s[secs(0.1) + i] = 0.9;
-        for (const [o, b] of parts) mix(s, b[c], o);
-      });
-      await encode(big ? 'fx-big' : 'fx', sheet, big ? '128k' : '80k');
-    }
-    return { sfx: map };
+  /** Sheets of effects: common ones, large ones in stereo, one per hero and one per boss. Each starts with a click, which tells the game how far the decoder shifted the sound. */
+  async sheet(key) {
+    const { sound } = await import('./sfx.mjs'),
+      defs = (await sheets())[key],
+      big = key === 'fx-big',
+      map = {},
+      parts = [];
+    let at = 0.25;
+    for (const n in defs)
+      map[n] = [
+        key,
+        ...sound(n, defs[n]).map((b) => {
+          const d = b[0].length / SR,
+            e = [+at.toFixed(4), +d.toFixed(4)];
+          parts.push([secs(e[0]), b]);
+          at += d + 0.06;
+          return e;
+        }),
+      ];
+    const sheet = big ? stereo(secs(at)) : [new Float32Array(secs(at))];
+    sheet.forEach((s, c) => {
+      for (let i = 0; i < 12; i++) s[secs(0.1) + i] = 0.9;
+      for (const [o, b] of parts) mix(s, b[c], o);
+    });
+    await encode(key, sheet, big ? '128k' : '80k');
+    return { sheet: key, sfx: map };
   },
 };
 
@@ -111,9 +117,11 @@ if (process.argv[2] === '--job') {
   mkdirSync(OUT, { recursive: true });
   const songs = ['frost', 'hav', 'sand', 'storm', 'krone', 'avgrunn', 'grav', 'sopp', 'gloed', 'sol', 'title', 'town'],
     want = process.argv.slice(2),
-    jobs = [...songs.map((s) => 'song:' + s), 'sfx:', ...songs.map((s) => 'amb:' + s)].filter(
-      (j) => !want.length || want.some((w) => j === w || j.split(':').includes(w)),
-    );
+    jobs = [
+      ...songs.map((s) => 'song:' + s),
+      ...Object.keys(await sheets()).map((k) => 'sheet:' + k),
+      ...songs.map((s) => 'amb:' + s),
+    ].filter((j) => !want.length || want.some((w) => j === w || j.split(':').includes(w) || (w === 'sfx' && j.startsWith('sheet:'))));
   let map = { pre: PRE, songs: {}, amb: {}, sfx: {} };
   try {
     map = JSON.parse(readFileSync(MAP, 'utf8'));
@@ -124,7 +132,10 @@ if (process.argv[2] === '--job') {
     for (let j; (j = jobs.shift());) {
       const t = Date.now(),
         got = JSON.parse(await run(process.execPath, [self, '--job', j]));
-      if (got.sfx) map.sfx = got.sfx;
+      if (got.sfx) {
+        for (const n in map.sfx) if (map.sfx[n][0] === got.sheet || n in got.sfx) delete map.sfx[n];
+        Object.assign(map.sfx, got.sfx);
+      }
       Object.assign(map.songs, got.songs);
       Object.assign(map.amb, got.amb);
       console.log(j.padEnd(14), ((Date.now() - t) / 1000).toFixed(1) + ' s');
@@ -132,5 +143,5 @@ if (process.argv[2] === '--job') {
   };
   await Promise.all(Array.from({ length: Math.min(4, cpus().length) }, work));
   const sort = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(MAP, JSON.stringify({ pre: PRE, songs: sort(map.songs), amb: sort(map.amb), sfx: map.sfx }) + '\n');
+  writeFileSync(MAP, JSON.stringify({ pre: PRE, songs: sort(map.songs), amb: sort(map.amb), sfx: sort(map.sfx) }) + '\n');
 }

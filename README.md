@@ -129,6 +129,8 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 
 Alt du hører er skrevet i koden og rendret til MP3 på forhånd, så spillet slipper å lage lyd mens du slåss. Etter en endring i `tools/audio`, kjør `npm run audio` (tar et par minutter og trenger ffmpeg), eller bare en del, for eksempel `npm run audio sfx` eller `npm run audio song:sol`.
 
+Lydene ligger i ark. `fx` og `fx-big` er alltid lastet og kommer fra `sfx.mjs` og `extra.mjs`. I `cast.mjs` har hver helt og hver boss sitt eget ark, som bare er i minnet mens helten er med eller bossens kart er åpent. Navnene der har en forstavelse: `k_` ridder, `m_` magiker, `r_` snikmorder, `a_` bueskytter, og kartets navn for bosser. Bosskoden skriver `b_roar`, som blir til `sol_roar` i skogen, og til den vanlige `roar` hvis bossen ikke har noen egen. `npm run audio:check` sier fra om navn som mangler, og lister lyder ingen bruker ennå.
+
 En ny lydeffekt er én oppføring i `sfx.mjs`. Spill den med `g.snd.play('navn', styrke, tonehøyde, { x, z })`, der plasseringen er valgfri.
 
 ## Lys og skygger
@@ -180,5 +182,5 @@ Det finnes ingen lasteskjerm. `game/passage.ts` styrer reisen: heltene går inn 
 - Et angrep som trenger sitt eget objekt i scenen, legger det til med `fx.loose()`. Da blir det ryddet bort ved kartbytte selv om angrepet ble avbrutt.
 - Under spill brukes `itemIconSoon()`, ikke `itemIcon()`, som får siden til å vente på grafikkbrikken.
 - Menyene venter heller ikke: `itemSrc()` og `heroSrc()` gir et bilde som fylles inn når det er klart, `prepare()` lager det meste på forhånd når kartet er lastet, og `pump()` bruker høyst noen få millisekunder per bilde.
-- Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz, og musikken fra forrige sted slippes før den neste pakkes ut.
+- Ferdig utpakket lyd er det største spillet har i minnet, og mobiler lukker sider som bruker for mye. På mobil pakkes den derfor ut i 32 kHz (de store effektene i mono og 24 kHz), og musikken fra forrige sted slippes før den neste pakkes ut.
 - I co-op går posisjoner på en egen kanal som kan miste pakker (`Fast` i `net.ts`), mens hendelser går på den sikre. `game/track.ts` spiller dem av med en forsinkelse som følger nettet.
