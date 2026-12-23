@@ -5,6 +5,7 @@ import { angDiff, clamp, damp, rnd } from '../engine/util';
 import type { Haz, HazCol } from '../combat/hazards';
 import type { Fx } from '../fx/fx';
 import { heightAt, waterDepth } from '../world/terrain';
+import { NAMES } from '../world/feats';
 import type { GameMap } from '../world/world';
 import { Jelly, Jointed, type Body } from './bodies';
 import { BOSSES, MODELS, type Motion } from './models';
@@ -24,11 +25,20 @@ export interface PropRef {
   r: number;
   hits: number;
 }
-export type Affix = 'rask' | 'splitt' | 'vern' | '';
-export const AFFIX: Record<Exclude<Affix, ''>, { name: string; col: string }> = {
+export type Affix = 'rask' | 'splitt' | 'vern' | 'storm' | 'tvilling' | 'deling' | 'vokter' | 'glo' | 'sug' | 'tyv' | '';
+/** The first three are common champions. The rare ones have a name, a warning to read and a trick of their own, see game/feats.ts. */
+export const AFFIX: Record<Exclude<Affix, ''>, { name: string; col: string; rare?: boolean; tip?: string; hp?: number }> = {
   rask: { name: 'Swift', col: '#7fe6ff' },
   splitt: { name: 'Explosive', col: '#ff9a4a' },
   vern: { name: 'Shielded', col: '#c8a8ff' },
+  storm: { name: 'the Stormcaller', col: '#a8b4ff', rare: true, hp: 4.4, tip: 'Lightning strikes where you stand. Keep moving' },
+  tvilling: { name: 'the Twin', col: '#ff9ae0', rare: true, hp: 2.7, tip: 'Finish both within seconds, or one calls the other back' },
+  deling: { name: 'the Many', col: '#c8f06a', rare: true, hp: 3.8, tip: 'It breaks into three when it dies' },
+  vokter: { name: 'the Warden', col: '#ffe08a', rare: true, hp: 4, tip: 'Everyone in its circle takes half damage. Defeat it first' },
+  glo: { name: 'the Molten', col: '#ff8a3a', rare: true, hp: 4.4, tip: 'The ground burns behind it. Never follow in its tracks' },
+  sug: { name: 'the Devourer', col: '#c07aff', rare: true, hp: 4.4, tip: 'When it draws you in, run out of the circle' },
+  /** Not an enemy to fear. It only wants to get away. */
+  tyv: { name: 'Light Thief', col: '#ffd84a', hp: 6 },
 };
 export interface SpawnOpts {
   scale?: number;
@@ -147,6 +157,11 @@ const steep = (lvl: number, first: number, full: number) => {
   return (first + (full - first) * Math.min(1, (lvl - 1) / 3)) * late;
 };
 
+/** What the level and the number of players do to every blow. */
+export const bite = (lvl: number, n: number) =>
+  // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
+  Math.max(1.4 + 0.4 * Math.pow(lvl - 1, 0.65), 1.15 + (lvl - 1) * 0.15) * steep(lvl, 1.5, 3.3) * (1 + BOSS.blowEach * (n - 1));
+
 /** How much an affix makes a monster grow. */
 const BIG = 1.32;
 export class Enemy {
@@ -244,26 +259,27 @@ export class Enemy {
       Math.pow(1.135, lvl - 1) *
       steep(lvl, 1.2, 2.1) *
       (d.boss ? byLevel(BOSS.life, lvl, 30) * (1 + BOSS.lifeEach * (n - 1)) : 1.2 * (1 + 0.45 * (n - 1)) * scale * scale) *
-      (affix ? 3.4 : 1);
+      (affix ? (AFFIX[affix].hp ?? 3.4) : 1);
     this.pos.set(x, heightAt(x, z), z);
     this.last.copy(this.pos);
     this.body = d.jelly ? new Jelly(kind, ...d.jelly) : new Jointed(MODELS[kind] ?? BOSSES[kind], d.boss);
     this.body.mesh.position.copy(this.pos);
-    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7, d.h);
+    if (affix) this.body.mark(new THREE.Color(AFFIX[affix].col), this.scale > 1.7 || !!AFFIX[affix].rare, d.h);
+  }
+  /** What it is called over its head and in messages. Rare ones have a name of their own. */
+  get title() {
+    const a = this.affix && AFFIX[this.affix];
+    return !a ? this.def.name : a.rare ? `${NAMES[this.id % NAMES.length]}, ${a.name}` : a.name;
   }
   /** The size it was asked for, before an affix made it bigger. */
   get size() {
     return this.scale / (this.affix ? BIG : 1);
   }
   get dmg() {
-    // Steepest at first: gear comes quickly on the early maps, and armour takes the edge off everything.
-    const n = this.lvl - 1;
     return (
       this.def.dmg *
-      Math.max(1.4 + 0.4 * Math.pow(n, 0.65), 1.15 + n * 0.15) *
-      steep(this.lvl, 1.5, 3.3) *
+      bite(this.lvl, this.n) *
       (this.affix ? 1.3 : 1) *
-      (1 + BOSS.blowEach * (this.n - 1)) *
       (this.def.boss ? byLevel(BOSS.blow, this.lvl, 22) * (this.lvl < 6 ? 0.75 : 1) * (1 + BOSS.fury * this.fury) : 1)
     );
   }
@@ -446,7 +462,7 @@ export class Enemy {
       this.dt = d;
       if (this.sleep > 0) this.sleep -= d;
       else {
-        this.brain ??= this.def.brain(this, w);
+        this.brain ??= (this.affix === 'tyv' ? thief : this.def.brain)(this, w);
         const r = this.brain.next();
         if (r.done) this.brain = null;
         else if (r.value) this.sleep = r.value;
@@ -727,6 +743,39 @@ function slime(opt: { reach: number; shy?: boolean; spit?: boolean; run?: boolea
     w.sound('hop', 0.12, 1.2 / (e.r + 0.5));
     yield* air(e);
   };
+}
+/** Leaps away from everyone, and now and then stops to laugh. That is the time to catch it. */
+function* thief(e: Enemy, w: Arena): Brain {
+  // It lets itself be seen first
+  if (e.born < 1.5) {
+    e.act('squash', 0.9);
+    yield 1.4;
+  }
+  for (let i = 0; i < 3; i++) {
+    let best = -1e9,
+      to = { x: e.pos.x, z: e.pos.z };
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * 6.283 + rnd(0.3),
+        p = new THREE.Vector3(e.pos.x + Math.sin(a) * 3.4, 0, e.pos.z + Math.cos(a) * 3.4),
+        x = p.x,
+        z = p.z;
+      w.map.collide(p, e.r, e.r + 0.3);
+      w.map.bar(e.pos, p);
+      // As far from the heroes as it can get, and not into a wall
+      const s = Math.min(9, ...w.heroes.map((h) => h.pos.distanceTo(p))) - Math.hypot(p.x - x, p.z - z) * 1.6 + rnd(1.2);
+      if (s > best) [best, to] = [s, p];
+    }
+    e.act('squash', 0.12);
+    yield 0.14;
+    e.face = e.ang(to);
+    e.leap(to.x, to.z, 0.5);
+    w.sound('hop', 0.25, 1.5);
+    yield* air(e);
+    yield 0.1;
+  }
+  e.act('squash', 0.9);
+  w.sound('goblin', 0.8, 1);
+  yield 1;
 }
 /** Crawls towards the Slime King to be eaten. */
 function* coreBrain(e: Enemy, w: Arena): Brain {

@@ -4,9 +4,13 @@ import { solidMat, solidUniforms } from '../engine/materials';
 import { damp, merge, part, PAT, rnd, roughen } from '../engine/util';
 import { SHAPE, type Fx } from '../fx/fx';
 import { castAndReflect } from './kit';
+import { BLESSINGS, STONES } from './feats';
 import { heightAt } from './terrain';
 
-export type PropKind = 'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar' | 'beacon' | 'fyrfat' | 'krutt' | 'lynstang';
+export type PropKind =
+  'lantern' | 'grave' | 'basin' | 'crystal' | 'chest' | 'altar' | 'beacon' | 'fyrfat' | 'krutt' | 'lynstang' | Surprise;
+/** Things that belong to the surprises along the way, see feats.ts. */
+type Surprise = 'cache' | 'wisp' | 'seal' | 'rune' | 'shrine' | 'soul';
 const ST = { pat: PAT.STONE },
   IR = { metal: 0.8 },
   BR = { pat: PAT.PLANK },
@@ -174,6 +178,65 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
       part(new THREE.OctahedronGeometry(0.13).scale(0.8, 1.4, 0.8).translate(0.17, 1.98, 0.08), '#ffd48a', { emis: 0.25, flat: true }),
     ]),
   ],
+  // ---- surprises along the way
+  cache: () => [
+    merge([
+      part(roughen(sph(0.62, 14, 8).scale(1, 0.34, 0.85), 0.16, 3, 5), '#5a4028'),
+      ...[0, 1, 2, 3, 4].map((i) =>
+        part(
+          roughen(sph(0.12 + (i % 3) * 0.04, 8, 6), 0.2, 3, i).translate(Math.cos(i * 1.257) * 0.6, 0.04, Math.sin(i * 1.257) * 0.5),
+          i % 2 ? '#8a8378' : '#6e6a64',
+          ST,
+        ),
+      ),
+      part(cyl(0.035, 0.045, 0.62, 6).rotateZ(0.22).translate(0.1, 0.42, 0), '#7a5a34', BR),
+      part(cyl(0.03, 0.035, 0.4, 6).rotateZ(1.75).translate(0.14, 0.5, 0), '#8a683c', BR),
+    ]),
+    merge([
+      part(new THREE.OctahedronGeometry(0.09).scale(0.8, 1.2, 0.8).translate(-0.2, 0.2, 0.22), '#ffd86a', { emis: 1.2, flat: true }),
+      part(cyl(0.08, 0.08, 0.025, 10).rotateX(1.1).translate(0.22, 0.17, 0.3), '#ffc93a', { emis: 0.7, metal: 1 }),
+    ]),
+  ],
+  wisp: () => [
+    merge([part(sph(0.1, 10, 8), '#ffffff', { emis: 1.6 })]),
+    merge([
+      part(new THREE.TorusGeometry(0.22, 0.018, 5, 20).rotateX(1.2), '#9fe8ff', { emis: 1.4 }),
+      part(new THREE.TorusGeometry(0.27, 0.014, 5, 20).rotateX(-0.9).rotateZ(0.8), '#9fe8ff', { emis: 1.1 }),
+    ]),
+  ],
+  seal: () => [new THREE.BufferGeometry(), new THREE.BufferGeometry()],
+  rune: () => [
+    merge([
+      part(cyl(0.62, 0.74, 0.16, 8).translate(0, 0.06, 0), '#6a6874', ST),
+      part(roughen(cyl(0.24, 0.42, 1.5, 6), 0.12, 3, 6).translate(0, 0.86, 0), '#7c7a88', { pat: PAT.STONE, flat: true }),
+      part(roughen(new THREE.ConeGeometry(0.25, 0.3, 6), 0.06, 3, 2).translate(0, 1.74, 0), '#8a8896', { pat: PAT.STONE, flat: true }),
+    ]),
+    merge([
+      part(new THREE.TorusGeometry(0.3, 0.035, 6, 20).rotateX(1.571).translate(0, 1.42, 0), '#c8d0e0', { emis: 0.25 }),
+      part(new THREE.TorusGeometry(0.4, 0.03, 6, 20).rotateX(1.571).translate(0, 0.62, 0), '#c8d0e0', { emis: 0.25 }),
+      part(new THREE.OctahedronGeometry(0.16).scale(0.8, 1.4, 0.8).translate(0, 2.14, 0), '#e0e6f4', { emis: 0.3, flat: true }),
+    ]),
+  ],
+  shrine: () => [
+    merge([
+      part(cyl(0.8, 0.95, 0.18, 8).translate(0, 0.08, 0), '#7c7682', ST),
+      part(cyl(0.6, 0.72, 0.16, 8).translate(0, 0.24, 0), '#8c8692', ST),
+      part(roughen(cyl(0.2, 0.34, 0.8, 8), 0.08, 3, 3).translate(0, 0.7, 0), '#74707c', ST),
+      part(new THREE.SphereGeometry(0.44, 18, 7, 0, 6.2832, 1.571, 1.2).translate(0, 1.5, 0), '#c79a4a', { pat: PAT.GILD, metal: 0.9 }),
+      part(new THREE.TorusGeometry(0.44, 0.04, 6, 22).rotateX(1.571).translate(0, 1.5, 0), '#e0b45a', { pat: PAT.GILD, metal: 0.9 }),
+    ]),
+    merge([
+      part(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.5, 0.8), '#fff4d8', { emis: 1, flat: true }),
+      part(new THREE.TorusGeometry(0.33, 0.02, 5, 22).rotateX(1.3), '#fff4d8', { emis: 1 }),
+    ]),
+  ],
+  soul: () => [
+    merge([part(cyl(0.7, 0.8, 0.05, 18).translate(0, 0.02, 0), '#3a2438', { emis: 0.1 })]),
+    merge([
+      part(new THREE.OctahedronGeometry(0.2).scale(0.8, 1.6, 0.8), '#ff9ae0', { emis: 1.3, flat: true }),
+      part(new THREE.TorusGeometry(0.4, 0.02, 5, 22).rotateX(1.571), '#ff9ae0', { emis: 1 }),
+    ]),
+  ],
   // ---- riddles of the bosses on maps 6 to 10
   fyrfat: () => [
     merge([
@@ -273,7 +336,45 @@ const MAKE: Record<PropKind, () => [THREE.BufferGeometry, THREE.BufferGeometry]>
     ]),
   ],
 };
+/** The seal is an old chest in chains. */
+const chained = MAKE.chest;
+MAKE.seal = () => {
+  const [a, b] = chained(),
+    link = (x: number, y: number, z: number, i: number) =>
+      part(
+        new THREE.TorusGeometry(0.075, 0.024, 5, 10)
+          .scale(1, 1.4, 1)
+          .rotateZ(1.571)
+          .rotateX(i % 2 ? 1.571 : 0)
+          .translate(x, y, z),
+        '#8a86a8',
+        IR,
+      ),
+    chain: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8 - 0.5;
+    chain.push(link(t * 1.1, 0.42 + t * 0.55, 0.38, i), link(t * 1.1, 0.42 - t * 0.55, 0.4, i + 1));
+  }
+  return [
+    // lid and all, since it cannot be opened yet
+    merge([a, b.translate(0, 0.5, -0.31), ...chain, part(cyl(1.0, 1.15, 0.14, 8).translate(0, 0, 0), '#4a4456', ST)]),
+    merge([
+      part(cyl(0.17, 0.17, 0.08, 14).rotateX(1.571).translate(0, 0.42, 0.45), '#c8a8ff', { emis: 1.2 }),
+      part(new THREE.TorusGeometry(0.24, 0.03, 6, 18).translate(0, 0.42, 0.44), '#c8a8ff', { emis: 0.9 }),
+    ]),
+  ];
+};
 const INFO: Record<PropKind, { r: number; hit: boolean; solid: boolean }> = {
+  /** Something under the leaves. s is 1 once it is dug up. */
+  cache: { r: 0.5, hit: true, solid: false },
+  wisp: { r: 0.3, hit: false, solid: false },
+  seal: { r: 0.75, hit: false, solid: true },
+  /** s is ten times the stone's number, plus 1 while it sings and 2 when it has been answered. */
+  rune: { r: 0.5, hit: false, solid: true },
+  /** s is the number of the blessing. */
+  shrine: { r: 0.6, hit: false, solid: true },
+  /** Where a twin fell. s runs from 0 to 1, and then it stands up again. */
+  soul: { r: 0.4, hit: false, solid: false },
   lantern: { r: 0.6, hit: true, solid: false },
   grave: { r: 0.85, hit: false, solid: true },
   basin: { r: 1.05, hit: false, solid: true },
@@ -329,7 +430,7 @@ export class Prop {
       this.b.position.set(0, 0.5, -0.31);
       this.group.rotation.y = 0.785;
     }
-    if (kind === 'grave') this.group.rotation.y = 0.785;
+    if (kind === 'grave' || kind === 'seal') this.group.rotation.y = 0.785;
   }
   set(s: number) {
     if (s !== this.s) {
@@ -508,6 +609,107 @@ export class Prop {
           g: 0.5,
           b: 0.6,
         });
+    }
+    if (this.kind === 'cache') {
+      col = [3, 2.2, 0.7];
+      want = 0.3 + 0.3 * Math.max(0, Math.sin(this.t * 2.4));
+      light = 0.55;
+      if (this.s) this.gone = true;
+      // One clear glint at a time, enough to make somebody look twice
+      if (this.t % 1.5 < dt)
+        fx.parts.add({
+          x: p.x + rnd(-0.3, 0.3),
+          y: p.y + rnd(0.3, 0.7),
+          z: p.z + rnd(-0.3, 0.3),
+          life: 0.7,
+          s0: 0.75,
+          s1: 0.05,
+          shape: SHAPE.SPARK,
+          rot: rnd(3),
+          r: 3,
+          g: 2.4,
+          b: 1.2,
+        });
+    }
+    if (this.kind === 'wisp') {
+      col = [1.4, 2.8, 3.6];
+      want = 0.6;
+      light = 1.5;
+      const y = 0.95 + Math.sin(this.t * 2.6 + this.id) * 0.16;
+      this.a.position.y = this.b.position.y = y;
+      this.b.rotation.y += dt * 3;
+      this.b.rotation.x = Math.sin(this.t * 1.7) * 0.5;
+      if (this.s) {
+        this.gone = true;
+        this.out = 1;
+      }
+      if (Math.random() < dt * 22)
+        fx.parts.add({
+          x: p.x + rnd(-0.2, 0.2),
+          y: p.y + y + rnd(-0.2, 0.2),
+          z: p.z + rnd(-0.2, 0.2),
+          vy: rnd(0.2, 0.9),
+          life: 0.8,
+          s0: 0.1,
+          s1: 0.03,
+          r: 1.4,
+          g: 2.6,
+          b: 3.4,
+        });
+    }
+    if (this.kind === 'seal') {
+      col = [2, 1.4, 3.2];
+      want = 0.35 + 0.25 * Math.sin(this.t * 3);
+      light = this.s ? 1.6 : 0.9;
+      this.b.visible = !this.s || this.at % 0.4 < 0.24;
+      this.group.rotation.z = Math.sin(this.t * 32) * (this.s ? 0.35 : this.t % 3 < 0.3 ? 0.2 : 0) * 0.07;
+    }
+    if (this.kind === 'rune') {
+      const st = this.s % 10;
+      col = STONES[Math.floor(this.s / 10)] ?? STONES[0];
+      want = st === 1 ? 0.95 : st ? 0.6 : 0.1;
+      light = st === 1 ? 2.4 : st ? 1 : 0.18;
+      this.b.position.y = st ? 0.06 * Math.sin(this.t * 6) : 0;
+      if (st === 1 && Math.random() < dt * 60)
+        fx.parts.add({
+          x: p.x + rnd(-0.4, 0.4),
+          y: p.y + rnd(0.4, 1.6),
+          z: p.z + rnd(-0.4, 0.4),
+          vy: rnd(1.5, 3.5),
+          life: 0.6,
+          s0: 0.12,
+          s1: 0.03,
+          r: col[0],
+          g: col[1],
+          b: col[2],
+        });
+    }
+    if (this.kind === 'shrine') {
+      col = BLESSINGS[this.s]?.col ?? [3, 2.4, 1];
+      want = 0.45;
+      light = 1.3;
+      this.b.position.y = 1.95 + Math.sin(this.t * 2) * 0.08;
+      this.b.rotation.y += dt * 1.4;
+      if (Math.random() < dt * 14)
+        fx.parts.add({
+          x: p.x + rnd(-0.4, 0.4),
+          y: p.y + 1.6,
+          z: p.z + rnd(-0.4, 0.4),
+          vy: rnd(0.6, 1.6),
+          life: 1,
+          s0: 0.1,
+          s1: 0.03,
+          r: col[0],
+          g: col[1],
+          b: col[2],
+        });
+    }
+    if (this.kind === 'soul') {
+      col = [3.2, 1.3, 2.6];
+      want = 0.4 + this.s * 0.5;
+      light = 0.8 + this.s * 1.4;
+      this.b.position.y = 0.5 + this.s * 0.7 + Math.sin(this.t * 5) * 0.05;
+      this.b.rotation.y += dt * (2 + this.s * 9);
     }
     if (this.kind === 'fyrfat') {
       col = [3.4, 1.3, 0.25];

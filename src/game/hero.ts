@@ -229,6 +229,11 @@ export class Hero implements Victim {
     this.vel.x += (dx / L) * Math.min(18, L * 5);
     this.vel.z += (dz / L) * Math.min(18, L * 5);
   }
+  drag(x: number, z: number) {
+    if (!this.alive || this.actId === 'dash') return;
+    this.pos.x += x;
+    this.pos.z += z;
+  }
   slow(t: number) {
     this.slowT = Math.max(this.slowT, t);
   }

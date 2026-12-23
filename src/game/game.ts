@@ -41,7 +41,9 @@ import { TownLife } from '../world/life';
 import { TitleScene } from '../world/title';
 import { SPOTS, type Spot } from '../world/town';
 import { GameMap } from '../world/world';
+import { BLESSINGS, FEATS } from '../world/feats';
 import { HOLD_R } from '../world/zones';
+import { FeatView } from './featview';
 import { Cine } from './cine';
 import { Control } from './control';
 import { AHEAD, mendTalents, SYNERGY, type Element } from './data';
@@ -127,6 +129,8 @@ export interface Run {
   lost: number;
   /** Swigs left in the flask. */
   sips: number;
+  /** The blessing taken at a shrine. */
+  bless?: number;
 }
 export type Mode = 'title' | 'town' | 'run';
 export interface Link {
@@ -189,6 +193,7 @@ export class Game {
   link: Link | null = null;
   near: { kind: string; txt: string; spot?: Spot; id?: number } | null = null;
   run: Run | null = null;
+  readonly feats = new FeatView(this);
   bossE: Enemy | null = null;
   /** The riddle the boss has set, and when it runs out. */
   trial: { x: string; d: number; end: number } | null = null;
@@ -258,6 +263,7 @@ export class Game {
       () => (this.me.alive && this.mode === 'run' ? [this.me] : []),
       (n, v, p) => this.snd.play(n, v, p),
       (n, x, z) => this.combat.shake({ x, z }, n),
+      (x, z) => this.boon({ t: 'boon', k: 'star', x, z, n: 0 }),
       (id) => this.enemies.find((e) => e.id === id),
     );
     this.mend();
@@ -324,7 +330,13 @@ export class Game {
   recalc(full = false) {
     const h = this.me,
       s = (h.sheet = sheet(this.char, this.save.cls, this.save.brew)),
-      k = h.hp / h.max;
+      k = h.hp / h.max,
+      b = BLESSINGS[this.run?.bless ?? -1];
+    if (b) {
+      if (b.stat === 'hp') s.hp = Math.round(s.hp * (1 + b.n / 100));
+      else if (b.stat === 'dmg') s.s.dmg *= 1 + b.n / 100;
+      else s.s[b.stat] += b.n;
+    }
     h.max = s.hp;
     h.lvl = this.char.lvl;
     h.hp = full ? s.hp : Math.min(s.hp, Math.max(1, Math.round(k * s.hp)));
@@ -604,6 +616,28 @@ export class Game {
         if (o) this.kill(o, e);
         break;
       }
+      case 'gone': {
+        const o = find(e.id);
+        if (!o) break;
+        o.dead = true;
+        this.enemies.splice(this.enemies.indexOf(o), 1);
+        this.haz.cancel(o.id);
+        this.feats.gone(o);
+        o.dispose();
+        break;
+      }
+      case 'feat':
+        this.feats.feat(e);
+        break;
+      case 'elite':
+        this.feats.elite(e);
+        break;
+      case 'bless':
+        this.feats.bless(e);
+        break;
+      case 'boon':
+        this.boon(e);
+        break;
       case 'wave': {
         this.wave = e.n;
         this.waveMax = e.of;
@@ -716,6 +750,7 @@ export class Game {
         if (p) {
           p.set(e.s);
           if (p.kind === 'chest' && e.s) this.chest(p);
+          if (p.kind === 'seal' && e.s) this.snd.play('seal', 1);
           if (p.kind === 'lantern' && e.s === 1)
             this.fx.parts.burst(22, p.pos.clone().setY(1.4), 2.6, 4, {
               life: 0.7,
@@ -744,7 +779,7 @@ export class Game {
       case 'phit': {
         this.props.find((p) => p.id === e.id)?.bump();
         this.snd.play('clank', 0.6, 1.4);
-        if (this.isHost) this.host.touch(e.id);
+        if (this.isHost) this.host.touch(e.id, e.p);
         break;
       }
       case 'ouch': {
@@ -894,7 +929,7 @@ export class Game {
           s: o.s,
         }));
     q.sides.forEach((s, i) => s && out.push({ t: 'side', i, s: s - 1 }));
-    out.push({ t: 'zone', i: q.i, s: q.s });
+    out.push({ t: 'zone', i: q.i, s: q.s }, ...this.host.feats.story());
     if (this.wave)
       out.push({
         t: 'wave',
@@ -931,6 +966,7 @@ export class Game {
     if (this.run && this.mode === 'run' && !kept) this.finish();
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
+    this.feats.clear();
     this.bossE = null;
     this.trial = null;
     this.fury = 0;
@@ -1044,6 +1080,7 @@ export class Game {
         sips: SIPS,
       };
       if (!kept) powerReset();
+      else this.recalc();
       if (this.isHost) this.host.start(tier);
     }
   }
@@ -1147,6 +1184,7 @@ export class Game {
   private restart(i: number) {
     this.enemies.forEach((e) => e.dispose());
     this.enemies = [];
+    this.feats.clear();
     this.bossE = null;
     this.trial = null;
     this.fury = 0;
@@ -1157,7 +1195,7 @@ export class Game {
     this.fx.reset();
     this.ring = null;
     this.props = this.props.filter((p) => {
-      if (p.kind === 'beacon' || (p.kind === 'chest' && !p.s)) return true;
+      if (p.kind === 'beacon' || ((p.kind === 'chest' || p.kind === 'cache') && !p.s)) return true;
       p.dispose();
       return false;
     });
@@ -1439,6 +1477,7 @@ export class Game {
     e.dead = true;
     this.enemies.splice(this.enemies.indexOf(e), 1);
     this.haz.cancel(e.id);
+    this.feats.lost(e);
     const c = V(e.pos.x, e.pos.y + Math.min(1.6, e.def.h * e.scale * 0.5), e.pos.z),
       goo = new THREE.Color(e.def.goo),
       wet = e.def.gore === 'goo' || e.def.gore === 'spore' || e.def.gore === 'void',
@@ -1670,6 +1709,52 @@ export class Game {
       else if (Math.random() < (e.affix ? 0.045 : e.kind === 'gold' ? 0.15 : 0)) l.drop('item', p, 1, this.roll({}, e.affix ? 0.8 : 0), c);
     }
     this.gainXp(Math.round(e.def.xp * (e.affix ? 3 : 1) * (1 + (e.lvl - 1) * 0.14)));
+  }
+  /** The reward of a surprise. Mostly gold and things to sell: something to wear is as rare here as anywhere else. */
+  private boon(v: Extract<Ev, { t: 'boon' }>) {
+    const at = V(v.x, heightAt(v.x, v.z) + 0.5, v.z),
+      c = this.save.cls,
+      w = this.map.def.lvl + this.tier * 6,
+      coins = (n: number, k = 1) => {
+        for (let i = 0; i < n; i++)
+          this.combat.later(n > 4 ? i * 0.04 : 0, () =>
+            this.loot.drop('coin', at, Math.ceil(rnd(1.5, 3) * k * (1 + w * 0.11)), undefined, c, 1.2),
+          );
+      },
+      find = (chance: number, luck: number) => {
+        if (Math.random() < chance) this.combat.later(0.7, () => this.loot.drop('item', at, 1, this.roll({ maxRar: 3 }, luck), c, 1.35));
+      };
+    if (v.k === 'wisp') {
+      this.snd.play('wisp', 0.9, 0.85 + v.n * 0.07);
+      this.fx.flash(at, 4, 0.4, [1.6, 3, 4]);
+      this.fx.parts.burst(14, at, 2, 4, { life: 0.6, s0: 0.12, s1: 0.03, r: 1.2, g: 2.4, b: 3.2 });
+      this.me.buff.haste = Math.max(this.me.buff.haste, 1.6);
+      return coins(1);
+    }
+    if (v.k === 'spill') return coins(2);
+    if (v.k === 'star') {
+      if (Math.random() < 0.5) coins(1, 1.4);
+      return;
+    }
+    if (v.k === 'elite') {
+      coins(14, 1.3);
+      this.good(1, at, 1, 1.3);
+      this.good(0, at, 2, 1.3);
+      this.loot.drop('heart', at);
+      find(0.35, 0.9);
+      this.gainXp(v.n);
+      return;
+    }
+    if (v.k === 'secret') {
+      this.snd.play('secret', 1);
+      this.onEvent('feat', { t: 'A hidden hoard', s: 'Somebody meant to come back for this', c: '#ffe08a' });
+      this.fx.parts.burst(26, at, 3, 6, { life: 0.8, grav: 13, s0: 0.2, s1: 0.1, spin: 8, r: 0.4, g: 0.28, b: 0.16, ground: true });
+    }
+    this.fx.flash(at, 8, 0.9, [5, 3.8, 1.4]);
+    coins(v.k === 'stars' ? 5 : 9, 1.2);
+    this.good(v.k === 'secret' || Math.random() < 0.5 ? 1 : 0, at, 1, 1.3);
+    this.good(0, at, 1, 1.3);
+    find(0.1, 0.5);
   }
   private chest(p: Prop) {
     const at = p.pos.clone().setY(p.pos.y + 0.5),
@@ -2117,12 +2202,25 @@ export class Game {
       if (s.d < 0) n = { kind: 'spot', txt: s.q.verb, spot: s.q };
     } else if (this.mode === 'run' && this.me.alive) {
       const q = this.props.find(
-        (o) => (o.kind === 'chest' || o.kind === 'altar') && !o.s && !o.gone && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < o.r + 1.3,
+        (o) =>
+          !o.gone &&
+          Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < o.r + 1.3 &&
+          (o.kind === 'shrine'
+            ? this.run?.bless === undefined
+            : ((o.kind === 'chest' || o.kind === 'altar' || o.kind === 'cache') && !o.s) ||
+              (o.kind === 'seal' && !o.s && this.quest.s === 'go' && !this.feats.now)),
       );
       if (q)
         n = {
           kind: 'prop',
-          txt: q.kind === 'chest' ? 'Open the chest' : 'Lift the curse: a harder wave, more loot',
+          txt:
+            q.kind === 'shrine'
+              ? `Blessing of the ${BLESSINGS[q.s].name}: ${BLESSINGS[q.s].text}`
+              : ({
+                  altar: 'Lift the curse: a harder wave, more loot',
+                  cache: 'Dig up what glitters',
+                  seal: `Break the seal: ${FEATS.seal.d} seconds to defeat its guards`,
+                }[q.kind as string] ?? 'Open the chest'),
           id: q.id,
         };
       else if (this.won) n = { kind: 'home', txt: 'Back to Lanternheim' };
@@ -2272,6 +2370,7 @@ export class Game {
       this.keepT = 10;
       store(this.save);
     }
+    this.feats.update(dt);
     this.passives(dt);
     if (!going) this.look();
     this.light();
