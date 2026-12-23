@@ -54,6 +54,7 @@ import { $, esc, type Hud } from './hud';
 import { heroSrc, icon, img, itemIcon, itemSrc, portrait, prepare, pump } from './icons';
 import { BINDS, keyName } from './input';
 import { Logo } from './logo';
+import { ahead, deed, doorOpen, TIP, wins, type Opened } from '../game/steps';
 import { patch } from './patch';
 import { gains, perkLines, perks } from './perks';
 import { chipHelp, settings } from './settings';
@@ -319,6 +320,15 @@ export class Menus {
   // ---- opening and closing
   open(p: Panel, push = false) {
     this.note = '';
+    const tip = TIP[p],
+      // the four gear shops share theirs
+      key = `tip-${tip === TIP.smith ? 'gear' : p}`,
+      seen = this.g.save.seen;
+    this.tip = '';
+    if (tip && this.g.save.deeds && !seen[key] && !(p === 'runes' && push)) {
+      this.tip = p;
+      seen[key] = true;
+    }
     // Seen from the bag or the pause menu, abilities can only be read and moved about
     if (p === 'runes') this.master = !push;
     this.grabKey('');
@@ -458,6 +468,10 @@ export class Menus {
       this.g.snd.play('tick', 0.4);
     }
   }
+  /** The page that shows its one-time tip now. */
+  private tip = '';
+  /** A new character with everything open from the start. */
+  private skip = false;
   spot(id: SpotId) {
     if (id === 'portal') {
       const u = this.g.save.unlocked;
@@ -627,7 +641,7 @@ export class Menus {
       case 'resume': {
         const s =
           c === 'start'
-            ? begin(v, this.el.querySelector<HTMLInputElement>('#newname')?.value.trim().slice(0, 12) || 'Adventurer', a as Cls)
+            ? begin(v, this.el.querySelector<HTMLInputElement>('#newname')?.value.trim().slice(0, 12) || 'Adventurer', a as Cls, this.skip)
             : resume(v, a);
         if (!s) {
           g.snd.play('wrong');
@@ -641,6 +655,10 @@ export class Menus {
         this.enter();
         return;
       }
+      case 'skip':
+        this.skip = !this.skip;
+        ok();
+        break;
       case 'forget':
         forget(a);
         this.sel = null;
@@ -841,6 +859,7 @@ export class Menus {
         }
         this.pay(q);
         it.up++;
+        deed(g, 'upgrade');
         if (Object.values(g.char.eq).includes(it)) g.refit();
         ok('anvil');
         break;
@@ -857,6 +876,7 @@ export class Menus {
         it.isNew = true;
         v.bag.push(it);
         this.sel = it.id;
+        deed(g, 'buy');
         ok('buy');
         if (b === 'wear') g.wear(it);
         break;
@@ -907,6 +927,7 @@ export class Menus {
       case 'spell':
       case 'sptab': {
         const snd = runesAct(g, c, a, b);
+        if (c === 'rank' && snd !== 'wrong') deed(g, 'learn');
         this.top = c === 'sptab';
         this.hud.keys();
         ok(snd);
@@ -934,6 +955,7 @@ export class Menus {
           else if (r > 1) t[nd.id] = r - 1;
           else delete t[nd.id];
           g.recalc();
+          if (c === 'learn') deed(g, 'talent');
           ok(c === 'learn' ? (nd.key ? 'legend' : 'level') : 'page');
           if (c === 'learn') g.snd.play('talent');
         } else ok('wrong');
@@ -1062,7 +1084,7 @@ export class Menus {
     }
     const v = this.g.save;
     if (from !== p) this.still = !!from && from !== 'title';
-    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}${KEEPER[p] && !(p === 'runes' && !this.master) ? `<small>${KEEPER[p]}</small>` : ''}</h2>${p === 'bag' ? btn('open:runes', 'Abilities', { c: 'hop' }) : ''}${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? (['gel', 'core', 'herb'] as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => `<span class="mat">${img(m)}${v.mats[m]}</span>`).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.body(p)}</div></section></div>`;
+    const html = `<div class="back"><section class="pan p-${p} ${WIDE.includes(p) ? 'wide' : ''} ${this.still ? 'still' : ''}"><header><h2>${p === 'results' && this.res && !this.res.g ? (this.g.coop ? 'You all made it home' : 'You made it home') : (TITLES[p] ?? 'Choose your hero')}${KEEPER[p] && !(p === 'runes' && !this.master) ? `<small>${KEEPER[p]}</small>` : ''}</h2>${p === 'bag' ? btn('open:runes', 'Abilities', { c: 'hop' }) : ''}${[...SHOPS, 'herbs', 'runes', 'bag'].includes(p) ? `<div class="purse">${img('coin')}${v.gold}${(p === 'bag' ? ((doorOpen(v, 'forge') ? ['gel', 'core', 'herb'] : ['herb']) as Mat[]) : p === 'herbs' ? (['herb'] as Mat[]) : p === 'smith' && this.tab === 'up' ? (['gel', 'core'] as Mat[]) : []).map((m) => `<span class="mat">${img(m)}${v.mats[m]}</span>`).join('')}</div>` : ''}${head ? btn('close', '✕', { c: 'x' }) : ''}</header><div class="bd">${this.tip === p ? `<p class="tip">${img('star')}<span>${TIP[p]}</span></p>` : ''}${this.body(p)}</div></section></div>`;
     if (from !== p) {
       e.innerHTML = html;
       return;
@@ -1151,7 +1173,7 @@ export class Menus {
       )}</ul>${btn('open:fresh', '+ New character', { c: 'plus' })}<p class="dim">Each character has their own gold, bag, levels and maps. Nothing is lost when you start a new one.</p>${this.note ? `<p class="err">${this.note}</p>` : ''}`;
   }
   private fresh() {
-    return `<label class="fld">Name<input id="newname" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Adventurer"></label><h3>Choose a class to begin</h3>${this.note ? `<p class="err">${this.note}</p>` : ''}${this.heroes(true)}`;
+    return `<label class="fld">Name<input id="newname" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Adventurer"></label><h3>Choose a class to begin</h3>${this.note ? `<p class="err">${this.note}</p>` : ''}${this.heroes(true)}${btn('skip', `<i></i><span>Everything open from the start<small>Skip the first steps and their gifts</small></span>`, { c: `skip ${this.skip ? 'on' : ''}` })}`;
   }
   private title() {
     const s = this.g.save,
@@ -1274,14 +1296,20 @@ export class Menus {
       tiers = Math.min(TIERS.length, top + 1),
       b = s.best[`${this.map}${this.tier}`],
       lv = Math.max(d.lvl + this.tier * 8, top ? this.g.char.lvl - AHEAD : 0),
-      hard = lv - this.g.char.lvl;
+      hard = lv - this.g.char.lvl,
+      first = wins(s, s.cls, MISSIONS.indexOf(this.map));
     return `<div class="quest"><ol>${MISSIONS.map((id, i) => {
       const m = MAPS[id],
         t = s.tiers[id] ?? 0;
       return `<li><button data-do="mission:${id}" class="${id === this.map ? 'on' : ''}" ${open(i) ? '' : 'disabled'} style="--c:${m.colour}"><i>${open(i) ? i + 1 : img('lock')}</i><b>${open(i) ? m.name : '???'}</b><small>${open(i) ? (t ? `${'★'.repeat(Math.min(5, t))} Cleared` : 'New') : 'Clear the map before'}</small></button></li>`;
     }).join(
       '',
-    )}</ol><div class="info" style="--c:${d.colour}"><div class="view v-${this.map}"><h3>${d.name}</h3><span>${d.sub}</span></div><p>${d.story}</p><p class="stat"><span>${img('skull')}${d.bossName}</span><span>${img('attack')}${d.journey?.zones.length ?? 0} areas</span><span class="${hard > 4 ? 'dn' : ''}">Level ${lv}</span>${b ? `<span>${img('clock')}${time(b.t)}, grade ${b.g}</span>` : ''}</p>${tiers > 1 ? `<div class="seg tiers">${Array.from({ length: tiers }, (_, i) => btn(`tier:${i}`, TIERS[i], { c: this.tier === i ? 'on' : '' })).join('')}</div>` : ''}${hard > 4 ? '<p class="err">This will be tough. The smith and the trainer can help you first.</p>' : ''}${this.host ? btn('go', this.g.coop ? `Set out together (${this.g.heroes.size})` : 'Set out', { c: 'main' }) : '<p class="dim">The host chooses the mission.</p>'}</div></div>`;
+    )}</ol><div class="info" style="--c:${d.colour}"><div class="view v-${this.map}"><h3>${d.name}</h3><span>${d.sub}</span></div><p>${d.story}</p><p class="stat"><span>${img('skull')}${d.bossName}</span><span>${img('attack')}${d.journey?.zones.length ?? 0} areas</span><span class="${hard > 4 ? 'dn' : ''}">Level ${lv}</span>${b ? `<span>${img('clock')}${time(b.t)}, grade ${b.g}</span>` : ''}</p>${tiers > 1 ? `<div class="seg tiers">${Array.from({ length: tiers }, (_, i) => btn(`tier:${i}`, TIERS[i], { c: this.tier === i ? 'on' : '' })).join('')}</div>` : ''}${first.length ? `<h4>First win</h4>${this.gains(first)}` : ''}${hard > 4 ? '<p class="err">This will be tough. The smith and the trainer can help you first.</p>' : ''}${this.host ? btn('go', this.g.coop ? `Set out together (${this.g.heroes.size})` : 'Set out', { c: 'main' }) : '<p class="dim">The host chooses the mission.</p>'}</div></div>`;
+  }
+
+  /** Things to look forward to, one on each line. */
+  private gains(l: Opened[]) {
+    return `<ul class="ahead">${l.map((o) => `<li>${img(o.icon)}<span><b>${o.name}</b><small>${o.text}</small></span></li>`).join('')}</ul>`;
   }
 
   // ---- items
@@ -1427,7 +1455,7 @@ export class Menus {
     const g = this.g,
       s = g.save,
       T = this.tab,
-      tabs = `<div class="tabs">${[['buy', 'Buy'], ...(id === 'smith' ? [['up', 'Upgrade']] : []), ['sell', 'Sell']]
+      tabs = `<div class="tabs">${[['buy', 'Buy'], ...(id === 'smith' && doorOpen(s, 'forge') ? [['up', 'Upgrade']] : []), ['sell', 'Sell']]
         .map(([k, t]) => btn(`tab:${k}`, t, { c: T === k ? 'on' : '' }))
         .join('')}</div>`;
     if (T === 'sell') return tabs + this.sellTab();
@@ -1559,7 +1587,7 @@ export class Menus {
             .map((k) => `<span style="--c:${RARITY[GOODS[k].rar].col}">${img(`good-${k}`)}<b>${GOODS[k].name}</b> × ${r.goods[k]}</span>`)
             .join('')}</div><p class="dim">Sell them in one of the shops.</p>`
         : ''
-    }${r.found.length ? `<div class="bar2"><b>Equipment you found</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Wear', { c: 'main', off: !fits(it, S.cls) })) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">You are wearing it.</p>') : '') : r.found.length ? '<p class="dim">Tap an item to wear it.</p>' : ''}<div class="row end">${this.points > 0 ? `<p class="up">You have ${this.points} talent points to spend with Tor, the trainer.</p>` : ''}${btn('close', 'Continue', { c: 'main' })}</div>`;
+    }${r.found.length ? `<div class="bar2"><b>Equipment you found</b></div><div class="grid found">${r.found.map((i, n) => `<div class="card ${n < this.shown ? 'open' : ''}" data-n="${n}" style="--c:${RARITY[i.rar].col}">${this.cell(i, null)}</div>`).join('')}</div>` : ''}${it ? (own ? this.detail(it, btn(`equip:${it.id}`, 'Wear', { c: 'main', off: !fits(it, S.cls) })) : Object.values(this.g.char.eq).includes(it) ? this.detail(it, '<p class="up">You are wearing it.</p>') : '') : r.found.length ? '<p class="dim">Tap an item to wear it.</p>' : ''}<div class="bar2"><b>Coming up</b></div>${this.gains(ahead(S))}<div class="row end">${this.points > 0 ? `<p class="up">You have ${this.points} talent ${this.points === 1 ? 'point' : 'points'} to spend with Tor, the trainer.</p>` : ''}${btn('close', 'Continue', { c: 'main' })}</div>`;
   }
   private lostBody() {
     const g = this.g,

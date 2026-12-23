@@ -17,6 +17,8 @@ import { Chart, guide } from './chart';
 import { CLASS } from './classes';
 import { img, itemIconSoon } from './icons';
 import { reveal } from './reveal';
+import { StepsHud } from './steps-hud';
+import { doorOpen, SLOT_AT, slotOpen } from '../game/steps';
 import { Wayfinder } from './wayfinding';
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -37,6 +39,7 @@ export class Hud {
   private rdy: Record<string, number> = {};
   private chart = new Chart();
   private way: Wayfinder;
+  private steps: StepsHud;
   /** Middle and radius of the round map. */
   private spot = { x: 0, y: 0, r: 0 };
   /** Words and numbers drawn once and then stamped. Outlined text is slow to draw on phones. */
@@ -45,6 +48,7 @@ export class Hud {
   constructor(private g: Game) {
     this.x = $<HTMLCanvasElement>('#over').getContext('2d')!;
     this.way = new Wayfinder(g);
+    this.steps = new StepsHud(g, () => this.keys());
     $('#menuBtn').innerHTML = img('gear');
     $('#bagBtn').innerHTML = img('bag');
     $('#chatBtn').innerHTML = img('chat');
@@ -110,7 +114,11 @@ export class Hud {
         arrow = b.querySelector('.aim');
       b.innerHTML = `${ic[a] ? img(ic[a]) : ''}<span class="cd" style="transform:scaleY(0)"></span><span class="n"></span>${K[a] ? `<span class="k">${K[a]}</span>` : ''}`;
       if (arrow) b.append(arrow);
+      const i = ['a0', 'a1', 'a2', 'ult'].indexOf(a),
+        shut = i >= 0 && !slotOpen(g.save, i);
       b.classList.toggle('empty', !ic[a]);
+      b.classList.toggle('shut', shut);
+      if (shut) b.insertAdjacentHTML('beforeend', `<span class="at">${img('lock')}<b>Lv ${SLOT_AT[i]}</b></span>`);
     }
     this.last = {};
   }
@@ -159,6 +167,7 @@ export class Hud {
   }
   event(e: string, d: unknown) {
     const g = this.g;
+    this.steps.event(e, d);
     if (e === 'wave') {
       const w = d as { n: number; of: number; cursed: boolean };
       if (w.cursed) this.banner('Cursed fight', 'There are many, and they are angry', '#ff8a8a');
@@ -260,12 +269,12 @@ export class Hud {
     });
     this.set(
       'pu',
-      `${s.gold},${s.mats.gel},${s.mats.core}`,
+      `${s.gold},${s.mats.gel},${s.mats.core},${s.early},${s.unlocked}`,
       () =>
         ($('#purse').innerHTML =
           `<span>${img('coin')}${s.gold}</span>` +
           (['gel', 'core'] as Mat[])
-            .filter((m) => s.mats[m])
+            .filter((m) => s.mats[m] && doorOpen(s, 'forge'))
             .map((m) => `<span>${img(m)}${s.mats[m]}</span>`)
             .join('')),
     );
@@ -322,7 +331,13 @@ export class Hud {
         left = n - Math.ceil(cd / T - 0.001);
       slot('a' + i, l, T, l > 0.95 ? `${Math.ceil(l)}` : n > 1 && left > 0 ? `${left}` : '');
       // Lights up when this ability would finish a formula
-      const k = g.spark && g.time - g.spark.at < FUSE_WINDOW && g.time - g.fuseAt > FUSE_REST && fuseOf(g.spark.el, ABILITIES[id].el);
+      const k =
+        slotOpen(s, i) &&
+        doorOpen(s, 'runes') &&
+        g.spark &&
+        g.time - g.spark.at < FUSE_WINDOW &&
+        g.time - g.fuseAt > FUSE_REST &&
+        fuseOf(g.spark.el, ABILITIES[id].el);
       this.set('fz' + i, !!k && l <= 0, () => $(`#acts [data-act=a${i}]`).classList.toggle('sp-fuse', !!k && l <= 0));
     });
     const herbs = g.drinks;
@@ -379,6 +394,7 @@ export class Hud {
           )
           .join('')),
     );
+    this.steps.update(dt);
     if ((this.sT -= dt) < 0) $('#streak').classList.remove('on');
     if ((this.sayT -= dt) < 0) $('#say').classList.remove('on');
     this.flowT -= dt;

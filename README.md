@@ -21,6 +21,18 @@ Når GitHub Pages er slått på med GitHub Actions som kilde, publiseres `main` 
 
 Tastene på PC kan byttes under Innstillinger, Styring.
 
+## Den første timen
+
+Nye figurer åpner spillet litt etter litt. Alt som styrer det, ligger i `src/game/steps.ts`:
+
+- `SLOT_AT`: nivået der hver evneknapp våkner på det første kartet. Fra kart to er alle åpne.
+- `DOORS`: når butikkene, treneren, Ylva og formlene, og smykker og oppgraderinger åpner.
+- `DEEDS` og `GIFT`: de små oppgavene under livet, og hvor mange som gir gaven.
+- `TIP`: én linje første gang en side åpnes.
+
+`save.early` holder dørene lukket. Lagringer fra før dette har alt åpent. En ny figur som blir med en venn
+langt foran, får alt åpnet for godt (`release`).
+
 ## Lanternheim
 
 Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker og skredder til venstre, runegata med runemester, stavmaker, gullsmed og urtekone øverst, kroa til høyre, og marked, park og dam nederst. Kremmeren står med vogna ved markedet. Folk og dyr går sine egne veier, ser etter deg og har noe å si.

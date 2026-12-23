@@ -22,6 +22,7 @@ import {
   type FuseId,
 } from '../game/spells';
 import { cooldown, rankMul } from '../game/stats';
+import { doorOpen, SLOT_AT, slotOpen } from '../game/steps';
 import { MAPS, MISSIONS } from '../world/maps';
 import { img } from './icons';
 import { keyName } from './input';
@@ -61,11 +62,11 @@ const slotKey = (g: Game, i: number) =>
 /** The four buttons of the fight, as they are filled now. */
 function belt(g: Game) {
   const c = g.char,
-    key = (n: string, id: string) =>
+    key = (n: string, id: string, i: number) =>
       id
-        ? `<button data-do="spell:${id}" class="${st.sel === id ? 'sel' : ''}"><i>${n}</i>${img(id)}<span><b>${ABILITIES[id].name}</b><small>${isUlt(id) ? 'Ultimate' : `Level ${c.ranks[id] ?? 1}`}</small></span></button>`
+        ? `<button data-do="spell:${id}" class="${st.sel === id ? 'sel' : ''} ${slotOpen(g.save, i) ? '' : 'no'}"><i>${n}</i>${img(id)}<span><b>${ABILITIES[id].name}</b><small>${!slotOpen(g.save, i) ? `Opens at level ${SLOT_AT[i]}` : isUlt(id) ? 'Ultimate' : `Level ${c.ranks[id] ?? 1}`}</small></span></button>`
         : `<p><i>${n}</i><span>Empty</span></p>`;
-  return `<div class="sp-belt">${c.slots.map((id, i) => key(slotKey(g, i), id)).join('')}${key(slotKey(g, 3), ultOf(c, g.save.cls))}</div>`;
+  return `<div class="sp-belt">${c.slots.map((id, i) => key(slotKey(g, i), id, i)).join('')}${key(slotKey(g, 3), ultOf(c, g.save.cls), 3)}</div>`;
 }
 /** The sum behind the damage, with the hero's own numbers, so it shows what makes the ability stronger. */
 function maths(g: Game, a: AbilityDef, part: number) {
@@ -151,7 +152,11 @@ export function runesPanel(g: Game, master = true): string {
     U = ultsOf(cls),
     shut = (a: AbilityDef) => !!spellLock(g.save, a.id);
   if (ABILITIES[st.sel]?.cls !== cls) st.sel = c.slots.find(Boolean) || A[0].id;
-  const tabs = `<div class="tabs">${btn('sptab:evner', 'Abilities', st.tab === 'evner' ? 'on' : '')}${btn('sptab:bok', 'Formula Book', st.tab === 'bok' ? 'on' : '')}</div>`;
+  const mix = doorOpen(g.save, 'runes');
+  if (!mix) st.tab = 'evner';
+  const tabs = mix
+    ? `<div class="tabs">${btn('sptab:evner', 'Abilities', st.tab === 'evner' ? 'on' : '')}${btn('sptab:bok', 'Formula Book', st.tab === 'bok' ? 'on' : '')}</div>`
+    : '';
   if (st.tab === 'bok') return tabs + book(g);
   const part = (t: string, note: string, q: AbilityDef[], learning = false) =>
     q.length ? `<h4>${t}<small>${note}</small></h4><div class="sp-grid">${q.map((a) => tile(g, a, learning)).join('')}</div>` : '';

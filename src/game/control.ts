@@ -7,6 +7,7 @@ import { melee, weapon } from '../combat/weapons';
 import { angDiff, clamp, damp, pick, rnd } from '../engine/util';
 import { waterDepth } from '../world/terrain';
 import { formOf, chargesOf, formCd, isUlt, ultOf } from './spells';
+import { deed, slotOpen } from './steps';
 import type { Game } from './game';
 import type { Hero } from './hero';
 import { cooldown } from './stats';
@@ -122,6 +123,7 @@ export class Control {
     this.send(heavyOf(h, this.branch), t.a, t.x, t.z, Math.min(1.5, 0.35 + h.tempo * weapon(h).sp * 0.65), n);
     this.combo = 0;
     this.comboT = 0;
+    deed(this.g, 'heavy');
   }
   private dashAttack(h: Hero) {
     const m = melee(h),
@@ -155,16 +157,19 @@ export class Control {
     shadowCast(g, h, ult);
     powerCast(g, h, id);
     g.onEvent('cast', id);
+    deed(g, ult ? 'ult' : `a${g.char.slots.indexOf(id)}`);
     return true;
   }
   private dash(h: Hero) {
     if (h.dashes <= 0) return false;
     h.dashes--;
     if (h.dashT <= 0) h.dashT = 1.05;
-    const i = this.g.input,
+    const g = this.g,
+      i = g.input,
       a = this.mag > 0.2 ? this.moveAngle() : i.mode === 'mouse' ? this.aim(5).a : h.face;
     h.inv = Math.max(h.inv, 0.14);
     this.send('dash', a, 0, 0);
+    if (g.mode === 'run') deed(g, 'dash');
     return true;
   }
   potion() {
@@ -220,8 +225,14 @@ export class Control {
           !['crush', 'slam', 'charge', 'doom', 'dash', 'shadowstep', 'pounce', 'plunge', 'stormstep', 'thousand', 'execution'].includes(
             h.actId,
           ) && this.dash(h);
-      else if (fight && (free || h.open || (BASIC.has(h.actId) && (!(h.actId in ATK) || h.t > 0.1)) || h.actId === 'wind'))
-        ok = this.cast(this.buf === 'ult' ? ultOf(g.char, h.cls) : g.char.slots[+this.buf[1]], this.bufAim);
+      else if (fight && (free || h.open || (BASIC.has(h.actId) && (!(h.actId in ATK) || h.t > 0.1)) || h.actId === 'wind')) {
+        const n = this.buf === 'ult' ? 3 : +this.buf[1],
+          id = n === 3 ? ultOf(g.char, h.cls) : g.char.slots[n];
+        if (!slotOpen(g.save, n)) {
+          g.onEvent('nope', id);
+          ok = true;
+        } else ok = this.cast(id, this.bufAim);
+      }
       if (ok) this.buf = '';
     }
     const near =
