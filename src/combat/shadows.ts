@@ -25,8 +25,8 @@ export interface Clone {
   leap: { from: THREE.Vector3; to: THREE.Vector3; t: number } | null;
 }
 /** What a clone deals of the hero's damage, and what each rank of Sharper Shadows adds. The talent texts say the same. */
-const SHARE = 0.16,
-  SHARPER = 0.06;
+const SHARE = 0.3,
+  SHARPER = 0.1;
 /** What a clone repeats: when the blow lands, its strength, and whether it hits all around. */
 const ECHO: Record<string, [number, number, boolean?]> = {
   cutR: [0.12, 0.82],
@@ -46,7 +46,7 @@ const near = (g: Game, p: THREE.Vector3, r: number) =>
 const onGround = (p: THREE.Vector3) => p.setY(heightAt(p.x, p.z));
 /** A spot next to an enemy. Each clone has its own side. */
 const beside = (e: Enemy, i: number, h: Hero) => {
-  const a = Math.atan2(h.pos.x - e.pos.x, h.pos.z - e.pos.z) + [2.1, -2.1, 3.14, 1.2][i % 4],
+  const a = Math.atan2(h.pos.x - e.pos.x, h.pos.z - e.pos.z) + [1.5, -1.5, 2.7, -2.7][i % 4],
     d = e.r + 0.85;
   return onGround(new THREE.Vector3(e.pos.x + Math.sin(a) * d, 0, e.pos.z + Math.cos(a) * d));
 };

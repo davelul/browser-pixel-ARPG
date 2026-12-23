@@ -31,7 +31,7 @@ Byen er delt i kvartaler rundt torget: håndverkergata med smed, rustningsmaker 
 | --- | --- | --- |
 | Ridderen | Sverd, øks, hammer | Tyngde, balanse og rustning |
 | Magikeren | Stav, ljå | Elementer og store områder |
-| Snikmorderen | Dolker, klør | Hvert treff gir et kutt, opptil fem. Tungt slag bruker dem opp og blir 22 % sterkere for hvert. Stikk i ryggen gjør mer skade, og første treff ut av skjul er alltid kritisk |
+| Snikmorderen | Dolker, klør | Hvert treff gir et kutt, opptil fem. Tungt slag bruker dem opp og blir 22 % sterkere for hvert. Stikk i ryggen gjør mer skade, og første treff ut av skjul er alltid kritisk. Talentene gir skyggekloner som slår når du slår |
 | Bueskytteren | Bue, armbrøst | Mer skade jo lenger unna fienden er. Feller, en falk og piler med ild, is og lyn |
 
 Hver helt har eget nivå, utstyr, talenter og evner i samme lagring.
@@ -116,6 +116,7 @@ Legg `?debug` til adressen for å få `window.dbg`, og `&hold` for å stoppe spi
 - `src/combat/spells.ts` er evnene man lærer av bosser og på høyere nivåer. `fuse.ts` er formlene, altså det som skjer når to evner med ulikt element brukes rett etter hverandre. Reglene for begge (låser, former, bruk på lager, formelboken) ligger i `src/game/spells.ts`, tallene i `src/game/data.ts`, og skjermen hos runemesteren i `src/ui/runes.ts`.
   - Ny evne: en rad i `ABILITIES` (med `boss` når en boss lærer den bort, ellers `lvl`), to former i `FORMS`, en `Move` i `combat/spells.ts` og et ikon i `ui/spellicons.ts`.
 - `src/combat/rogue.ts` og `archer.ts` er alt snikmorderen og bueskytteren gjør. `classes.ts` er reglene som gjelder dem i hver kamp: kutt, skjul, stikk i ryggen, merker, lange skudd og talentene som bygger på det. En ny helt trenger en rad i `CLASSES` og `KINDS` i `entities/gear.ts`, evner og talenter i `game/data.ts`, `START` i `game/items.ts` og en fil med `MOVES` her.
+- `src/combat/shadows.ts` er snikmorderens skyggekloner og talentene rundt dem. Hver klon låner heltens positur i hver ramme. Eieren av helten bestemmer når en klon kommer og regner ut skaden, og alle andre får vite det gjennom hendelsen `umbra`. Hvordan skygge ser ut, ligger i `src/fx/umbra.ts`.
 - `src/fx`: partikler, merker i bakken, og i `strike.ts` hoggbuene, lynene og steinbitene.
 - `src/game`: spillet selv. `host.ts` er dommeren og kjører bare hos verten, `game.ts` tar imot alt som skjer, likt hos alle.
 - `src/net.ts`: rom og nettverk.
